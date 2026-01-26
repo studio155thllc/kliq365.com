@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kliq365.com/sitemap.xml

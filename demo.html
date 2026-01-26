@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KLIQ365 - Interactive Demo</title>
+  <link rel="icon" type="image/png" href="kliq365_logo.png">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { 
+      font-family: 'Outfit', sans-serif; 
+      background: #0a0a0f; 
+      color: white; 
+      overflow-x: hidden;
+    }
+    .bg-effects { 
+      position: fixed; 
+      inset: 0; 
+      pointer-events: none; 
+      z-index: 0; 
+    }
+    .bg-effects::before { 
+      content: ''; 
+      position: absolute; 
+      top: -20%; 
+      left: 20%; 
+      width: 600px; 
+      height: 600px; 
+      background: rgba(79,124,255,0.12); 
+      border-radius: 50%; 
+      filter: blur(120px); 
+    }
+    .bg-effects::after { 
+      content: ''; 
+      position: absolute; 
+      bottom: -10%; 
+      right: 20%; 
+      width: 500px; 
+      height: 500px; 
+      background: rgba(139,92,246,0.1); 
+      border-radius: 50%; 
+      filter: blur(120px); 
+    }
+    @keyframes float { 
+      0%,100% { transform: translateY(0); } 
+      50% { transform: translateY(-15px); } 
+    }
+    @keyframes gradient-shift { 
+      0% { background-position: 0% 50%; } 
+      50% { background-position: 100% 50%; } 
+      100% { background-position: 0% 50%; } 
+    }
+    .header { 
+      position: fixed; 
+      top: 0; 
+      left: 0; 
+      right: 0; 
+      z-index: 100; 
+      background: rgba(10,10,15,0.85); 
+      backdrop-filter: blur(20px); 
+      border-bottom: 1px solid rgba(255,255,255,0.1); 
+      padding: 1rem 2rem; 
+      display: flex; 
+      align-items: center; 
+      justify-content: space-between; 
+    }
+    .logo { 
+      display: flex; 
+      align-items: center; 
+      gap: 12px; 
+      text-decoration: none; 
+    }
+    .logo-img { 
+      width: 40px; 
+      height: 40px; 
+      border-radius: 10px; 
+      object-fit: contain; 
+    }
+    .logo-text { 
+      font-size: 1.5rem; 
+      font-weight: 800; 
+    }
+    .logo-text .kl { color: #4f7cff; }
+    .logo-text .iq { color: #8b5cf6; }
+    .logo-text .num { 
+      background: linear-gradient(135deg, #67e8f9, #6ee7b7); 
+      -webkit-background-clip: text; 
+      -webkit-text-fill-color: transparent; 
+    }
+    .nav-tabs { 
+      display: flex; 
+      gap: 1rem; 
+    }
+    .nav-tab { 
+      padding: 0.5rem 1rem; 
+      border-radius: 8px; 
+      cursor: pointer; 
+      transition: all 0.3s; 
+      background: transparent; 
+      border: none; 
+      color: #9ca3af; 
+      font-weight: 500; 
+    }
+    .nav-tab.active { 
+      background: rgba(79,124,255,0.2); 
+      color: white; 
+    }
+    .nav-tab:hover { 
+      background: rgba(255,255,255,0.05); 
+    }
+    .container { 
+      position: relative; 
+      z-index: 1; 
+      max-width: 1200px; 
+      margin: 0 auto; 
+      padding: 6rem 2rem 2rem; 
+    }
+    .tab-content { 
+      display: none; 
+    }
+    .tab-content.active { 
+      display: block; 
+      animation: fadeIn 0.3s ease-in; 
+    }
+    @keyframes fadeIn { 
+      from { opacity: 0; transform: translateY(10px); } 
+      to { opacity: 1; transform: translateY(0); } 
+    }
+    .hero { 
+      text-align: center; 
+      padding: 4rem 0; 
+    }
+    .hero h1 { 
+      font-size: clamp(2.5rem, 6vw, 4rem); 
+      font-weight: 900; 
+      margin-bottom: 1rem; 
+      background: linear-gradient(135deg, #4f7cff, #8b5cf6, #67e8f9, #6ee7b7); 
+      -webkit-background-clip: text; 
+      -webkit-text-fill-color: transparent; 
+      background-size: 300% 300%; 
+      animation: gradient-shift 6s ease infinite; 
+    }
+    .hero p { 
+      font-size: 1.2rem; 
+      color: #9ca3af; 
+      max-width: 600px; 
+      margin: 0 auto 2rem; 
+    }
+    .btn { 
+      padding: 0.75rem 2rem; 
+      border-radius: 12px; 
+      font-weight: 600; 
+      cursor: pointer; 
+      transition: all 0.3s; 
+      border: none; 
+      font-family: inherit; 
+      font-size: 1rem; 
+    }
+    .btn-primary { 
+      background: linear-gradient(135deg, #4f7cff, #8b5cf6); 
+      color: white; 
+    }
+    .btn-primary:hover { 
+      transform: scale(1.05); 
+      box-shadow: 0 10px 30px rgba(79,124,255,0.4); 
+    }
+    .features-grid { 
+      display: grid; 
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); 
+      gap: 2rem; 
+      margin-top: 3rem; 
+    }
+    .feature-card { 
+      background: rgba(20,20,31,0.8); 
+      backdrop-filter: blur(20px); 
+      border: 1px solid rgba(255,255,255,0.1); 
+      border-radius: 24px; 
+      padding: 2rem; 
+      transition: all 0.3s; 
+    }
+    .feature-card:hover { 
+      transform: translateY(-8px); 
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3); 
+      border-color: rgba(79,124,255,0.3); 
+    }
+    .feature-icon { 
+      width: 56px; 
+      height: 56px; 
+      border-radius: 16px; 
+      display: flex; 
+      align-items: center; 
+      justify-content: center; 
+      margin-bottom: 1.5rem; 
+      background: linear-gradient(135deg, #4f7cff, #8b5cf6); 
+    }
+    .feature-card h3 { 
+      font-size: 1.25rem; 
+      font-weight: 700; 
+      margin-bottom: 0.75rem; 
+    }
+    .feature-card p { 
+      color: #9ca3af; 
+      line-height: 1.6; 
+    }
+    .demo-section { 
+      margin-top: 4rem; 
+    }
+    .phone-preview { 
+      max-width: 375px; 
+      margin: 2rem auto; 
+      background: #12121a; 
+      border-radius: 50px; 
+      padding: 8px; 
+      box-shadow: 0 50px 100px -20px rgba(0,0,0,0.8); 
+    }
+    .phone-screen { 
+      background: #0a0a0f; 
+      border-radius: 42px; 
+      overflow: hidden; 
+      aspect-ratio: 9/19.5; 
+    }
+    .phone-header { 
+      padding: 1rem; 
+      display: flex; 
+      align-items: center; 
+      justify-content: space-between; 
+    }
+    .phone-logo { 
+      display: flex; 
+      align-items: center; 
+      gap: 8px; 
+    }
+    .phone-logo-img { 
+      width: 32px; 
+      height: 32px; 
+      border-radius: 8px; 
+      object-fit: contain; 
+    }
+    .stories-row { 
+      padding: 1rem; 
+      display: flex; 
+      gap: 1rem; 
+      overflow-x: auto; 
+    }
+    .story { 
+      display: flex; 
+      flex-direction: column; 
+      align-items: center; 
+      gap: 6px; 
+      flex-shrink: 0; 
+    }
+    .story-ring { 
+      padding: 2.5px; 
+      border-radius: 50%; 
+      background: linear-gradient(135deg, #4f7cff, #8b5cf6, #6ee7b7); 
+    }
+    .story-avatar { 
+      width: 64px; 
+      height: 64px; 
+      border-radius: 50%; 
+      object-fit: cover; 
+      border: 2px solid #0a0a0f; 
+    }
+    .post-card { 
+      background: rgba(20,20,31,0.8); 
+      backdrop-filter: blur(20px); 
+      border: 1px solid rgba(255,255,255,0.1); 
+      border-radius: 20px; 
+      margin: 1rem; 
+      overflow: hidden; 
+    }
+    .post-header { 
+      padding: 1rem; 
+      display: flex; 
+      align-items: center; 
+      gap: 12px; 
+    }
+    .post-avatar { 
+      width: 40px; 
+      height: 40px; 
+      border-radius: 50%; 
+      object-fit: cover; 
+      border: 2px solid #4f7cff; 
+    }
+    .post-image { 
+      width: 100%; 
+      aspect-ratio: 1; 
+      object-fit: cover; 
+    }
+    .post-actions { 
+      padding: 1rem; 
+      display: flex; 
+      gap: 1rem; 
+    }
+    .action-btn { 
+      padding: 8px; 
+      border-radius: 8px; 
+      background: transparent; 
+      border: none; 
+      color: white; 
+      cursor: pointer; 
+      transition: all 0.3s; 
+    }
+    .action-btn:hover { 
+      background: rgba(255,255,255,0.1); 
+    }
+    .action-btn.liked { 
+      color: #ef4444; 
+    }
+    .stats { 
+      display: flex; 
+      gap: 2rem; 
+      justify-content: center; 
+      margin-top: 3rem; 
+      flex-wrap: wrap; 
+    }
+    .stat { 
+      text-align: center; 
+      padding: 1.5rem; 
+      background: rgba(20,20,31,0.8); 
+      backdrop-filter: blur(10px); 
+      border-radius: 20px; 
+      border: 1px solid rgba(255,255,255,0.1); 
+      min-width: 130px; 
+    }
+    .stat-value { 
+      font-size: 2rem; 
+      font-weight: 800; 
+      background: linear-gradient(135deg, #4f7cff, #6ee7b7); 
+      -webkit-background-clip: text; 
+      -webkit-text-fill-color: transparent; 
+    }
+    .stat-label { 
+      color: #6b7280; 
+      font-size: 0.85rem; 
+      margin-top: 4px; 
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-effects"></div>
+  
+  <header class="header">
+    <a href="#" class="logo">
+      <img src="kliq365_logo.png" alt="KLIQ365" class="logo-img">
+      <div class="logo-text">
+        <span class="kl">KL</span><span class="iq">IQ</span><span class="num">365</span>
+      </div>
+    </a>
+    <nav class="nav-tabs">
+      <button class="nav-tab active" onclick="showTab('home')">Home</button>
+      <button class="nav-tab" onclick="showTab('features')">Features</button>
+      <button class="nav-tab" onclick="showTab('demo')">Demo</button>
+    </nav>
+  </header>
+
+  <div class="container">
+    <!-- Home Tab -->
+    <div id="home" class="tab-content active">
+      <div class="hero">
+        <h1>Welcome to KLIQ365</h1>
+        <p>The World's Most Advanced Social Platform</p>
+        <button class="btn btn-primary" onclick="showTab('demo')">Try Demo</button>
+      </div>
+      <div class="stats">
+        <div class="stat">
+          <div class="stat-value">50M+</div>
+          <div class="stat-label">Active Users</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">1B+</div>
+          <div class="stat-label">Posts Shared</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">99.9%</div>
+          <div class="stat-label">Uptime</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value">150+</div>
+          <div class="stat-label">Countries</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Features Tab -->
+    <div id="features" class="tab-content">
+      <h1 style="text-align: center; margin-bottom: 2rem; font-size: 2.5rem;">Platform Features</h1>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="feature-icon">📸</div>
+          <h3>Photo Sharing</h3>
+          <p>Share beautiful photos with filters, effects, and editing tools.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🎥</div>
+          <h3>Video Reels</h3>
+          <p>Create viral short-form videos with trending sounds and effects.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">📱</div>
+          <h3>Stories</h3>
+          <p>Share moments that disappear after 24 hours with live indicators.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🔴</div>
+          <h3>Live Streaming</h3>
+          <p>Go live in HD with real-time gifts, comments, and multi-guest support.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">💬</div>
+          <h3>Messaging</h3>
+          <p>End-to-end encrypted chats, video calls, and group conversations.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">🛒</div>
+          <h3>Marketplace</h3>
+          <p>Buy, sell, and discover products with secure payments.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Demo Tab -->
+    <div id="demo" class="tab-content">
+      <h1 style="text-align: center; margin-bottom: 2rem; font-size: 2.5rem;">Mobile App Preview</h1>
+      <div class="phone-preview">
+        <div class="phone-screen">
+          <div class="phone-header">
+            <div class="phone-logo">
+              <img src="kliq365_logo.png" alt="KLIQ365" class="phone-logo-img">
+              <span style="font-weight: 800; font-size: 18px;">KLIQ365</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <span style="background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 8px; font-size: 12px;">🔔 5</span>
+              <span style="background: rgba(255,255,255,0.1); padding: 4px 8px; border-radius: 8px; font-size: 12px;">💬 3</span>
+            </div>
+          </div>
+          
+          <div class="stories-row">
+            <div class="story">
+              <div class="story-ring">
+                <img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150" alt="" class="story-avatar">
+              </div>
+              <span style="font-size: 11px;">Your Story</span>
+            </div>
+            <div class="story">
+              <div class="story-ring">
+                <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150" alt="" class="story-avatar">
+              </div>
+              <span style="font-size: 11px;">sarah</span>
+            </div>
+            <div class="story">
+              <div class="story-ring">
+                <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150" alt="" class="story-avatar">
+              </div>
+              <span style="font-size: 11px;">mike</span>
+            </div>
+          </div>
+
+          <div class="post-card">
+            <div class="post-header">
+              <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150" alt="" class="post-avatar">
+              <div>
+                <div style="font-weight: 600;">sarah_creates</div>
+                <div style="font-size: 12px; color: #6b7280;">2h ago</div>
+              </div>
+            </div>
+            <img src="https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800" alt="" class="post-image">
+            <div class="post-actions">
+              <button class="action-btn" onclick="toggleLike(this)">❤️</button>
+              <button class="action-btn">💬</button>
+              <button class="action-btn">📤</button>
+              <button class="action-btn">🔖</button>
+            </div>
+            <div style="padding: 0 1rem 1rem;">
+              <div style="font-weight: 600; margin-bottom: 4px;">12,847 likes</div>
+              <div><strong>sarah_creates</strong> Just launched my new collection! 🎨✨ #KLIQ365</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function showTab(tabName) {
+      // Hide all tabs
+      document.querySelectorAll('.tab-content').forEach(tab => {
+        tab.classList.remove('active');
+      });
+      
+      // Remove active class from all nav buttons
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      
+      // Show selected tab
+      document.getElementById(tabName).classList.add('active');
+      
+      // Add active class to clicked button
+      event.target.classList.add('active');
+    }
+
+    function toggleLike(btn) {
+      btn.classList.toggle('liked');
+      if (btn.classList.contains('liked')) {
+        btn.textContent = '❤️';
+      } else {
+        btn.textContent = '🤍';
+      }
+    }
+
+    // Add smooth scrolling
+    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+      anchor.addEventListener('click', function (e) {
+        e.preventDefault();
+      });
+    });
+  </script>
+</body>
+</html>
