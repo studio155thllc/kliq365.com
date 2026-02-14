@@ -19,7 +19,6 @@ This package contains the complete Kliq365 Enhanced social platform:
 
 ### Deployment Ready
 - ✅ Vercel configuration
-- ✅ Netlify configuration
 - ✅ GitHub Actions workflow
 - ✅ Deployment scripts
 - ✅ Domain setup guides
@@ -69,7 +68,7 @@ Kliq365-Enhanced/
 
 - **For Demo**: Just a web browser (no installation)
 - **For React App**: Node.js 18+ and npm
-- **For Deployment**: Domain + hosting (Vercel/Netlify recommended)
+- **For Deployment**: Domain (GoDaddy) + hosting (Vercel)
 
 ## 📝 Notes
 

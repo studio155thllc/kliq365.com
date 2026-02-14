@@ -1,5 +1,5 @@
 # KLIQ365 Deployment Script
-# This script helps you deploy KLIQ365 to production
+# Host: Vercel | Domain: GoDaddy (kliq365.com)
 
 Write-Host "🚀 KLIQ365 Deployment Script" -ForegroundColor Cyan
 Write-Host "================================" -ForegroundColor Cyan
@@ -51,12 +51,10 @@ Write-Host ""
 Write-Host "📁 Production files are in the 'dist' folder" -ForegroundColor Cyan
 Write-Host ""
 
-# Check for deployment tools
-Write-Host "Checking deployment tools..." -ForegroundColor Yellow
+# Check for Vercel CLI
+Write-Host "Checking Vercel CLI..." -ForegroundColor Yellow
 
 $vercelInstalled = $false
-$netlifyInstalled = $false
-
 try {
     vercel --version | Out-Null
     $vercelInstalled = $true
@@ -65,22 +63,13 @@ try {
     Write-Host "ℹ️  Vercel CLI not installed" -ForegroundColor Gray
 }
 
-try {
-    netlify --version | Out-Null
-    $netlifyInstalled = $true
-    Write-Host "✅ Netlify CLI found" -ForegroundColor Green
-} catch {
-    Write-Host "ℹ️  Netlify CLI not installed" -ForegroundColor Gray
-}
-
 Write-Host ""
 Write-Host "🌐 Deployment Options:" -ForegroundColor Cyan
-Write-Host "1. Deploy to Vercel (Recommended)"
-Write-Host "2. Deploy to Netlify"
-Write-Host "3. Manual deployment (upload dist folder)"
+Write-Host "1. Deploy to Vercel (recommended)"
+Write-Host "2. Manual deployment (upload dist folder to your host)"
 Write-Host ""
 
-$choice = Read-Host "Select option (1-3)"
+$choice = Read-Host "Select option (1-2)"
 
 switch ($choice) {
     "1" {
@@ -93,20 +82,11 @@ switch ($choice) {
         vercel --prod
     }
     "2" {
-        if (-not $netlifyInstalled) {
-            Write-Host "Installing Netlify CLI..." -ForegroundColor Yellow
-            npm install -g netlify-cli
-        }
-        Write-Host "🚀 Deploying to Netlify..." -ForegroundColor Cyan
-        Write-Host "Follow the prompts to complete deployment" -ForegroundColor Yellow
-        netlify deploy --prod
-    }
-    "3" {
         Write-Host ""
         Write-Host "📤 Manual Deployment Steps:" -ForegroundColor Cyan
-        Write-Host "1. Go to your hosting provider (Vercel, Netlify, etc.)"
-        Write-Host "2. Upload the contents of the 'dist' folder"
-        Write-Host "3. Configure your domain (kliq365.com)"
+        Write-Host "1. Go to https://vercel.com and import project or upload dist folder"
+        Write-Host "2. In GoDaddy DNS: add A record @ → 76.76.21.21, CNAME www → cname.vercel-dns.com"
+        Write-Host "3. In Vercel: add domain kliq365.com (and www.kliq365.com)"
         Write-Host "4. Wait for DNS propagation (24-48 hours)"
         Write-Host ""
         Write-Host "📁 Your production files are ready in: dist/" -ForegroundColor Green
@@ -119,4 +99,4 @@ switch ($choice) {
 Write-Host ""
 Write-Host "✅ Deployment process completed!" -ForegroundColor Green
 Write-Host ""
-Write-Host "📚 For detailed instructions, see DEPLOYMENT_GUIDE.md" -ForegroundColor Cyan
+Write-Host "📚 For detailed instructions (Vercel + GoDaddy), see DEPLOYMENT_GUIDE.md" -ForegroundColor Cyan

@@ -83,7 +83,7 @@
 
 2. **Upload Zip**
    - Go to repository → "Releases" → "Create a new release"
-   - Upload: `C:\Users\amiar\Kliq365-Enhanced-For-Base44.zip`
+   - Upload your project zip (e.g. `Kliq365-Enhanced.zip`)
    - Tag: `v1.0.0`
    - Click "Publish release"
 

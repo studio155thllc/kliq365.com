@@ -5,11 +5,12 @@
   "main": "index.js",
   "scripts": {
     "dev": "vite",
+    "dev:seo": "vite --config vite.seo.config.js",
     "build": "vite build",
+    "build:seo": "vite build --config vite.seo.config.js",
     "preview": "vite preview",
     "mobile": "vite --config vite.mobile.config.js",
-    "deploy": "npm run build && vercel --prod",
-    "deploy:netlify": "npm run build && netlify deploy --prod"
+    "deploy": "npm run build && vercel --prod"
   },
   "keywords": ["social", "platform", "kliq365"],
   "author": "Kliq365 Team",

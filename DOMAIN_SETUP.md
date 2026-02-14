@@ -1,33 +1,27 @@
 # kliq365.com Domain Setup
 
+**Host:** Vercel  
+**Domain:** GoDaddy (kliq365.com)
+
 ## 🎯 Quick Setup Checklist
 
-- [ ] Register kliq365.com domain
-- [ ] Choose hosting platform (Vercel recommended)
-- [ ] Deploy your site
-- [ ] Connect domain to hosting
-- [ ] Update DNS records
+- [ ] Register kliq365.com at GoDaddy
+- [ ] Deploy site to Vercel
+- [ ] Connect domain in Vercel
+- [ ] Update DNS records in GoDaddy
 - [ ] Wait for DNS propagation (24-48 hours)
 - [ ] Test https://kliq365.com
 
 ## 📋 Step-by-Step Instructions
 
-### 1. Register Domain
+### 1. Register Domain at GoDaddy
 
-**Recommended Registrars:**
-- **GoDaddy**: https://www.godaddy.com/ (~$12-15/year)
-- **Namecheap**: https://www.namecheap.com/ (~$10-13/year)  
-- **Cloudflare**: https://www.cloudflare.com/products/registrar/ (~$8-10/year)
-
-**Steps:**
-1. Visit registrar website
+1. Go to https://www.godaddy.com/
 2. Search for "kliq365.com"
 3. Add to cart and checkout
 4. Complete registration
 
-### 2. Deploy Site
-
-**Easiest Method - Vercel:**
+### 2. Deploy Site to Vercel
 
 ```powershell
 # Install Vercel CLI
@@ -56,39 +50,25 @@ Or use the automated script:
 5. Add domain: `www.kliq365.com`
 6. Copy the DNS records shown
 
-### 4. Update DNS Records
+### 4. Update DNS in GoDaddy
 
-**At Your Domain Registrar:**
-
-1. Log into your registrar account
-2. Go to DNS Management
+1. Log into GoDaddy → My Products → Domains
+2. Click kliq365.com → DNS (or Manage DNS)
 3. Add these records:
 
-**For Vercel:**
 ```
 Type: A
 Name: @
 Value: 76.76.21.21
-TTL: Auto
+TTL: 1 Hour (or default)
 
 Type: CNAME
 Name: www
 Value: cname.vercel-dns.com
-TTL: Auto
+TTL: 1 Hour (or default)
 ```
 
-**For Netlify:**
-```
-Type: A
-Name: @
-Value: 75.2.60.5
-TTL: Auto
-
-Type: CNAME
-Name: www
-Value: [your-site].netlify.app
-TTL: Auto
-```
+4. Save changes
 
 ### 5. Verify DNS Propagation
 
@@ -98,41 +78,23 @@ Use these tools to check:
 
 Enter: `kliq365.com`
 
-Wait until all locations show your server IP.
+Wait until all locations show the Vercel IP.
 
 ### 6. SSL Certificate
 
-✅ **Automatic!** Vercel/Netlify automatically provide SSL certificates.
+✅ **Automatic!** Vercel provides SSL certificates.
 
 After DNS propagates (24-48 hours), your site will have:
 - ✅ HTTPS enabled
 - ✅ SSL certificate active
 - ✅ Secure connection
 
-## 🔧 DNS Configuration Examples
+## 🔧 GoDaddy DNS Summary
 
-### GoDaddy DNS Setup:
-1. Log in → My Products → Domains
-2. Click kliq365.com → DNS
-3. Add A record: `@` → `76.76.21.21`
-4. Add CNAME: `www` → `cname.vercel-dns.com`
-5. Save changes
-
-### Namecheap DNS Setup:
-1. Log in → Domain List
-2. Click Manage next to kliq365.com
-3. Go to Advanced DNS tab
-4. Add A record: `@` → `76.76.21.21`
-5. Add CNAME: `www` → `cname.vercel-dns.com`
-6. Save changes
-
-### Cloudflare DNS Setup:
-1. Add site to Cloudflare
-2. Update nameservers at registrar
-3. Go to DNS → Records
-4. Add A record: `@` → `76.76.21.21`
-5. Add CNAME: `www` → `cname.vercel-dns.com`
-6. Proxy enabled (orange cloud) recommended
+| Type  | Name | Value                 |
+|-------|------|------------------------|
+| A     | @    | 76.76.21.21            |
+| CNAME | www  | cname.vercel-dns.com   |
 
 ## ⏱️ Timeline
 
@@ -156,24 +118,23 @@ After 24-48 hours, verify:
 
 ### Domain not resolving?
 - Wait 24-48 hours for DNS propagation
-- Check DNS records are correct
+- Check DNS records in GoDaddy match the table above
 - Verify at https://dnschecker.org/
 
 ### SSL not working?
 - Wait 24 hours after DNS propagation
-- Check DNS records point to correct IP
-- Contact hosting support if needed
+- Ensure A and CNAME point to Vercel
+- Check Vercel project → Settings → Domains for status
 
 ### Site not loading?
-- Check deployment was successful
-- Verify DNS records
-- Check hosting dashboard for errors
+- Check deployment was successful in Vercel dashboard
+- Verify DNS records in GoDaddy
+- Check Vercel deployment logs for errors
 
-## 📞 Support Contacts
+## 📞 Support
 
 - **Vercel Support**: https://vercel.com/support
-- **Netlify Support**: https://www.netlify.com/support/
-- **Domain Issues**: Contact your registrar
+- **GoDaddy Support**: https://www.godaddy.com/help
 
 ## 🎉 Success!
 
