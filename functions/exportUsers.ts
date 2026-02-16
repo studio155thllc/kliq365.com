@@ -13,6 +13,9 @@ Deno.serve(async (req) => {
         // Fetch all users
         const users = await base44.asServiceRole.entities.User.list();
 
+        // Fetch all stories
+        const stories = await base44.asServiceRole.entities.Story.list();
+
         // Format user data for export
         const exportData = users.map(u => ({
             id: u.id,
@@ -30,13 +33,29 @@ Deno.serve(async (req) => {
             phone: u.phone || null,
         }));
 
+        // Format stories data
+        const storiesData = stories.map(s => ({
+            id: s.id,
+            author_email: s.author_email,
+            author_name: s.author_name,
+            author_photo_url: s.author_photo_url,
+            media_url: s.media_url,
+            media_type: s.media_type,
+            caption: s.caption,
+            created_date: s.created_date,
+            expires_at: s.expires_at,
+            views: s.views || []
+        }));
+
         // Create export object with metadata
         const exportPackage = {
             export_date: new Date().toISOString(),
             total_users: exportData.length,
+            total_stories: storiesData.length,
             platform: 'KLIQ365',
             version: '1.0',
-            users: exportData
+            users: exportData,
+            stories: storiesData
         };
 
         // Return as downloadable JSON
