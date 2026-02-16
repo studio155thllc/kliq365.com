@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
-  Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX, Star
+  Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 
@@ -404,126 +404,62 @@ const MobileApp = () => {
     );
   };
 
-  const ProfileScreen = () => {
-    const [activeShowcaseTab, setActiveShowcaseTab] = useState('posts');
-    
-    const pinnedPosts = [
-      { id: 1, image: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=400' },
-      { id: 2, image: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=400' },
-      { id: 3, image: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=400' },
-    ];
-
-    const achievements = [
-      { type: 'verified', title: 'Verified Creator', icon: '✓', color: '#3b82f6' },
-      { type: 'top_fan', title: 'Top Fan', icon: '🔥', color: '#ef4444' },
-      { type: 'streamer', title: 'Live Streamer', icon: '📹', color: '#8b5cf6' },
-    ];
-
-    return (
-      <div className="h-full overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
-        <div className="px-4 py-3 flex items-center justify-between">
-          <span className="text-lg font-bold" style={{ color: theme.text }}>{user.username}</span>
-          <div className="flex items-center gap-3">
-            <button className="p-2"><PlusSquare className="w-6 h-6" style={{ color: theme.text }} /></button>
-            <button className="p-2"><Menu className="w-6 h-6" style={{ color: theme.text }} /></button>
-          </div>
-        </div>
-        <div className="px-4">
-          <div className="flex items-center gap-6 mb-4">
-            <div className="p-[3px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
-              <img src={user.avatar} alt="" className="w-20 h-20 rounded-full border-3" style={{ borderColor: theme.bg }} />
-            </div>
-            <div className="flex-1 flex justify-around">
-              <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.posts}</p><p className="text-xs" style={{ color: theme.textMuted }}>Posts</p></div>
-              <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.followers.toLocaleString()}</p><p className="text-xs" style={{ color: theme.textMuted }}>Followers</p></div>
-              <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.following}</p><p className="text-xs" style={{ color: theme.textMuted }}>Following</p></div>
-            </div>
-          </div>
-          <div className="mb-4">
-            <p className="font-semibold" style={{ color: theme.text }}>{user.name}</p>
-            <p className="text-sm" style={{ color: theme.textMuted }}>Digital Creator</p>
-            <p className="text-sm mt-1" style={{ color: theme.text }}>✨ Creating content that inspires<br />📍 Los Angeles, CA</p>
-          </div>
-
-          {/* Achievements Showcase */}
-          <div className="mb-4 p-3 rounded-2xl" style={{ background: 'rgba(255,255,255,0.03)' }}>
-            <p className="text-xs font-semibold mb-2" style={{ color: theme.textMuted }}>Achievements</p>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide">
-              {achievements.map((achievement, i) => (
-                <motion.div
-                  key={i}
-                  className="flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl"
-                  style={{ background: `${achievement.color}20` }}
-                  whileTap={{ scale: 0.95 }}
-                >
-                  <span className="text-lg">{achievement.icon}</span>
-                  <span className="text-xs font-semibold whitespace-nowrap" style={{ color: achievement.color }}>{achievement.title}</span>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-
-          {/* Pinned Posts Showcase */}
-          <div className="mb-4">
-            <p className="text-xs font-semibold mb-2" style={{ color: theme.textMuted }}>Pinned Posts</p>
-            <div className="grid grid-cols-3 gap-1 rounded-xl overflow-hidden">
-              {pinnedPosts.map((post) => (
-                <motion.div key={post.id} className="aspect-square relative" whileTap={{ scale: 0.95 }}>
-                  <img src={post.image} alt="" className="w-full h-full object-cover" />
-                  <div className="absolute top-1 right-1 p-1 rounded-full" style={{ background: 'rgba(0,0,0,0.5)' }}>
-                    <Star className="w-3 h-3 text-yellow-400" fill="currentColor" />
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex gap-2 mb-4">
-            <motion.button
-              className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white"
-              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
-              whileTap={{ scale: 0.95 }}
-            >
-              Edit Profile
-            </motion.button>
-            <motion.button
-              className="flex-1 py-2.5 rounded-xl font-semibold text-sm"
-              style={{ background: 'rgba(255,255,255,0.1)', color: theme.text }}
-              whileTap={{ scale: 0.95 }}
-            >
-              Share Profile
-            </motion.button>
-          </div>
-        </div>
-        <div className="flex border-t" style={{ borderColor: theme.border }}>
-          <button
-            onClick={() => setActiveShowcaseTab('posts')}
-            className="flex-1 py-3 flex justify-center"
-            style={{ borderBottom: activeShowcaseTab === 'posts' ? `2px solid ${theme.text}` : 'none' }}
-          >
-            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke={activeShowcaseTab === 'posts' ? theme.text : theme.textMuted} strokeWidth="2"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></svg>
-          </button>
-          <button
-            onClick={() => setActiveShowcaseTab('reels')}
-            className="flex-1 py-3 flex justify-center"
-          >
-            <Film className="w-6 h-6" style={{ color: activeShowcaseTab === 'reels' ? theme.text : theme.textMuted }} />
-          </button>
-          <button
-            onClick={() => setActiveShowcaseTab('saved')}
-            className="flex-1 py-3 flex justify-center"
-          >
-            <Bookmark className="w-6 h-6" style={{ color: activeShowcaseTab === 'saved' ? theme.text : theme.textMuted }} />
-          </button>
-        </div>
-        <div className="grid grid-cols-3 gap-0.5 pb-24">
-          {[...Array(9)].map((_, i) => (
-            <div key={i} className="aspect-square"><img src={`https://picsum.photos/400?random=${i + 100}`} alt="" className="w-full h-full object-cover" /></div>
-          ))}
+  const ProfileScreen = () => (
+    <div className="h-full overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
+      <div className="px-4 py-3 flex items-center justify-between">
+        <span className="text-lg font-bold" style={{ color: theme.text }}>{user.username}</span>
+        <div className="flex items-center gap-3">
+          <button className="p-2"><PlusSquare className="w-6 h-6" style={{ color: theme.text }} /></button>
+          <button className="p-2"><Menu className="w-6 h-6" style={{ color: theme.text }} /></button>
         </div>
       </div>
-    );
-  };
+      <div className="px-4">
+        <div className="flex items-center gap-6 mb-4">
+          <div className="p-[3px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
+            <img src={user.avatar} alt="" className="w-20 h-20 rounded-full border-3" style={{ borderColor: theme.bg }} />
+          </div>
+          <div className="flex-1 flex justify-around">
+            <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.posts}</p><p className="text-xs" style={{ color: theme.textMuted }}>Posts</p></div>
+            <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.followers.toLocaleString()}</p><p className="text-xs" style={{ color: theme.textMuted }}>Followers</p></div>
+            <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.following}</p><p className="text-xs" style={{ color: theme.textMuted }}>Following</p></div>
+          </div>
+        </div>
+        <div className="mb-4">
+          <p className="font-semibold" style={{ color: theme.text }}>{user.name}</p>
+          <p className="text-sm" style={{ color: theme.textMuted }}>Digital Creator</p>
+          <p className="text-sm mt-1" style={{ color: theme.text }}>✨ Creating content that inspires<br />📍 Los Angeles, CA</p>
+        </div>
+        <div className="flex gap-2 mb-4">
+          <motion.button
+            className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white"
+            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            whileTap={{ scale: 0.95 }}
+          >
+            Edit Profile
+          </motion.button>
+          <motion.button
+            className="flex-1 py-2.5 rounded-xl font-semibold text-sm"
+            style={{ background: 'rgba(255,255,255,0.1)', color: theme.text }}
+            whileTap={{ scale: 0.95 }}
+          >
+            Share Profile
+          </motion.button>
+        </div>
+      </div>
+      <div className="flex border-t" style={{ borderColor: theme.border }}>
+        <button className="flex-1 py-3 flex justify-center border-b-2" style={{ borderColor: theme.text }}>
+          <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke={theme.text} strokeWidth="2"><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /></svg>
+        </button>
+        <button className="flex-1 py-3 flex justify-center"><Film className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
+        <button className="flex-1 py-3 flex justify-center"><Bookmark className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
+      </div>
+      <div className="grid grid-cols-3 gap-0.5 pb-24">
+        {[...Array(9)].map((_, i) => (
+          <div key={i} className="aspect-square"><img src={`https://picsum.photos/400?random=${i + 100}`} alt="" className="w-full h-full object-cover" /></div>
+        ))}
+      </div>
+    </div>
+  );
 
   const NotificationsPanel = () => (
     <motion.div
