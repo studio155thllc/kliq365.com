@@ -54,53 +54,53 @@ export default function AdminExport() {
     }
 
     return (
-        <div className="min-h-screen bg-slate-50 p-6">
+        <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
             <div className="max-w-4xl mx-auto">
-                <div className="mb-8">
-                    <h1 className="text-3xl font-bold text-slate-900">Data Export</h1>
-                    <p className="text-slate-600 mt-2">Export all platform data for migration or backup</p>
+                <div className="mb-6 sm:mb-8">
+                    <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Data Export</h1>
+                    <p className="text-sm sm:text-base text-slate-600 mt-2">Export all platform data for migration or backup</p>
                 </div>
 
                 <Card>
                     <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
+                        <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
                             <Database className="w-5 h-5" />
                             Full Platform Export
                         </CardTitle>
-                        <CardDescription>
+                        <CardDescription className="text-sm">
                             Downloads a JSON file containing all users, posts, and stories
                         </CardDescription>
                     </CardHeader>
-                    <CardContent className="space-y-6">
-                        <div className="grid grid-cols-3 gap-4">
-                            <div className="flex items-center gap-3 p-4 bg-blue-50 rounded-lg">
-                                <Users className="w-8 h-8 text-blue-600" />
+                    <CardContent className="space-y-4 sm:space-y-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+                            <div className="flex items-center gap-3 p-3 sm:p-4 bg-blue-50 rounded-lg">
+                                <Users className="w-6 h-6 sm:w-8 sm:h-8 text-blue-600" />
                                 <div>
-                                    <p className="text-sm text-slate-600">Users</p>
-                                    <p className="text-lg font-semibold">All Profiles</p>
+                                    <p className="text-xs sm:text-sm text-slate-600">Users</p>
+                                    <p className="text-sm sm:text-lg font-semibold">All Profiles</p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-3 p-4 bg-purple-50 rounded-lg">
-                                <FileText className="w-8 h-8 text-purple-600" />
+                            <div className="flex items-center gap-3 p-3 sm:p-4 bg-purple-50 rounded-lg">
+                                <FileText className="w-6 h-6 sm:w-8 sm:h-8 text-purple-600" />
                                 <div>
-                                    <p className="text-sm text-slate-600">Posts</p>
-                                    <p className="text-lg font-semibold">All Content</p>
+                                    <p className="text-xs sm:text-sm text-slate-600">Posts</p>
+                                    <p className="text-sm sm:text-lg font-semibold">All Content</p>
                                 </div>
                             </div>
-                            <div className="flex items-center gap-3 p-4 bg-pink-50 rounded-lg">
-                                <Image className="w-8 h-8 text-pink-600" />
+                            <div className="flex items-center gap-3 p-3 sm:p-4 bg-pink-50 rounded-lg">
+                                <Image className="w-6 h-6 sm:w-8 sm:h-8 text-pink-600" />
                                 <div>
-                                    <p className="text-sm text-slate-600">Stories</p>
-                                    <p className="text-lg font-semibold">All Media</p>
+                                    <p className="text-xs sm:text-sm text-slate-600">Stories</p>
+                                    <p className="text-sm sm:text-lg font-semibold">All Media</p>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="border-t pt-6">
+                        <div className="border-t pt-4 sm:pt-6">
                             <Button 
                                 onClick={handleExport}
                                 disabled={exporting}
-                                className="w-full bg-indigo-600 hover:bg-indigo-700"
+                                className="w-full bg-indigo-600 hover:bg-indigo-700 text-sm sm:text-base"
                                 size="lg"
                             >
                                 {exporting ? (
