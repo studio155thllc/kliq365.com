@@ -570,7 +570,7 @@ const DesktopApp = () => {
       {/* Main Layout */}
       <div className="pt-16 flex max-w-7xl mx-auto">
         {/* Left Sidebar - Desktop */}
-        <aside className={`hidden lg:block w-72 fixed left-0 top-16 bottom-0 ${darkMode ? 'border-r border-white/5' : ''} p-4 overflow-y-auto scrollbar-hide`}>
+        <aside className={`hidden lg:block w-72 fixed left-0 top-16 bottom-0 ${darkMode ? 'border-r border-white/5' : ''} p-4 pb-24 overflow-y-auto scrollbar-hide`}>
           <nav className="space-y-1">
             {[
               { id: 'home', icon: Home, label: 'Home' },
