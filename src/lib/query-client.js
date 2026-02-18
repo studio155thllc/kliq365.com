@@ -1,2 +1,11 @@
-/** Simple query client - use with @tanstack/react-query if needed */
-export const queryClientInstance = { defaultOptions: { queries: { retry: 1 } } };
+import { QueryClient } from '@tanstack/react-query';
+
+
+export const queryClientInstance = new QueryClient({
+	defaultOptions: {
+		queries: {
+			refetchOnWindowFocus: false,
+			retry: 1,
+		},
+	},
+});
