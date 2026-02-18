@@ -97,9 +97,9 @@ async function uploadFile({ file }) {
 
 const base44 = {
   auth: {
-    me: () => request('GET', '/api/auth/me'),
-    register: (data) => request('POST', '/api/auth/register', data),
-    login: (data) => request('POST', '/api/auth/login', data),
+    me: () => request('GET', '/auth/me'),
+    register: (data) => request('POST', '/auth/register', data),
+    login: (data) => request('POST', '/auth/login', data),
     getToken,
     setToken: (token) => {
       if (typeof window !== 'undefined') localStorage.setItem('auth_token', token);

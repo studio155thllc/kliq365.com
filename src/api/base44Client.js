@@ -1,14 +1,5 @@
-import { createClient } from '@base44/sdk';
-import { appParams } from '@/lib/app-params';
-
-const { appId, token, functionsVersion, appBaseUrl } = appParams;
-
-//Create a client with authentication required
-export const base44 = createClient({
-  appId,
-  token,
-  functionsVersion,
-  serverUrl: '',
-  requiresAuth: false,
-  appBaseUrl
-});
+/**
+ * API client - re-exports standalone client (no Base44 SDK).
+ * Import { base44 } from '@/api/base44Client' for compatibility.
+ */
+export { base44, base44 as default } from './standaloneClient.js';
