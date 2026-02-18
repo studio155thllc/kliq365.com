@@ -1,5 +1,9 @@
 # Kliq365 Enhanced - The World's Most Advanced Social Platform
 
+**Host:** [Vercel](https://vercel.com) · **Domain:** [kliq365.com](https://kliq365.com) (GoDaddy)
+
+This project runs on **Vercel** with no Base44 dependency. Edit the code locally; push to `main` or run `npm run deploy` to publish. See **Publish your changes** below.
+
 ## 🚀 Overview
 
 Kliq365 Enhanced is a cutting-edge social media platform that combines the best features from Instagram, TikTok, Facebook, Snapchat, and Bigo Live into one stunning, unified experience. Built with modern web technologies, it offers superior UI/UX that surpasses all existing social platforms.
@@ -35,11 +39,14 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
 - **Zustand**: Lightweight state management with persistence
 - **Lucide React**: Beautiful icon library
 
-## 📦 Installation
+## 📦 Installation & local development
 
-1. **Clone or navigate to the project directory**
+**Prerequisites:** Node.js 18+, npm
+
+1. **Clone the repository**
    ```bash
-   cd Kliq365-Enhanced
+   git clone https://github.com/studio155thllc/kliq365.com.git
+   cd kliq365.com
    ```
 
 2. **Install dependencies**
@@ -47,15 +54,23 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    npm install
    ```
 
-3. **Start development server**
+3. **Run the app locally**
    ```bash
    npm run dev
    ```
+   Open [http://localhost:3000](http://localhost:3000). No `.env` or Base44 config required for local run.
 
 4. **Build for production**
    ```bash
    npm run build
    ```
+   Output is in the `dist/` folder (used by Vercel).
+
+## 🌐 Publish your changes
+
+- **Via Git:** Push to the `main` branch. If GitHub Actions is set up with Vercel secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`), the site deploys automatically.
+- **Via CLI:** Run `npm run deploy` (or `vercel --prod`) after linking the project to Vercel.
+- **Domain:** Point your GoDaddy DNS for kliq365.com to Vercel (see `DOMAIN_SETUP.md`).
 
 ## 🎨 Design Philosophy
 
@@ -124,7 +139,8 @@ The platform features real-time synchronization between desktop and mobile versi
 ```
 Kliq365-Enhanced/
 ├── public/
-│   └── kliq365_logo.jpg
+│   ├── kliq365_logo.png
+│   └── favicon.png
 ├── src/
 │   ├── components/
 │   │   ├── DesktopApp.jsx

@@ -1,36 +1,155 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
-import DesktopApp from './components/DesktopApp';
-import MobileApp from './components/MobileApp';
+
+const DesktopApp = lazy(() => import('./components/DesktopApp'));
+const MobileApp = lazy(() => import('./components/MobileApp'));
+const Showcase = lazy(() => import('./pages/Showcase'));
+const Login = lazy(() => import('./pages/Login'));
+const Register = lazy(() => import('./pages/Register'));
+const AdminExport = lazy(() => import('./pages/AdminExport'));
+const AdminAgents = lazy(() => import('./pages/AdminAgents'));
+const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
+const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
+const ChessGame = lazy(() => import('./components/games/ChessGame'));
+const GamesHub = lazy(() => import('./pages/GamesHub'));
+const LegalPage = lazy(() => import('./pages/LegalPage'));
+
+const ENTERED_KEY = 'kliq365-has-entered';
+const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
 
 function App() {
+  const location = useLocation();
   const [isMobile, setIsMobile] = useState(false);
+  const [hasEntered, setHasEntered] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return localStorage.getItem(ENTERED_KEY) === 'true';
+  });
   const syncWithServer = useSyncStore((state) => state.syncWithServer);
 
+  // Migration: existing users with persisted data should skip Showcase
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 1024);
-    };
-    
+    if (hasEntered) return;
+    try {
+      const raw = localStorage.getItem(SYNC_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.state?.user?.id) {
+          localStorage.setItem(ENTERED_KEY, 'true');
+          setHasEntered(true);
+        }
+      }
+    } catch (_) {}
+  }, [hasEntered]);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobile(window.innerWidth < 768);
     checkMobile();
     window.addEventListener('resize', checkMobile);
-    
-    // Sync with server on mount
     syncWithServer();
-    
-    // Periodic sync every 30 seconds
     const syncInterval = setInterval(syncWithServer, 30000);
-    
     return () => {
       window.removeEventListener('resize', checkMobile);
       clearInterval(syncInterval);
     };
   }, [syncWithServer]);
 
-  return (
-    <div className="min-h-screen">
-      {isMobile ? <MobileApp /> : <DesktopApp />}
+  const onEnterApp = () => {
+    localStorage.setItem(ENTERED_KEY, 'true');
+    setHasEntered(true);
+  };
+
+  const forceShowcase = typeof window !== 'undefined' && (
+    new URLSearchParams(window.location.search).get('showcase') === '1' ||
+    new URLSearchParams(window.location.search).get('view') === 'showcase'
+  );
+
+  const PageFallback = () => (
+    <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f]">
+      <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
     </div>
+  );
+
+  if (location.pathname === '/login') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Login onLoginSuccess={onEnterApp} />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/register') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Register onRegisterSuccess={onEnterApp} />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/admin/export' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <AdminExport />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/admin/agents' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <AdminAgents />
+      </Suspense>
+    );
+  }
+  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/advertising', '/ad-choices', '/cookies', '/more'];
+  if (legalPaths.includes(location.pathname) && hasEntered) {
+    const slug = location.pathname.replace(/^\//, '');
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LegalPage slug={slug} />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/live/room') && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LiveStreamRoom />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/groups/room') && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <GroupRoom />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/games' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <GamesHub />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/games/chess') && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <ChessGame />
+      </Suspense>
+    );
+  }
+  // Unregistered users: show Showcase first; Get Started → /register
+  if (forceShowcase || !hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Showcase onEnter={onEnterApp} />
+      </Suspense>
+    );
+  }
+
+  return (
+    <Suspense fallback={<PageFallback />}>
+      <div className="min-h-screen">
+        {isMobile ? <MobileApp /> : <DesktopApp />}
+      </div>
+    </Suspense>
   );
 }
 

@@ -1,24 +1,40 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { seedUsers, PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
+import { createDefaultProfileShowcase } from '@/types/profileShowcase';
+import { fetchPostEntities } from '@/api/base44Posts';
+
+// Default user: first admin from KLIQ365 community (studio155th)
+const defaultSeedUser = seedUsers.find((u) => u.role === 'admin') || seedUsers[0];
+const defaultUser = {
+  id: defaultSeedUser.id,
+  username: defaultSeedUser.username,
+  name: defaultSeedUser.displayName || defaultSeedUser.name,
+  avatar: defaultSeedUser.avatar || PLACEHOLDER_AVATAR,
+  email: defaultSeedUser.email || `${defaultSeedUser.username}@kliq365.com`,
+  role: defaultSeedUser.role || 'user',
+  verified: !!defaultSeedUser.verified,
+  followers: 12400,
+  following: 892,
+  posts: 247,
+  bio: '',
+  location: '',
+  website: '',
+  coverPhoto: '',
+};
 
 // Global sync store for desktop and mobile synchronization
 export const useSyncStore = create(
   persist(
     (set, get) => ({
-      // User data
-      user: {
-        id: 'user_001',
-        username: 'alex_thompson',
-        name: 'Alex Thompson',
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
-        verified: true,
-        followers: 12400,
-        following: 892,
-        posts: 247,
-      },
+      // User data - defaults to KLIQ365 admin (studio155th)
+      user: defaultUser,
       
-      // Posts data
+      // Posts data (user-created, stored locally)
       posts: [],
+
+      // Base44 posts (fetched from API, not persisted)
+      base44Posts: [],
       
       // Stories data
       stories: [],
@@ -36,15 +52,52 @@ export const useSyncStore = create(
         sound: true,
         language: 'en',
       },
+
+      // Liked post IDs (persists across refresh - for sample posts & store posts)
+      likedPostIds: [],
+
+      // Users the current user follows (friends) - messages only from these users
+      followingUsernames: getFriendUsernames(defaultSeedUser.username),
+
+      // User-created groups (stream, video_chat, voice rooms)
+      groups: [],
+
+      // Chess games (recorded states, FEN, move history)
+      chessGames: [],
+
+      // Chess invites (pending friend games)
+      chessInvites: [],
+
+      // ProfileShowcase: pinned posts, achievements, featured assets
+      profileShowcase: createDefaultProfileShowcase(defaultUser.email || `${defaultUser.username}@kliq365.com`),
+
+      toggleLikePost: (postId) => set((state) => {
+        const ids = state.likedPostIds || [];
+        const has = ids.includes(postId);
+        return {
+          likedPostIds: has ? ids.filter(id => id !== postId) : [...ids, postId],
+        };
+      }),
       
       // Sync actions
       updateUser: (userData) => set((state) => ({ 
         user: { ...state.user, ...userData } 
       })),
+
+      followUser: (username) => set((state) => {
+        const list = state.followingUsernames || [];
+        if (list.includes(username)) return state;
+        return { followingUsernames: [...list, username] };
+      }),
+      unfollowUser: (username) => set((state) => ({
+        followingUsernames: (state.followingUsernames || []).filter((u) => u !== username),
+      })),
       
       addPost: (post) => set((state) => ({ 
         posts: [post, ...state.posts] 
       })),
+
+      setBase44Posts: (base44Posts) => set({ base44Posts }),
       
       updatePost: (postId, updates) => set((state) => ({
         posts: state.posts.map(p => 
@@ -63,21 +116,72 @@ export const useSyncStore = create(
       addNotification: (notification) => set((state) => ({ 
         notifications: [notification, ...state.notifications] 
       })),
+
+      addGroup: (group) => set((state) => ({ 
+        groups: [group, ...(state.groups || [])] 
+      })),
+
+      addChessGame: (game) => set((state) => ({ 
+        chessGames: [game, ...(state.chessGames || [])] 
+      })),
+
+      addChessInvite: (invite) => set((state) => ({ 
+        chessInvites: [invite, ...(state.chessInvites || [])] 
+      })),
       
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings }
       })),
+
+      // ProfileShowcase actions
+      updateProfileShowcase: (updates) => set((state) => ({
+        profileShowcase: { ...state.profileShowcase, ...updates }
+      })),
+      setPinnedPosts: (postIds) => set((state) => ({
+        profileShowcase: { ...state.profileShowcase, pinned_posts: postIds }
+      })),
+      pinPost: (postId) => set((state) => {
+        const ids = state.profileShowcase?.pinned_posts || [];
+        if (ids.includes(postId)) return state;
+        return { profileShowcase: { ...state.profileShowcase, pinned_posts: [...ids, postId] } };
+      }),
+      unpinPost: (postId) => set((state) => ({
+        profileShowcase: {
+          ...state.profileShowcase,
+          pinned_posts: (state.profileShowcase?.pinned_posts || []).filter(id => id !== postId)
+        }
+      })),
+      addAchievement: (achievement) => set((state) => ({
+        profileShowcase: {
+          ...state.profileShowcase,
+          achievements: [...(state.profileShowcase?.achievements || []), achievement]
+        }
+      })),
+      setShowcaseEnabled: (enabled) => set((state) => ({
+        profileShowcase: { ...state.profileShowcase, showcase_enabled: enabled }
+      })),
       
-      // Sync with server (simulated)
+      // Sync with server – fetches Base44 posts when configured
       syncWithServer: async () => {
-        // In production, this would sync with backend API
-        console.log('Syncing with server...');
+        try {
+          const data = await fetchPostEntities();
+          if (data?.posts?.length) {
+            set((state) => ({ ...state, base44Posts: data.posts }));
+          }
+        } catch (err) {
+          // Base44 not configured or offline – use local/sample data only
+          if (err?.status !== 503) console.warn('Sync:', err?.message || err);
+        }
         return true;
       },
     }),
     {
       name: 'kliq365-sync-storage',
       storage: createJSONStorage(() => localStorage),
+      partialize: (state) => {
+        const { base44Posts, ...rest } = state;
+        return rest; // Don't persist Base44 posts – fetch on sync
+      },
     }
   )
 );

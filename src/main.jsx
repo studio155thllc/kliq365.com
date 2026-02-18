@@ -1,10 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
+import { migrateDataToDb } from './data/migrateToDb';
 import App from './App';
 import './index.css';
 
+// Migrate seed users/profiles to IndexedDB (kliq365-db) on load
+migrateDataToDb().then((didMigrate) => {
+  if (didMigrate) console.log('KLIQ365: Migrated 22 users to IndexedDB');
+});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    <BrowserRouter>
+      <App />
+      <Analytics />
+    </BrowserRouter>
   </React.StrictMode>
 );

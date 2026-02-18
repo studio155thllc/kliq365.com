@@ -131,6 +131,61 @@ Or run the script:
 2. **Hosting:** Vercel
 3. **DNS:** Managed in GoDaddy, pointing to Vercel
 
+## 📤 File uploads
+
+The app can upload files (profile/cover photos, post images, etc.) via **POST /api/upload**, which stores them in **Vercel Blob**.
+
+1. **Create a Blob store (one-time)**  
+   Vercel Dashboard → your project → **Storage** → **Connect Database** → **Create New** → **Blob** → Create (e.g. name "uploads").  
+   Vercel adds `BLOB_READ_WRITE_TOKEN` to the project env.
+
+2. **Use in the app**  
+   - From the client, call `uploadFile(file)` from `src/utils/upload.js` (POSTs to `/api/upload`, returns the public URL).  
+   - Max ~4 MB per file (Vercel request body limit). For larger files you’d use Vercel Blob client uploads.
+
+3. **Local dev**  
+   For local testing, add `BLOB_READ_WRITE_TOKEN` to `.env.local` (get it from Vercel → Project → Settings → Environment Variables). The upload API runs when you use `vercel dev` or deploy.
+
+## 📰 Base44 Post feed (optional)
+
+The feed can load posts from your Base44 app when configured:
+
+1. **Add env vars in Vercel**  
+   Project → Settings → Environment Variables:
+   - `BASE44_API_KEY` – your Base44 API key (never commit this)
+   - `BASE44_APP_ID` – your app ID (default: `695eab699f5990ca79e47683`)
+
+2. **Behaviour**  
+   `syncWithServer()` fetches from **GET /api/base44/posts**, maps Base44 Post entities to the feed format, and merges them into the timeline. If not configured, the feed uses local/sample posts only.
+
+3. **Updating posts**  
+   Use `updatePostEntity(entityId, updateData)` from `src/api/base44Posts.js` to update posts in Base44. Filterable fields: content, images, video_url, author_name, author_email, author_photo_url, reactions, shares_count, etc.
+
+4. **Admin Data Export (exportUsers)**  
+   Admins can export all users from Base44 at `/admin/export`. When `BASE44_API_KEY` and `BASE44_APP_ID` are set, the export fetches User entities from Base44 via **GET /api/base44/users**. Otherwise, it uses local IndexedDB/seed data. You can also call `base44.functions.invoke('exportUsers')` for programmatic access.
+
+## 📺 Live video streaming & chat (optional)
+
+Uses **Agora RTC** for real-time video and a built-in chat panel alongside streams.
+
+1. **Add env vars in Vercel**  
+   Project → Settings → Environment Variables:
+   - `AGORA_APP_ID` – your Agora App ID (from console.agora.io)
+   - `AGORA_APP_CERTIFICATE` – your App Certificate (for token generation)
+
+2. **Where it appears**  
+   - Live tab → **Go Live** or click any stream card → `/live/room/:channel`
+   - Host: camera + mic, can broadcast
+   - Viewer: watch stream + use live chat
+   - Chat is local to the room (no backend yet)
+
+3. **Token API**  
+   - **GET /api/agora/token** – returns RTC token for joining a channel (query: `channel`, `uid`, `role`)
+
+## 🤖 AI bio suggestions (optional)
+
+Edit Profile includes an "AI suggest bio" button. When `OPENAI_API_KEY` is set in Vercel env, it uses GPT-4o-mini to generate a short bio. Otherwise, it returns a template-based suggestion.
+
 ## 📝 Next Steps After Deployment
 
 1. ✅ Test all pages

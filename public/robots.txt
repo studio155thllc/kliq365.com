@@ -1,4 +1,76 @@
-User-agent: *
-Allow: /
+# KLIQ365 Robots.txt
+# https://kliq365.com/robots.txt
 
+# Allow all crawlers
+User-agent: *
+
+# Allow crawling of main content
+Allow: /
+Allow: /Home
+Allow: /Posts
+Allow: /Videos
+Allow: /Live
+Allow: /Events
+Allow: /Groups
+Allow: /Marketplace
+Allow: /Discover
+Allow: /Trending
+Allow: /Profile
+Allow: /Category/
+
+# Disallow private/authenticated areas
+Disallow: /api/
+Disallow: /admin/
+Disallow: /dashboard/
+Disallow: /settings/
+Disallow: /private/
+Disallow: /account/
+Disallow: /*.json$
+Disallow: /*?*sessionid=
+Disallow: /*?*token=
+Disallow: /*?*auth=
+
+# Disallow temporary and system files
+Disallow: /tmp/
+Disallow: /temp/
+Disallow: /cache/
+Disallow: /_next/
+Disallow: /node_modules/
+
+# Crawl delay (optional, be nice to servers)
+Crawl-delay: 1
+
+# Sitemap location
 Sitemap: https://kliq365.com/sitemap.xml
+
+# Google specific
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0
+
+# Google Images
+User-agent: Googlebot-Image
+Allow: /images/
+Allow: /media/
+Allow: /uploads/
+
+# Bing
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+# Block AI training crawlers (optional - remove if you want AI indexing)
+User-agent: GPTBot
+Disallow: /
+
+User-agent: ChatGPT-User
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: anthropic-ai
+Disallow: /
+
+User-agent: Claude-Web
+Disallow: /

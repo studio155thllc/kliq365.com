@@ -1,14 +1,28 @@
 import { useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
-  Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX
+  Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX,
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
+import { getUsersAsStories, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
+import { ProfilePhotoUpload } from './ProfilePhotoUpload';
+import { EditProfileModal } from './EditProfileModal';
+
+const pathToPage = (path) => {
+  const segment = (path || '').replace(/^\//, '').split('/')[0];
+  return segment || 'home';
+};
 
 const MobileApp = () => {
-  const [activeTab, setActiveTab] = useState('home');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = pathToPage(location.pathname);
+  const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
+  const viewUser = viewUserUsername ? seedUsers.find((u) => u.username === viewUserUsername) : null;
   const [darkMode] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
@@ -17,9 +31,17 @@ const MobileApp = () => {
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [showStoryViewer, setShowStoryViewer] = useState(false);
   const [activeStory, setActiveStory] = useState(null);
+  const [showEditProfile, setShowEditProfile] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [groupsFilter, setGroupsFilter] = useState('all');
   
   const user = useSyncStore((state) => state.user);
+  const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
+  const updateUser = useSyncStore((state) => state.updateUser);
+  const storeGroups = useSyncStore((state) => state.groups) || [];
+  const addGroup = useSyncStore((state) => state.addGroup);
   const posts = useSyncStore((state) => state.posts);
+  const base44Posts = useSyncStore((state) => state.base44Posts) || [];
   const addPost = useSyncStore((state) => state.addPost);
   const updatePost = useSyncStore((state) => state.updatePost);
 
@@ -39,61 +61,33 @@ const MobileApp = () => {
     border: 'rgba(0, 0, 0, 0.1)',
   };
 
-  const stories = [
-    { id: 1, username: 'Your Story', avatar: user.avatar, isOwn: true },
-    { id: 2, username: 'sarah', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150', hasStory: true, isLive: true, viewers: 1240 },
-    { id: 3, username: 'mike_tech', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', hasStory: true },
-    { id: 4, username: 'travel_girl', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150', hasStory: true },
-    { id: 5, username: 'foodie', avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', hasStory: true },
-  ];
+  const stories = getUsersAsStories(user?.avatar, 6);
 
   const mockPosts = [
-    {
-      id: 1,
-      user: { name: 'Sarah Mitchell', username: 'sarah_creates', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150', verified: true },
-      content: 'Just launched my new digital art collection! 🎨✨',
-      media: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800',
-      likes: 12847,
-      comments: 892,
-      timestamp: '2h',
-      views: 45230
-    },
-    {
-      id: 2,
-      user: { name: 'Tech World', username: 'tech_maven', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', verified: true },
-      content: 'The AI revolution is here! 🤖🚀',
-      media: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800',
-      likes: 45231,
-      comments: 2341,
-      timestamp: '4h',
-      views: 125000
-    },
-  ];
+    { content: 'Just launched my new digital art collection! 🎨✨', media: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800', likes: 12847, comments: 892, timestamp: '2h', views: 45230 },
+    { content: 'The AI revolution is here! 🤖🚀', media: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800', likes: 45231, comments: 2341, timestamp: '4h', views: 125000 },
+  ].map((p, i) => {
+    const author = seedUsers[i % seedUsers.length];
+    return { id: i + 1, user: { name: author.displayName || author.name, username: author.username, avatar: author.avatar, verified: !!author.verified }, ...p };
+  });
+
+  const feedPosts = [...base44Posts, ...posts, ...mockPosts];
 
   const reels = [
-    {
-      id: 1,
-      user: { name: 'Dance Queen', username: 'dance_queen', avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150', verified: true },
-      video: 'https://images.unsplash.com/photo-1547153760-18fc86324498?w=800',
-      likes: '2.3M',
-      comments: '45.2K',
-      caption: 'New choreo alert! 💃🔥',
-      music: 'Trending Sound · 1.2M'
-    },
-  ];
+    { video: 'https://images.unsplash.com/photo-1547153760-18fc86324498?w=800', likes: '2.3M', comments: '45.2K', caption: 'New choreo alert! 💃🔥', music: 'Trending Sound · 1.2M' },
+  ].map((r, i) => {
+    const author = seedUsers[(i + 3) % seedUsers.length];
+    return { id: i + 1, user: { name: author.displayName || author.name, username: author.username, avatar: author.avatar, verified: !!author.verified }, ...r };
+  });
 
   const notifications = [
-    { id: 1, type: 'like', user: 'sarah_creates', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150', text: 'liked your post', time: '2m', image: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=100' },
-    { id: 2, type: 'follow', user: 'mike_tech', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', text: 'started following you', time: '15m' },
-    { id: 3, type: 'comment', user: 'travel_girl', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150', text: 'commented: "Amazing!"', time: '1h', image: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=100' },
-    { id: 4, type: 'live', user: 'art_by_ella', avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150', text: 'is live now', time: '5m' },
-  ];
+    { type: 'like', text: 'liked your post', time: '2m', image: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=100' },
+    { type: 'follow', text: 'started following you', time: '15m' },
+    { type: 'comment', text: 'commented: "Amazing!"', time: '1h', image: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=100' },
+    { type: 'live', text: 'is live now', time: '5m' },
+  ].map((n, i) => ({ id: i + 1, user: seedUsers[i % seedUsers.length].username, avatar: seedUsers[i % seedUsers.length].avatar, ...n }));
 
-  const messages = [
-    { id: 1, user: 'Sarah Mitchell', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150', lastMessage: 'Hey! Check out my new collection 🎨', time: '2m', unread: 3, online: true },
-    { id: 2, user: 'Mike Tech', avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', lastMessage: 'The AI demo was incredible!', time: '15m', unread: 0, online: true },
-    { id: 3, user: 'Travel Dreams', avatar: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150', lastMessage: 'Sent you a photo', time: '1h', unread: 1, online: false },
-  ];
+  const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
 
   const toggleLike = (postId) => {
     const newLiked = new Set(likedPosts);
@@ -129,7 +123,7 @@ const MobileApp = () => {
   const HomeScreen = () => (
     <div className="h-full flex flex-col" style={{ background: theme.bg }}>
       <div className="px-4 py-3 flex items-center justify-between" style={{ background: theme.bg }}>
-        <div className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2">
           <img 
             src="/kliq365_logo.png" 
             alt="Kliq365 Logo" 
@@ -139,38 +133,32 @@ const MobileApp = () => {
           <span className="text-xl font-black" style={{ color: theme.text }}>
             KLIQ<span style={{ background: 'linear-gradient(135deg, #06b6d4, #3b82f6, #8b5cf6)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>365</span>
           </span>
-        </div>
+        </Link>
         <div className="flex items-center gap-2">
-          <motion.button
-            onClick={() => setShowNotifications(true)}
-            className="relative p-2 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
-            whileTap={{ scale: 0.9 }}
-          >
+          <Link to="/notifications" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <Bell className="w-5 h-5" style={{ color: theme.textSecondary }} />
             <span className="absolute -top-1 -right-1 w-5 h-5 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>5</span>
-          </motion.button>
-          <motion.button
-            onClick={() => setShowMessages(true)}
-            className="relative p-2 rounded-xl"
-            style={{ background: 'rgba(255,255,255,0.05)' }}
-            whileTap={{ scale: 0.9 }}
-          >
+          </Link>
+          <Link to="/messages" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <MessageCircle className="w-5 h-5" style={{ color: theme.textSecondary }} />
             <span className="absolute -top-1 -right-1 w-5 h-5 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>3</span>
-          </motion.button>
+          </Link>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto scrollbar-hide">
         <div className="px-4 py-3">
           <div className="flex gap-3 overflow-x-auto scrollbar-hide">
-            {stories.map((story) => (
+            {stories.map((story) => {
+              // Only use profile link for "Add Story" (own, no story); stories with content open the viewer
+              const profileUrl = !story.hasStory && story.isOwn ? '/profile' : null;
+              return (
               <motion.div
                 key={story.id}
                 className="flex flex-col items-center gap-1.5 flex-shrink-0"
                 onClick={() => {
-                  if (!story.isOwn || story.hasStory) {
+                  if (profileUrl) navigate(profileUrl);
+                  else if (!story.isOwn || story.hasStory) {
                     setActiveStory(story);
                     setShowStoryViewer(true);
                   }
@@ -194,12 +182,12 @@ const MobileApp = () => {
                 </div>
                 <span className="text-[11px] font-medium w-16 text-center truncate" style={{ color: story.isOwn ? theme.textMuted : theme.text }}>{story.isOwn ? 'Add Story' : story.username}</span>
               </motion.div>
-            ))}
+            ); })}
           </div>
         </div>
 
         <div className="pb-24">
-          {mockPosts.map((post) => {
+          {feedPosts.map((post) => {
             const isLiked = likedPosts.has(post.id);
             const isSaved = savedPosts.has(post.id);
             return (
@@ -211,6 +199,7 @@ const MobileApp = () => {
               >
                 <div className="px-4 py-2 flex items-center justify-between">
                   <div className="flex items-center gap-3">
+                    <Link to={post.user?.username ? `/user/${post.user.username}` : '#'} className="flex items-center gap-3">
                     <div className="p-[2px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899)' }}>
                       <img src={post.user.avatar} alt="" className="w-9 h-9 rounded-full border-2" style={{ borderColor: theme.bg }} />
                     </div>
@@ -225,11 +214,12 @@ const MobileApp = () => {
                       </div>
                       <span className="text-[11px]" style={{ color: theme.textMuted }}>{post.timestamp} ago</span>
                     </div>
+                    </Link>
                   </div>
                   <button><MoreHorizontal className="w-5 h-5" style={{ color: theme.textSecondary }} /></button>
                 </div>
                 <div className="aspect-square relative">
-                  <img src={post.media} alt="" className="w-full h-full object-cover" />
+                  <img src={Array.isArray(post.media) ? post.media[0]?.url : post.media} alt="" className="w-full h-full object-cover" />
                   {post.views && (
                     <div className="absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1 rounded-lg backdrop-blur-md" style={{ background: 'rgba(0,0,0,0.5)' }}>
                       <Eye className="w-3 h-3 text-white" />
@@ -263,6 +253,29 @@ const MobileApp = () => {
               </motion.div>
             );
           })}
+
+          {/* Home Footer */}
+          <footer className="px-4 pt-8 pb-28">
+            <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]" style={{ color: theme.textMuted }}>
+              <Link to="/privacy" className="hover:underline" style={{ color: theme.textMuted }}>Privacy</Link>
+              <span>·</span>
+              <Link to="/consumer-health-privacy" className="hover:underline" style={{ color: theme.textMuted }}>Consumer Health Privacy</Link>
+              <span>·</span>
+              <Link to="/terms" className="hover:underline" style={{ color: theme.textMuted }}>Terms</Link>
+              <span>·</span>
+              <Link to="/advertising" className="hover:underline" style={{ color: theme.textMuted }}>Advertising</Link>
+              <span>·</span>
+              <Link to="/ad-choices" className="hover:underline" style={{ color: theme.textMuted }}>Ad Choices</Link>
+              <span>·</span>
+              <Link to="/cookies" className="hover:underline" style={{ color: theme.textMuted }}>Cookies</Link>
+              <span>·</span>
+              <Link to="/more" className="hover:underline" style={{ color: theme.textMuted }}>More</Link>
+              <span>·</span>
+              <Link to="/admin/agents" className="hover:underline text-red-500">admin</Link>
+              <span>·</span>
+              <Link to="/admin/export" className="hover:underline text-blue-500">Developer</Link>
+            </div>
+          </footer>
         </div>
       </div>
     </div>
@@ -328,6 +341,7 @@ const MobileApp = () => {
             {isMuted ? <VolumeX className="w-4 h-4 text-white" /> : <Volume2 className="w-4 h-4 text-white" />}
           </button>
           <div className="flex items-center gap-3 mb-3">
+            <Link to={reel.user?.username ? `/user/${reel.user.username}` : '#'} className="flex items-center gap-3">
             <div className="p-[2px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
               <img src={reel.user.avatar} alt="" className="w-10 h-10 rounded-full border-2 border-black" />
             </div>
@@ -337,6 +351,7 @@ const MobileApp = () => {
                 <Check className="w-2.5 h-2.5 text-white" />
               </div>
             )}
+            </Link>
             <button className="ml-2 px-4 py-1.5 rounded-lg text-white text-sm font-semibold" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>Follow</button>
           </div>
           <p className="text-white text-sm mb-2">{reel.caption}</p>
@@ -350,7 +365,7 @@ const MobileApp = () => {
   };
 
   const DiscoverScreen = () => {
-    const categories = ['For You', 'Gaming', 'Music', 'Art', 'Food', 'Travel'];
+    const categories = ['For You', 'Groups', 'Gaming', 'Music', 'Art', 'Travel'];
     const [active, setActive] = useState('For You');
 
     return (
@@ -366,7 +381,7 @@ const MobileApp = () => {
             {categories.map((cat) => (
               <motion.button
                 key={cat}
-                onClick={() => setActive(cat)}
+                onClick={() => cat === 'Groups' ? navigate('/groups') : setActive(cat)}
                 className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap"
                 style={{ background: active === cat ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.05)', color: active === cat ? 'white' : theme.textSecondary }}
                 whileTap={{ scale: 0.95 }}
@@ -414,23 +429,39 @@ const MobileApp = () => {
         </div>
       </div>
       <div className="px-4">
+        {user.coverPhoto && (
+          <div className="h-24 w-full rounded-xl overflow-hidden mb-4 -mx-4">
+            <img src={user.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+          </div>
+        )}
         <div className="flex items-center gap-6 mb-4">
           <div className="p-[3px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
-            <img src={user.avatar} alt="" className="w-20 h-20 rounded-full border-3" style={{ borderColor: theme.bg }} />
+            <div className="p-[2px] rounded-full" style={{ background: theme.bg }}>
+              <ProfilePhotoUpload avatar={user.avatar} size="md" showButton className="[&_button]:rounded-full [&_div]:rounded-full" />
+            </div>
           </div>
           <div className="flex-1 flex justify-around">
             <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.posts}</p><p className="text-xs" style={{ color: theme.textMuted }}>Posts</p></div>
-            <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.followers.toLocaleString()}</p><p className="text-xs" style={{ color: theme.textMuted }}>Followers</p></div>
+            <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.followers?.toLocaleString?.() ?? user.followers}</p><p className="text-xs" style={{ color: theme.textMuted }}>Followers</p></div>
             <div className="text-center"><p className="font-bold text-lg" style={{ color: theme.text }}>{user.following}</p><p className="text-xs" style={{ color: theme.textMuted }}>Following</p></div>
           </div>
         </div>
         <div className="mb-4">
           <p className="font-semibold" style={{ color: theme.text }}>{user.name}</p>
-          <p className="text-sm" style={{ color: theme.textMuted }}>Digital Creator</p>
-          <p className="text-sm mt-1" style={{ color: theme.text }}>✨ Creating content that inspires<br />📍 Los Angeles, CA</p>
+          {user.bio && <p className="text-sm mt-1" style={{ color: theme.text }}>{user.bio}</p>}
+          {user.location && <p className="text-sm" style={{ color: theme.textMuted }}>📍 {user.location}</p>}
+          {user.website && (
+            <a href={user.website.startsWith('http') ? user.website : `https://${user.website}`} target="_blank" rel="noopener noreferrer" className="text-sm block mt-1" style={{ color: '#6366f1' }}>
+              {user.website.replace(/^https?:\/\//, '')}
+            </a>
+          )}
+          {!user.bio && !user.location && !user.website && (
+            <p className="text-sm" style={{ color: theme.textMuted }}>Tap Edit Profile to add your bio</p>
+          )}
         </div>
         <div className="flex gap-2 mb-4">
           <motion.button
+            onClick={() => setShowEditProfile(true)}
             className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white"
             style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
             whileTap={{ scale: 0.95 }}
@@ -461,29 +492,22 @@ const MobileApp = () => {
     </div>
   );
 
-  const NotificationsPanel = () => (
-    <motion.div
-      initial={{ x: '100%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '100%' }}
-      className="fixed inset-0 z-50" style={{ background: theme.bg }}
-    >
+  const NotificationsScreen = () => (
+    <div className="h-full flex flex-col" style={{ background: theme.bg }}>
       <StatusBar />
       <div className="px-4 py-3 flex items-center gap-4 border-b" style={{ borderColor: theme.border }}>
-        <motion.button
-          onClick={() => setShowNotifications(false)}
-          className="p-1"
-          whileTap={{ scale: 0.9 }}
-        >
+        <Link to="/" className="p-1">
           <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
-        </motion.button>
+        </Link>
         <span className="text-lg font-bold" style={{ color: theme.text }}>Activity</span>
       </div>
       <div className="overflow-y-auto px-4 py-3 scrollbar-hide" style={{ height: 'calc(100% - 120px)' }}>
         <p className="text-sm font-semibold mb-3" style={{ color: theme.text }}>Today</p>
-        {notifications.map((notif) => (
+        {notifications.map((notif, idx) => {
+          const u = seedUsers[idx % seedUsers.length];
+          return (
+          <Link key={notif.id} to={u?.username ? `/user/${u.username}` : '#'} className="block">
           <motion.div
-            key={notif.id}
             className="flex items-center gap-3 py-3"
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -498,28 +522,20 @@ const MobileApp = () => {
             {notif.image && <img src={notif.image} alt="" className="w-11 h-11 rounded object-cover" />}
             {notif.type === 'follow' && <motion.button className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.95 }}>Follow</motion.button>}
           </motion.div>
-        ))}
+          </Link>
+        ); })}
       </div>
-    </motion.div>
+    </div>
   );
 
-  const MessagesPanel = () => (
-    <motion.div
-      initial={{ x: '100%' }}
-      animate={{ x: 0 }}
-      exit={{ x: '100%' }}
-      className="fixed inset-0 z-50" style={{ background: theme.bg }}
-    >
+  const MessagesScreen = () => (
+    <div className="h-full flex flex-col" style={{ background: theme.bg }}>
       <StatusBar />
       <div className="px-4 py-3 flex items-center justify-between border-b" style={{ borderColor: theme.border }}>
         <div className="flex items-center gap-4">
-          <motion.button
-            onClick={() => setShowMessages(false)}
-            className="p-1"
-            whileTap={{ scale: 0.9 }}
-          >
+          <Link to="/" className="p-1">
             <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
-          </motion.button>
+          </Link>
           <span className="text-lg font-bold" style={{ color: theme.text }}>Messages</span>
         </div>
         <button className="p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}><PlusSquare className="w-5 h-5" style={{ color: theme.text }} /></button>
@@ -531,9 +547,14 @@ const MobileApp = () => {
         </div>
       </div>
       <div className="overflow-y-auto scrollbar-hide" style={{ height: 'calc(100% - 180px)' }}>
-        {messages.map((msg) => (
+        {messages.length === 0 ? (
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm mb-2" style={{ color: theme.text }}>No messages yet</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>Add friends to start chatting!</p>
+          </div>
+        ) : messages.map((msg) => (
+          <Link key={msg.id} to={msg.username ? `/user/${msg.username}` : '#'} className="block">
           <motion.div
-            key={msg.id}
             className="px-4 py-3 flex items-center gap-3"
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -549,17 +570,205 @@ const MobileApp = () => {
             </div>
             {msg.unread > 0 && <div className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>{msg.unread}</div>}
           </motion.div>
+          </Link>
         ))}
       </div>
-    </motion.div>
+    </div>
   );
 
+  const allGroupsForMobile = [...storeGroups.map((g) => ({ ...g, slug: g.slug || g.name?.toLowerCase().replace(/\s+/g, '-') })), ...seedGroups];
+  const filteredGroups = groupsFilter === 'all' ? allGroupsForMobile
+    : groupsFilter === 'live' ? allGroupsForMobile.filter((g) => g.is_live)
+    : allGroupsForMobile.filter((g) => g.type === groupsFilter.toLowerCase());
+  const liveGroupsMobile = allGroupsForMobile.filter((g) => g.is_live);
+  const typeLabel = (t) => ({ stream: 'Stream', video_chat: 'Video', voice: 'Voice' }[t] || t);
+
+  const CreateGroupModalMobile = () => {
+    const [name, setName] = useState('');
+    const [type, setType] = useState('video_chat');
+    if (!showCreateGroup) return null;
+    const handleCreate = () => {
+      if (!name.trim()) return;
+      const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+      const group = {
+        id: `grp_${Date.now()}`,
+        name: name.trim(),
+        slug,
+        description: null,
+        type,
+        category: 'Social',
+        cover: 'https://images.unsplash.com/photo-1557683316-973673baf926?w=800',
+        admin: user?.username,
+        member_count: 1,
+        viewers: 0,
+        is_live: true,
+      };
+      addGroup(group);
+      setShowCreateGroup(false);
+      navigate(`/groups/room/${slug}`);
+    };
+    return (
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center" style={{ background: 'rgba(0,0,0,0.7)' }} onClick={() => setShowCreateGroup(false)}>
+        <motion.div
+          initial={{ opacity: 0, y: 100 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-6 pb-10 sm:p-6 mx-auto"
+          style={{ background: theme.bgSecondary, borderTop: `1px solid ${theme.border}` }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <h2 className="text-xl font-bold mb-4" style={{ color: theme.text }}>Create Group</h2>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Group name"
+            className="w-full py-3 px-4 rounded-xl mb-4 outline-none"
+            style={{ background: 'rgba(255,255,255,0.08)', color: theme.text, border: `1px solid ${theme.border}` }}
+          />
+          <div className="flex gap-2 mb-6">
+            {['stream', 'video_chat', 'voice'].map((t) => (
+              <button key={t} onClick={() => setType(t)} className={`flex-1 py-2.5 rounded-xl text-xs font-semibold ${type === t ? 'text-white' : ''}`} style={{ background: type === t ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.08)' }}>
+                {t === 'stream' && <Video className="w-4 h-4 mx-auto mb-0.5" />}
+                {t === 'video_chat' && <Users className="w-4 h-4 mx-auto mb-0.5" />}
+                {t === 'voice' && <Mic className="w-4 h-4 mx-auto mb-0.5" />}
+                {typeLabel(t)}
+              </button>
+            ))}
+          </div>
+          <motion.button onClick={handleCreate} disabled={!name.trim()} className="w-full py-3.5 rounded-xl font-bold text-white disabled:opacity-50" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>
+            Create & Join
+          </motion.button>
+        </motion.div>
+      </div>
+    );
+  };
+
+  const GroupsScreen = () => (
+    <div className="h-full flex flex-col overflow-hidden" style={{ background: theme.bg }}>
+      <StatusBar />
+      <div className="px-4 py-3 flex items-center justify-between border-b" style={{ borderColor: theme.border }}>
+        <Link to="/" className="p-1"><ChevronLeft className="w-6 h-6" style={{ color: theme.text }} /></Link>
+        <span className="text-lg font-bold" style={{ color: theme.text }}>Groups</span>
+        <motion.button onClick={() => setShowCreateGroup(true)} className="p-2 rounded-xl" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.9 }}>
+          <PlusSquare className="w-5 h-5 text-white" />
+        </motion.button>
+      </div>
+      <div className="px-4 py-3 flex items-center gap-2 overflow-x-auto scrollbar-hide">
+        {[{ id: 'all', label: 'All' }, { id: 'live', label: 'Live' }, { id: 'stream', label: 'Stream' }, { id: 'video_chat', label: 'Video' }, { id: 'voice', label: 'Voice' }].map((f) => (
+          <motion.button key={f.id} onClick={() => setGroupsFilter(f.id)} className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" style={{ background: groupsFilter === f.id ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.08)', color: groupsFilter === f.id ? 'white' : theme.text }} whileTap={{ scale: 0.95 }}>{f.label}</motion.button>
+        ))}
+      </div>
+      <div className="flex-1 overflow-y-auto px-4 pb-24 scrollbar-hide">
+        {liveGroupsMobile.length > 0 && (
+          <div className="mb-5">
+            <p className="text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-2" style={{ color: theme.textMuted }}>
+              <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> Live Now
+            </p>
+            <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2 -mx-1">
+              {liveGroupsMobile.slice(0, 5).map((g) => {
+                if (!g.slug) return null;
+                return (
+                  <Link key={g.id} to={`/groups/room/${g.slug}`} className="flex-shrink-0 w-44">
+                    <motion.div className="rounded-2xl overflow-hidden border-2" style={{ borderColor: 'rgba(99, 102, 241, 0.3)' }} whileTap={{ scale: 0.98 }}>
+                      <div className="aspect-[4/3] relative">
+                        <img src={g.cover || g.cover_photo} alt="" className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent" />
+                        <div className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-red-500 text-[10px] font-bold text-white flex items-center gap-1">
+                          <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" />LIVE
+                        </div>
+                        <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded text-[9px] font-medium text-white" style={{ background: g.type === 'voice' ? 'rgba(245,158,11,0.9)' : 'rgba(99,102,241,0.9)' }}>{typeLabel(g.type)}</span>
+                        <div className="absolute bottom-2 left-2 right-2">
+                          <p className="font-bold text-white text-sm drop-shadow-lg">{g.name}</p>
+                          <p className="text-[10px] text-white/80">{(g.viewers || 0).toLocaleString()} watching</p>
+                        </div>
+                      </div>
+                    </motion.div>
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        <p className="text-xs font-bold uppercase tracking-wider mb-3" style={{ color: theme.textMuted }}>All Rooms</p>
+        <div className="grid grid-cols-2 gap-3">
+          {filteredGroups.map((g) => (
+            <Link key={g.id} to={`/groups/room/${g.slug}`} className="block">
+              <motion.div className="rounded-2xl overflow-hidden border" style={{ borderColor: theme.border }} whileTap={{ scale: 0.98 }}>
+                <div className="aspect-[4/3] relative">
+                  <img src={g.cover || g.cover_photo || 'https://images.unsplash.com/photo-1557683316-973673baf926?w=400'} alt="" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                  {g.is_live && <span className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-red-500 text-[9px] font-bold text-white flex items-center gap-1"><span className="w-1 h-1 bg-white rounded-full animate-pulse" />LIVE</span>}
+                  <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded text-[9px] font-medium text-white" style={{ background: g.type === 'voice' ? 'rgba(245,158,11,0.9)' : g.type === 'stream' ? 'rgba(139,92,246,0.9)' : 'rgba(99,102,241,0.9)' }}>{typeLabel(g.type)}</span>
+                  <div className="absolute bottom-2 left-2 right-2">
+                    <p className="font-bold text-white text-sm drop-shadow-lg">{g.name}</p>
+                    <p className="text-[10px] text-white/80">{(g.viewers || 0) > 0 ? (g.viewers || 0).toLocaleString() + ' watching · ' : ''}{(g.member_count || 0).toLocaleString()} members</p>
+                  </div>
+                </div>
+              </motion.div>
+            </Link>
+          ))}
+        </div>
+        {filteredGroups.length === 0 && (
+          <div className="py-16 text-center">
+            <Users className="w-16 h-16 mx-auto mb-4 opacity-40" style={{ color: theme.textMuted }} />
+            <p className="text-sm mb-2" style={{ color: theme.textMuted }}>No groups</p>
+            <motion.button onClick={() => setShowCreateGroup(true)} className="px-6 py-2.5 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.95 }}>Create Group</motion.button>
+          </div>
+        )}
+      </div>
+      <CreateGroupModalMobile />
+    </div>
+  );
+
+  const UserProfileScreen = () => {
+    if (!viewUser) {
+      return (
+        <div className="h-full flex flex-col items-center justify-center px-4" style={{ background: theme.bg }}>
+          <p className="text-center" style={{ color: theme.textMuted }}>User not found</p>
+          <Link to="/" className="mt-4 text-indigo-400 font-semibold">Back to Home</Link>
+        </div>
+      );
+    }
+    return (
+      <div className="h-full flex flex-col overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
+        <div className="px-4 py-3 flex items-center gap-4 border-b" style={{ borderColor: theme.border }}>
+          <motion.button onClick={() => navigate(-1)} className="p-1" whileTap={{ scale: 0.9 }}>
+            <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
+          </motion.button>
+          <span className="text-lg font-bold truncate" style={{ color: theme.text }}>@{viewUser.username}</span>
+        </div>
+        <div className="px-4 py-6 flex flex-col items-center">
+          <div className="p-[3px] rounded-full mb-3" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899)' }}>
+            <img src={viewUser.avatar} alt="" className="w-24 h-24 rounded-full object-cover border-2" style={{ borderColor: theme.bg }} />
+          </div>
+          <h1 className="text-xl font-bold" style={{ color: theme.text }}>{viewUser.displayName || viewUser.name}</h1>
+          <p className="text-sm mb-4" style={{ color: theme.textMuted }}>@{viewUser.username}</p>
+          <div className="flex gap-6 mb-4">
+            <span className="text-sm" style={{ color: theme.text }}><strong>{(viewUser.followers ?? 0).toLocaleString()}</strong> followers</span>
+            <span className="text-sm" style={{ color: theme.text }}><strong>{(viewUser.following ?? 0).toLocaleString()}</strong> following</span>
+            <span className="text-sm" style={{ color: theme.text }}><strong>{(viewUser.posts ?? 0).toLocaleString()}</strong> posts</span>
+          </div>
+          <motion.button
+            className="px-8 py-2.5 rounded-xl font-semibold text-white"
+            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            whileTap={{ scale: 0.95 }}
+          >
+            Follow
+          </motion.button>
+        </div>
+      </div>
+    );
+  };
+
   const renderScreen = () => {
+    if (activeTab === 'user' && viewUserUsername) return <UserProfileScreen />;
     switch (activeTab) {
       case 'home': return <HomeScreen />;
       case 'discover': return <DiscoverScreen />;
       case 'reels': return <ReelsScreen />;
       case 'profile': return <ProfileScreen />;
+      case 'messages': return <MessagesScreen />;
+      case 'notifications': return <NotificationsScreen />;
+      case 'groups': return <GroupsScreen />;
       default: return <HomeScreen />;
     }
   };
@@ -569,34 +778,84 @@ const MobileApp = () => {
       <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[126px] h-[37px] bg-black rounded-[20px] z-50" />
       {activeTab !== 'reels' && <StatusBar />}
       <div className="h-full">{renderScreen()}</div>
-      {activeTab !== 'reels' && (
+      <EditProfileModal
+        open={showEditProfile}
+        onClose={() => setShowEditProfile(false)}
+        user={user}
+        updateUser={updateUser}
+        darkMode={darkMode}
+      />
+      {!['reels', 'messages', 'notifications', 'user'].includes(activeTab) && (
         <div className="absolute bottom-0 left-0 right-0 px-6 py-3" style={{ background: `linear-gradient(to top, ${theme.bg}, transparent)` }}>
           <div className="absolute inset-x-0 bottom-0 h-20 backdrop-blur-xl" style={{ background: `${theme.bg}95` }} />
           <div className="relative w-full flex items-center justify-around">
             {[
-              { id: 'home', icon: Home },
-              { id: 'discover', icon: Search },
-              { id: 'create', icon: PlusSquare, special: true },
-              { id: 'reels', icon: Film },
-              { id: 'profile', icon: User },
+              { id: 'home', path: '/', icon: Home },
+              { id: 'discover', path: '/discover', icon: Search },
+              { id: 'create', path: '#', icon: PlusSquare, special: true },
+              { id: 'reels', path: '/reels', icon: Film },
+              { id: 'profile', path: '/profile', icon: User },
             ].map((item) => (
-              <motion.button
-                key={item.id}
-                onClick={() => !item.special && setActiveTab(item.id)}
-                className="p-3 rounded-2xl"
-                style={{ background: item.special ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : activeTab === item.id ? 'rgba(255,255,255,0.1)' : 'transparent' }}
-                whileTap={{ scale: 0.9 }}
-              >
-                <item.icon className="w-6 h-6" style={{ color: item.special ? 'white' : activeTab === item.id ? theme.text : theme.textMuted }} />
-              </motion.button>
+              item.special ? (
+                <motion.button
+                  key={item.id}
+                  onClick={() => setShowCreatePost(true)}
+                  className="p-3 rounded-2xl"
+                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                  whileTap={{ scale: 0.9 }}
+                >
+                  <item.icon className="w-6 h-6" style={{ color: 'white' }} />
+                </motion.button>
+              ) : (
+                <Link key={item.id} to={item.path} className="p-3 rounded-2xl" style={{ background: activeTab === item.id ? 'rgba(255,255,255,0.1)' : 'transparent' }}>
+                  <item.icon className="w-6 h-6" style={{ color: activeTab === item.id ? theme.text : theme.textMuted }} />
+                </Link>
+              )
             ))}
           </div>
         </div>
       )}
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50" />
+
+      {/* Story Viewer Modal */}
       <AnimatePresence>
-        {showNotifications && <NotificationsPanel />}
-        {showMessages && <MessagesPanel />}
+        {showStoryViewer && activeStory && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex flex-col"
+            style={{ background: theme.bg }}
+          >
+            <div className="absolute top-4 left-0 right-0 z-10 flex items-center justify-between px-4">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white/30">
+                  <img src={activeStory.avatar} alt="" className="w-full h-full object-cover" />
+                </div>
+                <span className="font-semibold text-white text-sm">@{activeStory.username}</span>
+                {activeStory.isLive && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-red-500 text-white uppercase">Live</span>
+                )}
+              </div>
+              <motion.button
+                onClick={() => { setShowStoryViewer(false); setActiveStory(null); }}
+                className="p-2 rounded-full"
+                style={{ background: 'rgba(255,255,255,0.2)' }}
+                whileTap={{ scale: 0.9 }}
+              >
+                <X className="w-6 h-6 text-white" />
+              </motion.button>
+            </div>
+            <div
+              className="flex-1 flex items-center justify-center p-4"
+              onClick={() => { setShowStoryViewer(false); setActiveStory(null); }}
+            >
+              <div className="w-full max-w-sm aspect-[9/16] rounded-2xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #1a1a25, #0a0a0f)' }}>
+                <img src={activeStory.avatar} alt={`${activeStory.username}'s story`} className="w-full h-full object-cover" />
+              </div>
+            </div>
+          </motion.div>
+        )}
       </AnimatePresence>
     </div>
   );
