@@ -1043,6 +1043,12 @@ const DesktopApp = () => {
               <span>·</span>
               <Link to="/terms" className="hover:underline hover:text-indigo-400 transition-colors">Terms</Link>
               <span>·</span>
+              <Link to="/community" className="hover:underline hover:text-indigo-400 transition-colors">Community</Link>
+              <span>·</span>
+              <Link to="/help" className="hover:underline hover:text-indigo-400 transition-colors">Help</Link>
+              <span>·</span>
+              <Link to="/careers" className="hover:underline hover:text-indigo-400 transition-colors">Careers</Link>
+              <span>·</span>
               <Link to="/advertising" className="hover:underline hover:text-indigo-400 transition-colors">Advertising</Link>
               <span>·</span>
               <Link to="/ad-choices" className="hover:underline hover:text-indigo-400 transition-colors">Ad Choices</Link>
@@ -1111,7 +1117,7 @@ const DesktopApp = () => {
                     </div>
                   )}
                   <p className={`text-sm ${theme.textMuted} max-w-md mb-4`}>
-                    Hover over your photo and click the camera to upload your own profile picture, just like in Base44.
+                    Hover over your photo and click the camera to upload your own profile picture.
                   </p>
                   {profileShowcase?.pinned_posts?.length > 0 && (
                     <p className={`text-xs ${theme.textMuted}`}>

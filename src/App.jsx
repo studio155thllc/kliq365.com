@@ -98,8 +98,8 @@ function App() {
       </Suspense>
     );
   }
-  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/advertising', '/ad-choices', '/cookies', '/more'];
-  if (legalPaths.includes(location.pathname) && hasEntered) {
+  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/more'];
+  if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
     return (
       <Suspense fallback={<PageFallback />}>

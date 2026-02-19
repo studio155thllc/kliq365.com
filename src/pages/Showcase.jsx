@@ -1282,7 +1282,7 @@ export default function Showcase({ onEnter }) {
             }}
           >
             <Link
-              to={createPageUrl('Privacy')}
+              to="/privacy"
               style={{
                 color: '#9ca3af',
                 textDecoration: 'none',
@@ -1295,7 +1295,7 @@ export default function Showcase({ onEnter }) {
               Privacy
             </Link>
             <Link
-              to={createPageUrl('Terms')}
+              to="/terms"
               style={{
                 color: '#9ca3af',
                 textDecoration: 'none',
@@ -1308,7 +1308,7 @@ export default function Showcase({ onEnter }) {
               Terms
             </Link>
             <Link
-              to={createPageUrl('CommunityStandards')}
+              to="/community"
               style={{
                 color: '#9ca3af',
                 textDecoration: 'none',
@@ -1321,7 +1321,7 @@ export default function Showcase({ onEnter }) {
               Community
             </Link>
             <Link
-              to={createPageUrl('HelpCenter')}
+              to="/help"
               style={{
                 color: '#9ca3af',
                 textDecoration: 'none',
@@ -1333,8 +1333,8 @@ export default function Showcase({ onEnter }) {
             >
               Help
             </Link>
-            <a
-              href="#"
+            <Link
+              to="/careers"
               style={{
                 color: '#9ca3af',
                 textDecoration: 'none',
@@ -1345,7 +1345,7 @@ export default function Showcase({ onEnter }) {
               onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
             >
               Careers
-            </a>
+            </Link>
           </div>
         </div>
       </footer>

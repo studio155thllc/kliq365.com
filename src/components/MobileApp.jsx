@@ -263,6 +263,12 @@ const MobileApp = () => {
               <span>·</span>
               <Link to="/terms" className="hover:underline" style={{ color: theme.textMuted }}>Terms</Link>
               <span>·</span>
+              <Link to="/community" className="hover:underline" style={{ color: theme.textMuted }}>Community</Link>
+              <span>·</span>
+              <Link to="/help" className="hover:underline" style={{ color: theme.textMuted }}>Help</Link>
+              <span>·</span>
+              <Link to="/careers" className="hover:underline" style={{ color: theme.textMuted }}>Careers</Link>
+              <span>·</span>
               <Link to="/advertising" className="hover:underline" style={{ color: theme.textMuted }}>Advertising</Link>
               <span>·</span>
               <Link to="/ad-choices" className="hover:underline" style={{ color: theme.textMuted }}>Ad Choices</Link>
