@@ -8,7 +8,7 @@ import {
   ShoppingBag, Gamepad2, Briefcase, Calendar, Mic
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 
@@ -371,15 +371,16 @@ const MobileApp = () => {
   };
 
   const DiscoverScreen = () => {
-    const categories = ['For You', 'Groups', 'Gaming', 'Music', 'Art', 'Travel'];
+    const categories = ['For You', 'Featured', 'Creator', 'Live', 'Reels', 'Groups'];
     const [active, setActive] = useState('For You');
+    const suggestions = getSuggestedUsers(6);
 
     return (
       <div className="h-full flex flex-col" style={{ background: theme.bg }}>
         <div className="px-4 py-3">
           <div className="flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <Search className="w-5 h-5" style={{ color: theme.textMuted }} />
-            <input type="text" placeholder="Search KLIQ365..." className="flex-1 bg-transparent outline-none text-sm" style={{ color: theme.text }} />
+            <input type="text" placeholder="Search creators, content..." className="flex-1 bg-transparent outline-none text-sm" style={{ color: theme.text }} />
           </div>
         </div>
         <div className="px-4 pb-3">
@@ -397,28 +398,61 @@ const MobileApp = () => {
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-1 pb-24 scrollbar-hide">
-          <div className="grid grid-cols-3 gap-0.5">
-            {[...Array(24)].map((_, i) => (
-              <motion.div
-                key={i}
-                className="aspect-square relative overflow-hidden"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ delay: i * 0.02 }}
-                whileTap={{ scale: 0.95 }}
-              >
-                <img src={`https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
-                {i % 5 === 0 && (
-                  <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded bg-black/60 backdrop-blur-sm">
-                    <Film className="w-3 h-3 text-white" />
+        <div className="flex-1 overflow-y-auto px-4 pb-24 scrollbar-hide space-y-4">
+          {/* Featured Creators - Myspace style */}
+          <div>
+            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>The Best in Social & Culture</h3>
+            <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
+              {suggestions.map((u) => (
+                <Link key={u.id} to={u.username ? `/user/${u.username}` : '#'} className="flex-shrink-0 flex flex-col items-center gap-1">
+                  <div className="w-14 h-14 rounded-full overflow-hidden border-2" style={{ borderColor: 'rgba(99,102,241,0.5)' }}>
+                    <img src={u.avatar} alt="" className="w-full h-full object-cover" />
                   </div>
-                )}
-                {i % 7 === 0 && (
-                  <div className="absolute top-2 left-2 px-2 py-1 rounded text-white text-xs font-bold" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>
-                )}
-              </motion.div>
-            ))}
+                  <span className="text-[10px] font-medium truncate max-w-[60px]" style={{ color: theme.text }}>{u.name}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+          {/* Featured cards */}
+          <div>
+            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>KLIQ365 Featured</h3>
+            <div className="space-y-2">
+              {[
+                { tag: 'NEWS', title: 'Creator Tools 2026' },
+                { tag: 'LIVE', title: 'Top Streams This Week' },
+              ].map((a, i) => (
+                <div key={i} className="p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold text-white" style={{ background: a.tag === 'LIVE' ? '#ef4444' : '#6366f1' }}>{a.tag}</span>
+                  <p className="text-sm font-semibold mt-1" style={{ color: theme.text }}>{a.title}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+          {/* Discovery grid */}
+          <div>
+            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>Explore</h3>
+            <div className="grid grid-cols-3 gap-0.5">
+              {[...Array(24)].map((_, i) => (
+                <motion.div
+                  key={i}
+                  className="aspect-square relative overflow-hidden"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: i * 0.02 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  <img src={`https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
+                  {i % 5 === 0 && (
+                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded bg-black/60 backdrop-blur-sm">
+                      <Film className="w-3 h-3 text-white" />
+                    </div>
+                  )}
+                  {i % 7 === 0 && (
+                    <div className="absolute top-2 left-2 px-2 py-1 rounded text-white text-xs font-bold" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>
+                  )}
+                </motion.div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

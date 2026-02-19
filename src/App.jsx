@@ -10,6 +10,7 @@ const Register = lazy(() => import('./pages/Register'));
 const AdminExport = lazy(() => import('./pages/AdminExport'));
 const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
+const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom'));
 const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
 const ChessGame = lazy(() => import('./components/games/ChessGame'));
 const GamesHub = lazy(() => import('./pages/GamesHub'));
@@ -111,6 +112,13 @@ function App() {
     return (
       <Suspense fallback={<PageFallback />}>
         <LiveStreamRoom />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/call/') && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <VideoCallRoom />
       </Suspense>
     );
   }

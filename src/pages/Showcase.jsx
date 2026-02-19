@@ -5,6 +5,7 @@ import SEOEnhanced from '../components/SEOEnhanced';
 
 // Prefer local logo; fallback to Supabase (project may have kliq365_logo.png in public/)
 const LOGO_URL = '/kliq365_logo.png';
+const MASCOT_LOGO = '/kliq365_mascot.png';
 
 /** @param {{ onEnter?: () => void }} props - onEnter: callback when user chooses to enter the app (Log In, Get Started, etc.) */
 export default function Showcase({ onEnter }) {
@@ -48,8 +49,8 @@ export default function Showcase({ onEnter }) {
       }}
     >
       <SEOEnhanced
-        title="KLIQ365 - The #1 All-in-One Social Media Platform 2026"
-        description="KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live. Post, go live, create reels, message friends, play games, shop marketplace & find jobs - all in one app."
+        title="KLIQ365 - The #1 All-in-One Social Platform 2026 | Connect & Create"
+        description="KLIQ365 combines Instagram, TikTok, Facebook, Snapchat & Bigo Live in one app. Post, go live, create reels, message friends, play games & shop. Join free today!"
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
       />
       <link
@@ -75,7 +76,7 @@ export default function Showcase({ onEnter }) {
         .animate-dragon-move { animation: dragon-move 4s ease-in-out infinite; }
         @media (max-width: 768px) {
           .showcase-nav, .showcase-header-actions { display: none !important; }
-          .showcase-hero-mascot { width: 140px !important; height: 140px !important; }
+          .showcase-hero-mascot { width: 160px !important; height: 160px !important; }
           .showcase-phone { width: 320px !important; height: 693px !important; border-radius: 40px !important; }
         }
       `,
@@ -311,15 +312,17 @@ export default function Showcase({ onEnter }) {
         }}
       >
         <img
-          src={LOGO_URL}
-          alt="KLIQ365 Dragon"
+          src={MASCOT_LOGO}
+          alt="KLIQ365 Mascot"
           className="animate-bounce animate-dragon-move showcase-hero-mascot"
           style={{
-            width: '180px',
-            height: '180px',
+            width: '220px',
+            height: '220px',
             marginBottom: '1.5rem',
             filter: 'drop-shadow(0 20px 40px rgba(110,231,183,0.3))',
+            objectFit: 'cover',
             borderRadius: '50%',
+            overflow: 'hidden',
           }}
         />
         <div
@@ -789,13 +792,13 @@ export default function Showcase({ onEnter }) {
           }}
         >
           <img
-            src={LOGO_URL}
-            alt="KLIQ365 Dragon"
+            src={MASCOT_LOGO}
+            alt="KLIQ365 Mascot"
             className="animate-wiggle animate-dragon-move"
             style={{
-              width: '200px',
-              height: '200px',
-              objectFit: 'contain',
+              width: '240px',
+              height: '240px',
+              objectFit: 'cover',
               filter: 'drop-shadow(0 30px 60px rgba(110,231,183,0.3))',
               borderRadius: '50%',
             }}
