@@ -49,7 +49,7 @@ export default function Showcase({ onEnter }) {
     >
       <SEOEnhanced
         title="KLIQ365 - The #1 All-in-One Social Media Platform 2026"
-        description="KLIQ365 combines Instagram, TikTok, Facebook, Snapchat & Bigo Live features. Post, go live, create reels, message friends, play games, shop marketplace & find jobs - all in one app."
+        description="KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live. Post, go live, create reels, message friends, play games, shop marketplace & find jobs - all in one app."
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
       />
       <link
@@ -369,7 +369,7 @@ export default function Showcase({ onEnter }) {
             lineHeight: 1.7,
           }}
         >
-          KLIQ365 combines Instagram, TikTok, Facebook, Snapchat & Bigo Live into one stunning
+          KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live into one stunning
           experience. Connect with our friendly dragon community!
         </p>
         <div
