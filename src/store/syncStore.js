@@ -68,6 +68,17 @@ export const useSyncStore = create(
       // Chess invites (pending friend games)
       chessInvites: [],
 
+      // Collections (videos, music, art, photography)
+      collections: {
+        videos: [],
+        music: [],
+        art: [],
+        photography: [],
+      },
+
+      // Video channels we follow (KliqTube)
+      followedVideoChannels: [],
+
       // ProfileShowcase: pinned posts, achievements, featured assets
       profileShowcase: createDefaultProfileShowcase(defaultUser.email || `${defaultUser.username}@kliq365.com`),
 
@@ -128,7 +139,40 @@ export const useSyncStore = create(
       addChessInvite: (invite) => set((state) => ({ 
         chessInvites: [invite, ...(state.chessInvites || [])] 
       })),
-      
+
+      addToCollection: (type, item) => set((state) => {
+        const key = type in (state.collections || {}) ? type : 'videos';
+        const list = (state.collections || { [key]: [] })[key] || [];
+        if (list.some((x) => (x.id || x.uuid) === (item.id || item.uuid))) return state;
+        return {
+          collections: {
+            ...(state.collections || { videos: [], music: [], art: [], photography: [] }),
+            [key]: [...list, { ...item, addedAt: Date.now() }],
+          },
+        };
+      }),
+      removeFromCollection: (type, itemId) => set((state) => {
+        const key = type in (state.collections || {}) ? type : 'videos';
+        const list = ((state.collections || {})[key] || []).filter(
+          (x) => (x.id || x.uuid) !== itemId
+        );
+        return {
+          collections: {
+            ...(state.collections || { videos: [], music: [], art: [], photography: [] }),
+            [key]: list,
+          },
+        };
+      }),
+
+      followVideoChannel: (channelId) => set((state) => {
+        const list = state.followedVideoChannels || [];
+        if (list.includes(channelId)) return state;
+        return { followedVideoChannels: [...list, channelId] };
+      }),
+      unfollowVideoChannel: (channelId) => set((state) => ({
+        followedVideoChannels: (state.followedVideoChannels || []).filter((id) => id !== channelId),
+      })),
+
       updateSettings: (newSettings) => set((state) => ({
         settings: { ...state.settings, ...newSettings }
       })),

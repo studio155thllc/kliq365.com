@@ -6,7 +6,7 @@ import {
   Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag, Gamepad2,
   Radio, Video, ChevronRight, ChevronLeft, Sparkles, Crown, Gift, Music, Camera, Mic, X, Check,
   Briefcase, Calendar, Pin, PinOff, Database, Bot,
-  Star, Globe, Moon, Sun, Menu, Flame, Diamond, Shield, Share2, Eye, ThumbsUp,
+  Star, Globe, Moon, Sun, Menu, Flame, Diamond, Shield, Share2, Eye, ThumbsUp, FolderPlus,
   MessageSquare, ArrowUp, ArrowDown, Volume2, VolumeX, Maximize2, Minimize2,
   UserPlus, LayoutDashboard, Rss, Clock, Megaphone, BarChart3, Cake, Baby, Building2, CreditCard, FileText,
   ExternalLink, LogOut
@@ -16,10 +16,14 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
 import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedUsers, seedGames, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
+import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
 
 const pathToPage = (path) => {
@@ -48,6 +52,10 @@ const DesktopApp = () => {
   const [showCreateEvent, setShowCreateEvent] = useState(false);
   const [showFullScreenProfile, setShowFullScreenProfile] = useState(false);
   const [showEditProfile, setShowEditProfile] = useState(false);
+  const [discoverTab, setDiscoverTab] = useState('Featured');
+  const [discoverGenre, setDiscoverGenre] = useState('Music');
+  const [feedMode, setFeedMode] = useState('recent'); // recent | following
+  const [collectionsSave, setCollectionsSave] = useState({}); // { postId: 'videos'|'music'|'art'|'photography' }
 
   useEffect(() => {
     setShowFullScreenProfile(location.pathname === '/profile');
@@ -91,7 +99,10 @@ const DesktopApp = () => {
       ...p,
     };
   });
-  const posts = [...base44Posts, ...storePosts, ...sampleWithAuthors];
+  const postsRaw = [...base44Posts, ...storePosts, ...sampleWithAuthors];
+  const posts = feedMode === 'following'
+    ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
+    : postsRaw;
 
   const liveStreams = [
     { id: 1, user: 'gaming_pro', title: '🔴 LIVE: Epic Battle Royale!', viewers: 15420, avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150', category: 'Gaming', thumbnail: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=600' },
@@ -377,6 +388,37 @@ const DesktopApp = () => {
                 </motion.button>
               )}
             </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <motion.button
+                  className={`p-2.5 rounded-full transition-all duration-300 ${collectionsSave[post.id] ? 'bg-amber-500/20' : theme.hover}`}
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                  title="Save to Collection"
+                >
+                  <FolderPlus className={`w-6 h-6 ${collectionsSave[post.id] ? 'text-amber-400' : theme.textSecondary}`} />
+                </motion.button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className={`min-w-[200px] ${darkMode ? 'bg-[#14141f] border-white/10' : ''}`}>
+                <DropdownMenuLabel className={theme.text}>Save to Collection</DropdownMenuLabel>
+                <DropdownMenuSeparator className={darkMode ? 'bg-white/10' : ''} />
+                {[
+                  { id: 'videos', icon: Video, label: 'Videos' },
+                  { id: 'music', icon: Music, label: 'Music' },
+                  { id: 'art', icon: Camera, label: 'Art & Photography' },
+                ].map((c) => (
+                  <DropdownMenuItem
+                    key={c.id}
+                    onClick={() => setCollectionsSave((s) => ({ ...s, [post.id]: s[post.id] === c.id ? null : c.id }))}
+                    className={theme.text}
+                  >
+                    <c.icon className="w-4 h-4 mr-2" />
+                    {c.label}
+                    {collectionsSave[post.id] === c.id && <Check className="w-4 h-4 ml-auto text-emerald-400" />}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
             <motion.button
               onClick={() => toggleSave(post.id)}
               className={`p-2.5 rounded-full transition-all duration-300 ${isSaved ? 'bg-indigo-500/20' : theme.hover}`}
@@ -847,6 +889,16 @@ const DesktopApp = () => {
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
+            <Link to="/kliq-pro">
+              <motion.span
+                className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 text-amber-300 font-semibold rounded-xl hover:from-amber-500/30 hover:to-orange-500/30 transition-all"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <Crown className="w-5 h-5" />
+                <span>Kliq Pro</span>
+              </motion.span>
+            </Link>
             <motion.button
               onClick={() => setShowCreatePost(true)}
               className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold rounded-xl hover:shadow-lg hover:shadow-indigo-500/30 transition-all"
@@ -1000,152 +1052,19 @@ const DesktopApp = () => {
 
       {/* Main Layout */}
       <div className="pt-16 flex max-w-7xl mx-auto">
-        {/* Left Sidebar - Desktop */}
-        <aside className={`hidden lg:flex flex-col w-72 fixed left-0 top-16 h-[calc(100vh-4rem)] ${darkMode ? 'border-r border-white/5' : 'border-r border-gray-200'} px-4 pt-4`}>
-          <div className="flex-1 min-h-0 overflow-y-scroll overscroll-contain scrollbar-hide pb-4">
-          <nav className="space-y-1">
-            {[
-              { id: 'home', path: '/', icon: Home, label: 'Home' },
-              { id: 'discover', path: '/discover', icon: Search, label: 'Discover' },
-              { id: 'reels', path: '/reels', icon: Film, label: 'Reels' },
-              { id: 'live', path: '/live', icon: Radio, label: 'Live' },
-              { id: 'call', path: '/call/meet', icon: Video, label: 'Video call' },
-              { id: 'messages', path: '/messages', icon: MessageCircle, label: 'Messages', badge: messages },
-              { id: 'notifications', path: '/notifications', icon: Bell, label: 'Alerts', badge: notifications },
-              { id: 'profile', path: '/profile', icon: User, label: 'Profile', onClick: () => { setShowFullScreenProfile(true); navigate('/profile'); } },
-            ].map((item) => (
-              item.onClick ? (
-                <motion.button
-                  key={item.id}
-                  onClick={item.onClick}
-                  className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all duration-300 ${
-                    showFullScreenProfile ? 'bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/30' : theme.hover
-                  }`}
-                  whileHover={{ x: 4 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <div className={`p-2.5 rounded-xl transition-all duration-300 ${
-                    showFullScreenProfile ? 'bg-gradient-to-r from-indigo-500 to-purple-500 shadow-lg shadow-indigo-500/30' : `${darkMode ? 'bg-white/5' : 'bg-gray-100'}`
-                  }`}>
-                    <item.icon className={`w-5 h-5 ${showFullScreenProfile ? 'text-white' : theme.textSecondary}`} />
-                  </div>
-                  <span className={`font-semibold ${showFullScreenProfile ? theme.text : theme.textSecondary}`}>
-                    {item.label}
-                  </span>
-                </motion.button>
-              ) : (
-                <Link key={item.id} to={item.path}>
-                  <motion.div
-                    className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all duration-300 ${
-                      activeTab === item.id
-                        ? 'bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/30'
-                        : theme.hover
-                    }`}
-                    whileHover={{ x: 4 }}
-                    whileTap={{ scale: 0.98 }}
-                  >
-                    <div className={`p-2.5 rounded-xl transition-all duration-300 ${
-                      activeTab === item.id
-                        ? 'bg-gradient-to-r from-indigo-500 to-purple-500 shadow-lg shadow-indigo-500/30'
-                        : `${darkMode ? 'bg-white/5' : 'bg-gray-100'}`
-                    }`}>
-                      <item.icon className={`w-5 h-5 ${activeTab === item.id ? 'text-white' : theme.textSecondary}`} />
-                    </div>
-                    <span className={`font-semibold ${activeTab === item.id ? theme.text : theme.textSecondary}`}>
-                      {item.label}
-                    </span>
-                    {item.badge > 0 && (
-                      <span className="ml-auto px-2.5 py-0.5 bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs font-bold rounded-full">
-                        {item.badge}
-                      </span>
-                    )}
-                  </motion.div>
-                </Link>
-              )
-            ))}
-          </nav>
+        <DesktopLeftSidebar
+          theme={theme}
+          darkMode={darkMode}
+          activeTab={activeTab}
+          showFullScreenProfile={showFullScreenProfile}
+          onProfileClick={() => setShowFullScreenProfile(true)}
+          messages={messages}
+          notifications={notifications}
+          user={user}
+          onEditProfile={() => setShowEditProfile(true)}
+          onThemeToggle={() => updateSettings({ theme: darkMode ? 'light' : 'dark' })}
+        />
 
-          <div className={`my-6 h-px ${darkMode ? 'bg-white/10' : 'bg-gray-200'}`} />
-
-          {/* Quick Links */}
-          <div className="space-y-1">
-            <h3 className={`px-4 py-2 text-xs font-bold uppercase tracking-wider ${theme.textMuted}`}>Quick Access</h3>
-            {[
-              { path: '/call/meet', icon: Video, label: 'Video call', gradient: 'from-emerald-500 to-teal-500' },
-              { path: '/admin/agents', icon: Bot, label: 'AI', gradient: 'from-indigo-500 to-purple-500' },
-              { path: '/friends', icon: UserPlus, label: 'Friends', gradient: 'from-sky-500 to-blue-500' },
-              { path: '/dashboard', icon: LayoutDashboard, label: 'Professional dashboard', gradient: 'from-slate-500 to-gray-600' },
-              { path: '/feeds', icon: Rss, label: 'Feeds', gradient: 'from-orange-500 to-amber-500' },
-              { path: '/marketplace', icon: ShoppingBag, label: 'Marketplace', gradient: 'from-emerald-500 to-teal-500' },
-              { path: '/reels', icon: Film, label: 'Reels', gradient: 'from-pink-500 to-rose-500' },
-              { path: '/memories', icon: Clock, label: 'Memories', gradient: 'from-yellow-500 to-amber-500' },
-              { path: '/saved', icon: Bookmark, label: 'Saved', gradient: 'from-violet-500 to-purple-500' },
-              { path: '/ad-center', icon: Megaphone, label: 'Ad Center', gradient: 'from-cyan-500 to-teal-500' },
-              { path: '/ads-manager', icon: BarChart3, label: 'Ads Manager', gradient: 'from-teal-500 to-emerald-500' },
-              { path: '/birthdays', icon: Cake, label: 'Birthdays', gradient: 'from-rose-400 to-pink-500' },
-              { path: '/chat-ai', icon: MessageSquare, label: 'Chat with AIs', gradient: 'from-indigo-500 to-violet-500' },
-              { path: '/crisis-response', icon: Shield, label: 'Crisis response', gradient: 'from-red-500 to-orange-500' },
-              { path: '/events', icon: Calendar, label: 'Events', gradient: 'from-amber-500 to-orange-500' },
-              { path: '/gaming', icon: Gamepad2, label: 'Gaming Video', gradient: 'from-purple-500 to-pink-500' },
-              { path: '/groups', icon: Users, label: 'Groups', gradient: 'from-green-500 to-teal-500' },
-              { path: '/messages', icon: MessageCircle, label: 'Messenger', gradient: 'from-blue-500 to-indigo-500' },
-              { path: '/messenger-kids', icon: Baby, label: 'Messenger Kids', gradient: 'from-lime-500 to-green-500' },
-              { path: '/business-suite', icon: Building2, label: 'Business Suite', gradient: 'from-slate-600 to-gray-700' },
-              { path: '/orders', icon: CreditCard, label: 'Orders and payments', gradient: 'from-emerald-600 to-teal-600' },
-              { path: '/pages', icon: FileText, label: 'Pages', gradient: 'from-gray-500 to-slate-600' },
-              { path: '/games', icon: Gamepad2, label: 'Play games', gradient: 'from-purple-600 to-fuchsia-500' },
-              ...(user?.role === 'admin' || seedUsers.some((u) => u.username === user?.username && u.role === 'admin')
-                ? [
-                    { path: '/admin/export', icon: Database, label: 'Data Export', gradient: 'from-rose-500 to-red-500' },
-                  ]
-                : []),
-            ].map((link, idx) => (
-              <Link key={idx} to={link.path}>
-                <motion.div
-                  className={`w-full flex items-center gap-4 px-4 py-3 rounded-2xl ${theme.hover} transition-all group`}
-                  whileHover={{ x: 4 }}
-                >
-                  <div className={`p-2 rounded-xl bg-gradient-to-r ${link.gradient} shadow-lg`}>
-                    <link.icon className="w-4 h-4 text-white" />
-                  </div>
-                  <span className={`font-medium ${theme.textSecondary} group-hover:${theme.text} transition-colors`}>
-                    {link.label}
-                  </span>
-                </motion.div>
-              </Link>
-            ))}
-          </div>
-          </div>
-
-          {/* Lower Left Footer - Always visible */}
-          <footer className={`flex-shrink-0 pt-4 pb-4 mt-auto border-t ${theme.border}`}>
-            <div className={`flex flex-wrap items-center gap-x-1 gap-y-1 text-xs ${theme.textMuted}`}>
-              <Link to="/privacy" className="hover:underline hover:text-indigo-400 transition-colors">Privacy</Link>
-              <span>·</span>
-              <Link to="/consumer-health-privacy" className="hover:underline hover:text-indigo-400 transition-colors">Consumer Health Privacy</Link>
-              <span>·</span>
-              <Link to="/terms" className="hover:underline hover:text-indigo-400 transition-colors">Terms</Link>
-              <span>·</span>
-              <Link to="/community" className="hover:underline hover:text-indigo-400 transition-colors">Community</Link>
-              <span>·</span>
-              <Link to="/help" className="hover:underline hover:text-indigo-400 transition-colors">Help</Link>
-              <span>·</span>
-              <Link to="/careers" className="hover:underline hover:text-indigo-400 transition-colors">Careers</Link>
-              <span>·</span>
-              <Link to="/advertising" className="hover:underline hover:text-indigo-400 transition-colors">Advertising</Link>
-              <span>·</span>
-              <Link to="/ad-choices" className="hover:underline hover:text-indigo-400 transition-colors">Ad Choices</Link>
-              <span>·</span>
-              <Link to="/cookies" className="hover:underline hover:text-indigo-400 transition-colors">Cookies</Link>
-              <span>·</span>
-              <Link to="/more" className="hover:underline hover:text-indigo-400 transition-colors">More</Link>
-              <span>·</span>
-              <Link to="/admin/agents" className="hover:underline text-red-500 hover:text-red-400 transition-colors">admin</Link>
-              <span>·</span>
-              <Link to="/admin/export" className="hover:underline text-blue-500 hover:text-blue-400 transition-colors">Developer</Link>
-            </div>
-          </footer>
-        </aside>
 
         {/* Main Feed / Profile / Pages */}
         <main className={`flex-1 lg:ml-72 min-h-screen ${activeTab === 'messages' ? 'lg:mr-0' : 'lg:mr-80'}`}>
@@ -1282,84 +1201,63 @@ const DesktopApp = () => {
               <motion.section
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5 space-y-6`}
+                className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold ${theme.text}`}>Discover Featured</h2>
-                <div className="relative">
+                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Discover</h2>
+                <div className="relative mb-4">
                   <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 ${theme.textMuted}`} />
-                  <input type="text" placeholder="Search creators, content, and more..." className={`w-full py-3 pl-12 pr-4 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} ${theme.text} placeholder:${theme.textMuted} outline-none`} />
+                  <input type="text" placeholder="Search artists, creators, music..." className={`w-full py-3 pl-12 pr-4 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} ${theme.text} placeholder:${theme.textMuted} outline-none`} />
                 </div>
-                {/* Filter bar - Myspace style */}
-                <div className="flex flex-wrap gap-2">
-                  {['All', 'Creator', 'Musician', 'Artist', 'Gamer', 'Live', 'Reels', 'Groups'].map((f) => (
-                    <button key={f} className={`px-4 py-2 rounded-full text-sm font-medium transition-colors ${f === 'All' ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white' : darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-100 hover:bg-gray-200'} ${theme.text}`}>
-                      {f}
+                {/* MySpace-style content type tabs */}
+                <div className={`flex gap-2 mb-4 overflow-x-auto scrollbar-hide pb-2 border-b ${theme.border}`}>
+                  {['Featured', 'Artists', 'Live', 'Reels', 'Groups'].map((tab) => (
+                    <button key={tab} className={`px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap transition-colors ${discoverTab === tab ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white' : theme.hover + ' ' + theme.textSecondary}`} onClick={() => setDiscoverTab(tab)}>
+                      {tab}
                     </button>
                   ))}
                 </div>
-                {/* Featured Creators - Myspace "The Best in Music & Culture" */}
-                <div>
-                  <h3 className={`text-lg font-bold mb-3 ${theme.text}`}>The Best in Social & Culture. All In One Place.</h3>
-                  <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
-                    {suggestions.slice(0, 6).map((u) => (
-                      <Link key={u.id} to={u.username ? `/user/${u.username}` : '#'} className="flex-shrink-0 flex flex-col items-center gap-2 group">
-                        <div className="relative">
-                          <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-indigo-500/30 group-hover:border-indigo-400 transition-colors">
-                            <img src={u.avatar} alt="" className="w-full h-full object-cover" />
-                          </div>
-                        </div>
-                        <span className={`text-xs font-semibold text-center max-w-[80px] truncate ${theme.text}`}>{u.name}</span>
-                      </Link>
-                    ))}
-                  </div>
+                {/* Genre pills - MySpace inspired */}
+                <div className="flex flex-wrap gap-2 mb-6">
+                  {['Music', 'Art', 'Gaming', 'Pop', 'R&B', 'Hip-Hop', 'Electronic', 'Indie', 'Marketplace'].map((genre) => (
+                    <button key={genre} className={`px-3 py-1.5 rounded-lg text-xs font-medium ${discoverGenre === genre ? 'bg-indigo-500/30 text-indigo-400 border border-indigo-500/50' : theme.border + ' border ' + theme.textMuted}`} onClick={() => setDiscoverGenre(genre)}>
+                      {genre}
+                    </button>
+                  ))}
                 </div>
-                {/* KLIQ365 Exclusives - Myspace Exclusives style */}
-                <div>
-                  <h3 className={`text-lg font-bold mb-3 ${theme.text}`}>KLIQ365 Exclusives</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {[
-                      { title: 'Creator Spotlight', subtitle: 'Inside the KLIQ365 Community', thumb: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400' },
-                      { title: 'Live Moments', subtitle: 'Best Streams This Week', thumb: 'https://images.unsplash.com/photo-1594717527389-a590b40e114d?w=400' },
-                    ].map((e, i) => (
-                      <div key={i} className="relative rounded-2xl overflow-hidden aspect-video cursor-pointer group">
-                        <img src={e.thumb} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+                {/* Featured hero - large cards like MySpace */}
+                {discoverTab === 'Featured' && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    {seedUsers.slice(0, 4).map((u, i) => (
+                      <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
+                        <img src={u.avatar || u.coverPhotoUrl} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
                         <div className="absolute bottom-0 left-0 right-0 p-4">
-                          <p className="text-white font-bold">{e.title}</p>
-                          <p className="text-white/80 text-sm">{e.subtitle}</p>
+                          <p className="font-bold text-white text-lg">{u.displayName || u.name}</p>
+                          <p className="text-white/80 text-sm">@{u.username}</p>
+                          {u.verified && <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/80 text-white">Verified</span>}
                         </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                {/* Featured News/Article cards - Myspace NEWS style */}
-                <div>
-                  <h3 className={`text-lg font-bold mb-3 ${theme.text}`}>Featured</h3>
-                  <div className="space-y-4">
-                    {[
-                      { tag: 'NEWS', title: 'KLIQ365 Launches New Creator Tools for 2026', excerpt: 'Advanced analytics, monetization, and AI content assistant now available to all verified creators.' },
-                      { tag: 'LIVE', title: 'Top Live Streams Hit Record Viewership', excerpt: 'Gaming and music streams on KLIQ365 reached new heights this month.' },
-                      { tag: 'REELS', title: 'Trending Sounds Taking Over KLIQ365', excerpt: 'Discover the most popular audio clips creators are using this week.' },
-                    ].map((a, i) => (
-                      <Link key={i} to="#" className={`block p-4 rounded-2xl ${darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-50 hover:bg-gray-100'} transition-colors`}>
-                        <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold mb-2 ${a.tag === 'LIVE' ? 'bg-red-500 text-white' : a.tag === 'REELS' ? 'bg-pink-500 text-white' : 'bg-indigo-500 text-white'}`}>{a.tag}</span>
-                        <h4 className={`font-bold mb-1 ${theme.text}`}>{a.title}</h4>
-                        <p className={`text-sm ${theme.textMuted}`}>{a.excerpt}</p>
+                        {i === 0 && <span className="absolute top-3 left-3 px-3 py-1 rounded-lg text-xs font-bold text-white bg-gradient-to-r from-indigo-500 to-purple-500">FEATURED</span>}
                       </Link>
                     ))}
                   </div>
-                </div>
-                {/* Discovery grid */}
-                <div>
-                  <h3 className={`text-lg font-bold mb-3 ${theme.text}`}>Explore</h3>
-                  <div className="grid grid-cols-3 gap-2">
-                    {[...Array(12)].map((_, i) => (
-                      <div key={i} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
-                        <img src={`https://picsum.photos/400?random=${i + 50}`} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                        {i % 4 === 0 && <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold text-white bg-red-500">LIVE</span>}
-                      </div>
-                    ))}
-                  </div>
+                )}
+                {/* Card grid - Pinterest/MySpace style with creator info overlay */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                  {(discoverTab === 'Featured' ? seedUsers.slice(4, 16) : seedUsers.concat(seedUsers).slice(0, 12)).map((u, i) => {
+                    const img = u.avatar || u.coverPhotoUrl || `https://picsum.photos/400?random=${i + 100}`;
+                    const isLive = (i + 1) % 4 === 0;
+                    return (
+                      <Link key={`${u.id}-${i}`} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
+                        <img src={img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                        <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <p className="font-semibold text-white text-sm truncate">{u.displayName || u.name}</p>
+                          <p className="text-white/80 text-xs truncate">@{u.username}</p>
+                        </div>
+                        {isLive && <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold text-white bg-red-500">LIVE</span>}
+                      </Link>
+                    );
+                  })}
                 </div>
               </motion.section>
             )}
@@ -1587,6 +1485,35 @@ const DesktopApp = () => {
                 ))}
               </div>
             </motion.section>
+
+            {/* Feed Toggle - Chronological (Recent vs Following) */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className={`flex gap-2 p-1 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} mb-6 w-fit`}
+            >
+              {[
+                { id: 'recent', label: 'Recent', icon: Clock },
+                { id: 'following', label: 'Following', icon: Users },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  onClick={() => setFeedMode(m.id)}
+                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                    feedMode === m.id
+                      ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-lg shadow-indigo-500/25'
+                      : `${theme.textMuted} hover:${theme.textSecondary}`
+                  }`}
+                >
+                  <m.icon className="w-4 h-4" />
+                  {m.label}
+                </button>
+              ))}
+              <span className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-bold ml-2 flex items-center gap-1 self-center">
+                <Shield className="w-3.5 h-3.5" />
+                Ad-Free
+              </span>
+            </motion.div>
 
             {/* Create Post Box */}
             <motion.section

@@ -10,10 +10,15 @@ const Register = lazy(() => import('./pages/Register'));
 const AdminExport = lazy(() => import('./pages/AdminExport'));
 const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
-const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom'));
 const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
 const ChessGame = lazy(() => import('./components/games/ChessGame'));
 const GamesHub = lazy(() => import('./pages/GamesHub'));
+const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
+const StudioPage = lazy(() => import('./pages/StudioPage'));
+const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
+const KliqProPage = lazy(() => import('./pages/KliqProPage'));
+const DatingPage = lazy(() => import('./pages/DatingPage'));
+const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
@@ -115,13 +120,6 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname.startsWith('/call/') && hasEntered) {
-    return (
-      <Suspense fallback={<PageFallback />}>
-        <VideoCallRoom />
-      </Suspense>
-    );
-  }
   if (location.pathname.startsWith('/groups/room') && hasEntered) {
     return (
       <Suspense fallback={<PageFallback />}>
@@ -136,10 +134,52 @@ function App() {
       </Suspense>
     );
   }
+  if (location.pathname === '/kliqtube' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <KliqTubePage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/studio' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <StudioPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/collections' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <CollectionsPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/kliq-pro' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <KliqProPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/dating' && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <DatingPage />
+      </Suspense>
+    );
+  }
   if (location.pathname.startsWith('/games/chess') && hasEntered) {
     return (
       <Suspense fallback={<PageFallback />}>
         <ChessGame />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/call') && hasEntered) {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <VideoCallRoom />
       </Suspense>
     );
   }

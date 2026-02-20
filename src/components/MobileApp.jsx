@@ -5,10 +5,10 @@ import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
   Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX,
-  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
-import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 
@@ -371,88 +371,110 @@ const MobileApp = () => {
   };
 
   const DiscoverScreen = () => {
-    const categories = ['For You', 'Featured', 'Creator', 'Live', 'Reels', 'Groups'];
-    const [active, setActive] = useState('For You');
-    const suggestions = getSuggestedUsers(6);
+    const contentTypeTabs = ['Featured', 'Artists', 'Live', 'Reels'];
+    const genrePills = ['Music', 'Art', 'Gaming', 'Pop', 'R&B', 'Hip-Hop', 'Electronic'];
+    const [contentTab, setContentTab] = useState('Featured');
+    const [genre, setGenre] = useState('Music');
+    const discoverUsers = seedUsers;
 
     return (
       <div className="h-full flex flex-col" style={{ background: theme.bg }}>
         <div className="px-4 py-3">
+          <div className="flex items-center gap-2 mb-3 flex-wrap">
+            <Link to="/kliq-pro" className="flex items-center gap-2 px-3 py-3 rounded-2xl" style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.25), rgba(249,115,22,0.25))' }}>
+              <Crown className="w-5 h-5 text-amber-400 shrink-0" />
+              <span className="font-bold text-white text-xs truncate">Kliq Pro</span>
+            </Link>
+            <Link to="/dating" className="flex items-center gap-2 px-3 py-3 rounded-2xl" style={{ background: 'linear-gradient(135deg, rgba(244,63,94,0.25), rgba(251,146,60,0.25))' }}>
+              <Heart className="w-5 h-5 text-rose-400 shrink-0" />
+              <span className="font-bold text-white text-xs truncate">Dating</span>
+            </Link>
+            <Link to="/kliqtube" className="flex items-center gap-2 px-3 py-3 rounded-2xl" style={{ background: 'linear-gradient(135deg, rgba(239,68,68,0.25), rgba(249,115,22,0.25))' }}>
+              <Video className="w-5 h-5 text-red-400 shrink-0" />
+              <span className="font-bold text-white text-xs truncate">KliqTube</span>
+            </Link>
+            <Link to="/studio" className="flex items-center gap-2 px-3 py-3 rounded-2xl" style={{ background: 'linear-gradient(135deg, rgba(245,158,11,0.25), rgba(249,115,22,0.25))' }}>
+              <Zap className="w-5 h-5 text-amber-400 shrink-0" />
+              <span className="font-bold text-white text-xs truncate">Studio</span>
+            </Link>
+            <Link to="/collections" className="flex items-center gap-2 px-3 py-3 rounded-2xl" style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.25), rgba(168,85,247,0.25))' }}>
+              <Bookmark className="w-5 h-5 text-violet-400 shrink-0" />
+              <span className="font-bold text-white text-xs truncate">Collections</span>
+            </Link>
+          </div>
           <div className="flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <Search className="w-5 h-5" style={{ color: theme.textMuted }} />
-            <input type="text" placeholder="Search creators, content..." className="flex-1 bg-transparent outline-none text-sm" style={{ color: theme.text }} />
+            <input type="text" placeholder="Search artists, creators, music..." className="flex-1 bg-transparent outline-none text-sm" style={{ color: theme.text }} />
           </div>
         </div>
-        <div className="px-4 pb-3">
+        {/* MySpace-style content type tabs */}
+        <div className="px-4 pb-2">
           <div className="flex gap-2 overflow-x-auto scrollbar-hide">
-            {categories.map((cat) => (
+            {contentTypeTabs.map((tab) => (
               <motion.button
-                key={cat}
-                onClick={() => cat === 'Groups' ? navigate('/groups') : setActive(cat)}
-                className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap"
-                style={{ background: active === cat ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.05)', color: active === cat ? 'white' : theme.textSecondary }}
+                key={tab}
+                onClick={() => setContentTab(tab)}
+                className="px-4 py-2 rounded-full text-sm font-semibold whitespace-nowrap"
+                style={{ background: contentTab === tab ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.05)', color: contentTab === tab ? 'white' : theme.textSecondary }}
                 whileTap={{ scale: 0.95 }}
               >
-                {cat}
+                {tab}
               </motion.button>
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-4 pb-24 scrollbar-hide space-y-4">
-          {/* Featured Creators - Myspace style */}
-          <div>
-            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>The Best in Social & Culture</h3>
-            <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
-              {suggestions.map((u) => (
-                <Link key={u.id} to={u.username ? `/user/${u.username}` : '#'} className="flex-shrink-0 flex flex-col items-center gap-1">
-                  <div className="w-14 h-14 rounded-full overflow-hidden border-2" style={{ borderColor: 'rgba(99,102,241,0.5)' }}>
-                    <img src={u.avatar} alt="" className="w-full h-full object-cover" />
+        {/* Genre pills */}
+        <div className="px-4 pb-3">
+          <div className="flex gap-1.5 overflow-x-auto scrollbar-hide">
+            {genrePills.map((g) => (
+              <button key={g} onClick={() => setGenre(g)} className="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap" style={{ background: genre === g ? 'rgba(99,102,241,0.3)' : 'rgba(255,255,255,0.05)', color: genre === g ? '#818cf8' : theme.textMuted }}>{g}</button>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-1 pb-24 scrollbar-hide">
+          {/* Featured hero cards - MySpace style */}
+          {contentTab === 'Featured' && (
+            <div className="grid grid-cols-2 gap-1 mb-2">
+              {discoverUsers.slice(0, 4).map((u, i) => (
+                <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] overflow-hidden rounded-lg ${i < 2 ? '' : ''}`}>
+                  <img src={u.avatar || u.coverPhotoUrl} alt="" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
+                  <div className="absolute bottom-0 left-0 right-0 p-2">
+                    <p className="font-bold text-white text-xs truncate">{u.displayName || u.name}</p>
+                    <p className="text-white/80 text-[10px] truncate">@{u.username}</p>
                   </div>
-                  <span className="text-[10px] font-medium truncate max-w-[60px]" style={{ color: theme.text }}>{u.name}</span>
+                  {i === 0 && <span className="absolute top-1 left-1 px-2 py-0.5 rounded text-[9px] font-bold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>FEATURED</span>}
                 </Link>
               ))}
             </div>
-          </div>
-          {/* Featured cards */}
-          <div>
-            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>KLIQ365 Featured</h3>
-            <div className="space-y-2">
-              {[
-                { tag: 'NEWS', title: 'Creator Tools 2026' },
-                { tag: 'LIVE', title: 'Top Streams This Week' },
-              ].map((a, i) => (
-                <div key={i} className="p-3 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
-                  <span className="px-2 py-0.5 rounded text-[10px] font-bold text-white" style={{ background: a.tag === 'LIVE' ? '#ef4444' : '#6366f1' }}>{a.tag}</span>
-                  <p className="text-sm font-semibold mt-1" style={{ color: theme.text }}>{a.title}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-          {/* Discovery grid */}
-          <div>
-            <h3 className="text-sm font-bold mb-2" style={{ color: theme.text }}>Explore</h3>
-            <div className="grid grid-cols-3 gap-0.5">
-              {[...Array(24)].map((_, i) => (
+          )}
+          <div className="grid grid-cols-3 gap-0.5">
+            {(contentTab === 'Featured' ? discoverUsers.slice(4, 22) : discoverUsers.concat(discoverUsers).slice(0, 18)).map((u, i) => (
+              <Link key={`${u.id}-${i}`} to={`/user/${u.username}`}>
                 <motion.div
-                  key={i}
                   className="aspect-square relative overflow-hidden"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ delay: i * 0.02 }}
                   whileTap={{ scale: 0.95 }}
                 >
-                  <img src={`https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
+                  <img src={u.avatar || u.coverPhotoUrl || `https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
+                  <div className="absolute bottom-0 left-0 right-0 p-2">
+                    <p className="font-semibold text-white text-[10px] truncate">{u.displayName || u.name}</p>
+                    <p className="text-white/80 text-[9px] truncate">@{u.username}</p>
+                  </div>
                   {i % 5 === 0 && (
-                    <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded bg-black/60 backdrop-blur-sm">
-                      <Film className="w-3 h-3 text-white" />
+                    <div className="absolute top-1 right-1 flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-black/60">
+                      <Film className="w-2.5 h-2.5 text-white" />
                     </div>
                   )}
                   {i % 7 === 0 && (
-                    <div className="absolute top-2 left-2 px-2 py-1 rounded text-white text-xs font-bold" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>
+                    <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold text-white" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</span>
                   )}
                 </motion.div>
-              ))}
-            </div>
+              </Link>
+            ))}
           </div>
         </div>
       </div>
@@ -856,6 +878,12 @@ const MobileApp = () => {
         </div>
       )}
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50" />
+
+      {/* Ad-Free badge */}
+      <div className="absolute bottom-24 right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))', border: '1px solid rgba(16,185,129,0.4)' }}>
+        <Shield className="w-3.5 h-3.5 text-emerald-400" />
+        <span className="text-[10px] font-bold text-emerald-300">Ad-Free</span>
+      </div>
 
       {/* Story Viewer Modal */}
       <AnimatePresence>
