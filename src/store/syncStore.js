@@ -92,8 +92,13 @@ export const useSyncStore = create(
       
       // Sync actions
       updateUser: (userData) => set((state) => ({ 
-        user: { ...state.user, ...userData } 
+        user: { ...(state.user || defaultUser), ...userData } 
       })),
+
+      logout: () => set({
+        user: { ...defaultUser },
+        followingUsernames: getFriendUsernames(defaultUser.username),
+      }),
 
       followUser: (username) => set((state) => {
         const list = state.followingUsernames || [];
@@ -221,10 +226,53 @@ export const useSyncStore = create(
     }),
     {
       name: 'kliq365-sync-storage',
+      version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
         const { base44Posts, ...rest } = state;
         return rest; // Don't persist Base44 posts – fetch on sync
+      },
+      migrate: (persistedState, version) => {
+        if (!persistedState) return undefined;
+        const state = { ...persistedState };
+        if (!state.user || typeof state.user !== 'object') {
+          state.user = { ...defaultUser };
+        } else {
+          state.user = {
+            id: state.user.id || defaultUser.id,
+            username: state.user.username || defaultUser.username,
+            name: state.user.name ?? defaultUser.name,
+            avatar: state.user.avatar || defaultUser.avatar,
+            email: state.user.email || defaultUser.email,
+            role: state.user.role || defaultUser.role,
+            verified: !!state.user.verified,
+            followers: state.user.followers ?? defaultUser.followers,
+            following: state.user.following ?? defaultUser.following,
+            posts: state.user.posts ?? defaultUser.posts,
+            bio: state.user.bio ?? '',
+            location: state.user.location ?? '',
+            website: state.user.website ?? '',
+            coverPhoto: state.user.coverPhoto ?? '',
+            ...state.user,
+          };
+        }
+        if (!state.followingUsernames || !Array.isArray(state.followingUsernames)) {
+          state.followingUsernames = getFriendUsernames(state.user?.username) || [];
+        }
+        if (!state.collections || typeof state.collections !== 'object') {
+          state.collections = { videos: [], music: [], art: [], photography: [] };
+        }
+        if (!state.profileShowcase || typeof state.profileShowcase !== 'object') {
+          const userEmail = state.user?.email || (state.user?.username ? `${state.user.username}@kliq365.com` : 'user@kliq365.com');
+          state.profileShowcase = createDefaultProfileShowcase(userEmail);
+        }
+        if (!state.followedVideoChannels || !Array.isArray(state.followedVideoChannels)) {
+          state.followedVideoChannels = [];
+        }
+        if (!state.likedPostIds || !Array.isArray(state.likedPostIds)) {
+          state.likedPostIds = [];
+        }
+        return state;
       },
     }
   )

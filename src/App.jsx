@@ -183,6 +183,14 @@ function App() {
       </Suspense>
     );
   }
+  // Dedicated /showcase route – always shows the Showcase page only
+  if (location.pathname === '/showcase') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <Showcase onEnter={onEnterApp} />
+      </Suspense>
+    );
+  }
   // Unregistered users: show Showcase first; Get Started → /register
   if (forceShowcase || !hasEntered) {
     return (

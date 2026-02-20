@@ -5,7 +5,7 @@ import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
   Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX,
-  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { getUsersAsStories, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
@@ -13,7 +13,10 @@ import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 
 const pathToPage = (path) => {
-  const segment = (path || '').replace(/^\//, '').split('/')[0];
+  const p = (path || '').replace(/^\//, '');
+  const parts = p.split('/');
+  if (parts[0] === 'page' && parts[1]) return parts[1].toLowerCase();
+  const segment = parts[0];
   return segment || 'home';
 };
 
@@ -38,6 +41,7 @@ const MobileApp = () => {
   const user = useSyncStore((state) => state.user);
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
+  const logout = useSyncStore((state) => state.logout);
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
   const posts = useSyncStore((state) => state.posts);
@@ -125,7 +129,7 @@ const MobileApp = () => {
       <div className="px-4 py-3 flex items-center justify-between" style={{ background: theme.bg }}>
         <Link to="/" className="flex items-center gap-2">
           <img 
-            src="/kliq365_logo.png" 
+            src="/KLIQ365-mascot.svg" 
             alt="Kliq365 Logo" 
             className="w-9 h-9 rounded-xl object-contain"
             style={{ boxShadow: '0 4px 12px rgba(99, 102, 241, 0.3)' }}
@@ -538,6 +542,19 @@ const MobileApp = () => {
             Share Profile
           </motion.button>
         </div>
+        <motion.button
+          onClick={() => {
+            if (typeof logout === 'function') logout();
+            localStorage.removeItem('kliq365-has-entered');
+            window.location.href = '/showcase';
+          }}
+          className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"
+          style={{ background: 'rgba(239,68,68,0.2)', color: '#f87171' }}
+          whileTap={{ scale: 0.95 }}
+        >
+          <LogOut className="w-4 h-4" />
+          Log out
+        </motion.button>
       </div>
       <div className="flex border-t" style={{ borderColor: theme.border }}>
         <button className="flex-1 py-3 flex justify-center border-b-2" style={{ borderColor: theme.text }}>

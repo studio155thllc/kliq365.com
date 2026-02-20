@@ -1,10 +1,66 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useSyncStore } from '@/store/syncStore';
+import { seedUsers, PLACEHOLDER_AVATAR } from '@/data';
 
-const LOGO_URL = '/kliq365_logo.png';
+const LOGO_URL = '/KLIQ365-mascot.svg';
+
+/** Restore account from persisted localStorage (legacy users on same device) */
+function RestoreFromDevice({ onSuccess, onNavigate, setError }) {
+  const handleRestore = () => {
+    try {
+      const raw = localStorage.getItem('kliq365-sync-storage');
+      if (!raw) {
+        setError?.('No saved account found on this device.');
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      const persistedUser = parsed?.state?.user;
+      if (!persistedUser?.id) {
+        setError?.('No saved account found on this device.');
+        return;
+      }
+      const updateUser = useSyncStore.getState().updateUser;
+      updateUser({
+        id: persistedUser.id,
+        username: persistedUser.username,
+        name: persistedUser.name,
+        email: persistedUser.email,
+        avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
+        role: persistedUser.role || 'user',
+        verified: !!persistedUser.verified,
+        followers: persistedUser.followers ?? 0,
+        following: persistedUser.following ?? 0,
+        posts: persistedUser.posts ?? 0,
+        bio: persistedUser.bio ?? '',
+        location: persistedUser.location ?? '',
+        website: persistedUser.website ?? '',
+        coverPhoto: persistedUser.coverPhoto ?? '',
+      });
+      setError?.('');
+      onSuccess?.();
+      onNavigate?.('/');
+    } catch (e) {
+      setError?.(e?.message || 'Restore failed.');
+    }
+  };
+
+  return (
+    <p className="mt-4 text-center">
+      <button
+        type="button"
+        onClick={handleRestore}
+        className="text-sm text-[#8b5cf6] hover:text-[#a78bfa] hover:underline font-medium"
+      >
+        Restore account from this device
+      </button>
+    </p>
+  );
+}
 
 /**
  * Login landing page. Users enter credentials; on success, sets hasEntered and redirects to home.
+ * Legacy users: persisted data in localStorage loads automatically. Seed user match restores profile.
  * @param {{ onLoginSuccess: () => void }} props
  */
 export default function Login({ onLoginSuccess }) {
@@ -27,9 +83,66 @@ export default function Login({ onLoginSuccess }) {
     }
     setLoading(true);
     try {
-      // Demo: accept any valid-looking login; real app would call auth API
-      onLoginSuccess?.();
-      navigate('/home');
+      const normalizedEmail = email.trim().toLowerCase();
+      const updateUser = useSyncStore.getState().updateUser;
+
+      // 1. Try seed users (legacy KLIQ365 community)
+      const matchedSeed = seedUsers.find(
+        (u) => (u.email || `${u.username}@kliq365.com`).toLowerCase() === normalizedEmail
+      );
+      if (matchedSeed) {
+        updateUser({
+          id: matchedSeed.id,
+          username: matchedSeed.username,
+          name: matchedSeed.displayName || matchedSeed.name,
+          email: matchedSeed.email || `${matchedSeed.username}@kliq365.com`,
+          avatar: matchedSeed.avatar || PLACEHOLDER_AVATAR,
+          role: matchedSeed.role || 'user',
+          verified: !!matchedSeed.verified,
+          followers: matchedSeed.followers ?? 0,
+          following: matchedSeed.following ?? 0,
+          posts: matchedSeed.posts ?? 0,
+          bio: matchedSeed.bio ?? '',
+          location: matchedSeed.location ?? '',
+          website: matchedSeed.website ?? '',
+          coverPhoto: matchedSeed.coverPhoto ?? '',
+        });
+        onLoginSuccess?.();
+        navigate('/');
+        return;
+      }
+
+      // 2. Try persisted localStorage (legacy users who registered on this device)
+      try {
+        const raw = localStorage.getItem('kliq365-sync-storage');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const persistedUser = parsed?.state?.user;
+          if (persistedUser?.email && persistedUser.email.toLowerCase() === normalizedEmail) {
+            updateUser({
+              id: persistedUser.id,
+              username: persistedUser.username,
+              name: persistedUser.name,
+              email: persistedUser.email,
+              avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
+              role: persistedUser.role || 'user',
+              verified: !!persistedUser.verified,
+              followers: persistedUser.followers ?? 0,
+              following: persistedUser.following ?? 0,
+              posts: persistedUser.posts ?? 0,
+              bio: persistedUser.bio ?? '',
+              location: persistedUser.location ?? '',
+              website: persistedUser.website ?? '',
+              coverPhoto: persistedUser.coverPhoto ?? '',
+            });
+            onLoginSuccess?.();
+            navigate('/');
+            return;
+          }
+        }
+      } catch (_) {}
+
+      setError('No account found with that email. Try registering or use a seed account.');
     } catch (err) {
       setError(err?.message || 'Login failed. Please try again.');
     } finally {
@@ -53,9 +166,9 @@ export default function Login({ onLoginSuccess }) {
             <span className="bg-gradient-to-r from-[#67e8f9] to-[#6ee7b7] bg-clip-text text-transparent">365</span>
           </span>
         </Link>
-        <Link to="/" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors">
+        <a href="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
           ← Back to showcase
-        </Link>
+        </a>
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-16">
@@ -112,6 +225,7 @@ export default function Login({ onLoginSuccess }) {
               Get Started
             </Link>
           </p>
+          <RestoreFromDevice onSuccess={onLoginSuccess} onNavigate={navigate} setError={setError} />
         </div>
       </main>
     </div>

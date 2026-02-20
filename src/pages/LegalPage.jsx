@@ -173,7 +173,7 @@ export default function LegalPage({ slug }) {
           </Button>
         </Link>
         <div className="flex items-center gap-3 mb-6">
-          <img src="/kliq365_logo.png" alt="KLIQ365" className="w-10 h-10 rounded-full object-cover" />
+          <img src="/KLIQ365-mascot.svg" alt="KLIQ365" className="w-10 h-10 rounded-full object-cover" />
           <div className="text-lg font-bold">
             <span style={{ color: '#4f7cff' }}>KL</span>
             <span style={{ color: '#8b5cf6' }}>IQ</span>

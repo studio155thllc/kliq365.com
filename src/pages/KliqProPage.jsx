@@ -79,7 +79,7 @@ export default function KliqProPage() {
               <ChevronLeft className="w-6 h-6" />
             </button>
             <Link to="/" className="flex items-center gap-2">
-              <img src="/kliq365_logo.png" alt="KLIQ" className="w-10 h-10 rounded-full" />
+              <img src="/KLIQ365-mascot.svg" alt="KLIQ" className="w-10 h-10 rounded-full" />
               <span className="text-xl font-bold">KLIQ365</span>
             </Link>
           </div>

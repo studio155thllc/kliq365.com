@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { createPageUrl } from '../utils';
 import SEOEnhanced from '../components/SEOEnhanced';
 
-// Prefer local logo; fallback to Supabase (project may have kliq365_logo.png in public/)
-const LOGO_URL = '/kliq365_logo.png';
-const MASCOT_LOGO = '/kliq365_mascot.png';
+// Use mascot SVG (always in public); PNG fallbacks if added later
+const LOGO_URL = '/KLIQ365-mascot.svg';
+const MASCOT_LOGO = '/KLIQ365-mascot.svg';
 
 /** @param {{ onEnter?: () => void }} props - onEnter: callback when user chooses to enter the app (Log In, Get Started, etc.) */
 export default function Showcase({ onEnter }) {
@@ -49,8 +49,8 @@ export default function Showcase({ onEnter }) {
       }}
     >
       <SEOEnhanced
-        title="KLIQ365 - The #1 All-in-One Social Platform 2026 | Connect & Create"
-        description="KLIQ365 combines Instagram, TikTok, Facebook, Snapchat & Bigo Live in one app. Post, go live, create reels, message friends, play games & shop. Join free today!"
+        title="KLIQ365 - The #1 All-in-One Social Media Platform 2026"
+        description="KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live. Post, go live, create reels, message friends, play games, shop marketplace & find jobs - all in one app."
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
       />
       <link

@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useSyncStore } from '@/store/syncStore';
+import { PLACEHOLDER_AVATAR } from '@/data';
+import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 
-const LOGO_URL = '/kliq365_logo.png';
+const LOGO_URL = '/KLIQ365-mascot.svg';
 
 /**
- * New user registration page. On success, sets hasEntered and redirects to home.
+ * New user registration page. On success, creates profile in store, sets hasEntered, redirects to home.
  * @param {{ onRegisterSuccess: () => void }} props
  */
 export default function Register({ onRegisterSuccess }) {
@@ -37,9 +40,30 @@ export default function Register({ onRegisterSuccess }) {
     }
     setLoading(true);
     try {
-      // Demo: accept any valid-looking registration; real app would call auth API
+      const updateUser = useSyncStore.getState().updateUser;
+      const newUser = {
+        id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
+        username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
+        name: name.trim(),
+        email: email.trim(),
+        avatar: PLACEHOLDER_AVATAR,
+        role: 'user',
+        verified: false,
+        followers: 0,
+        following: 0,
+        posts: 0,
+        bio: '',
+        location: '',
+        website: '',
+        coverPhoto: '',
+      };
+      updateUser(newUser);
+      useSyncStore.setState({
+        followingUsernames: [],
+        profileShowcase: createDefaultProfileShowcase(newUser.email || `${newUser.username}@kliq365.com`),
+      });
       onRegisterSuccess?.();
-      navigate('/home');
+      navigate('/');
     } catch (err) {
       setError(err?.message || 'Registration failed. Please try again.');
     } finally {
@@ -63,9 +87,9 @@ export default function Register({ onRegisterSuccess }) {
             <span className="bg-gradient-to-r from-[#67e8f9] to-[#6ee7b7] bg-clip-text text-transparent">365</span>
           </span>
         </Link>
-        <Link to="/" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors">
+        <a href="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
           ← Back to showcase
-        </Link>
+        </a>
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-12">
