@@ -129,7 +129,7 @@ const MobileApp = () => {
       <div className="px-4 py-3 flex items-center justify-between" style={{ background: theme.bg }}>
         <Link to="/" className="flex items-center gap-2">
           <img 
-            src="/KLIQ365-mascot.svg" 
+            src="/kliq365_logo.png" 
             alt="Kliq365 Logo" 
             className="w-9 h-9 rounded-xl object-contain"
             style={{ boxShadow: '0 4px 12px rgba(99, 102, 241, 0.3)' }}
@@ -546,6 +546,7 @@ const MobileApp = () => {
           onClick={() => {
             if (typeof logout === 'function') logout();
             localStorage.removeItem('kliq365-has-entered');
+            localStorage.removeItem('kliq365-sync-storage');
             window.location.href = '/showcase';
           }}
           className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"

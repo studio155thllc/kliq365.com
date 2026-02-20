@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
 import { seedUsers, PLACEHOLDER_AVATAR } from '@/data';
 
-const LOGO_URL = '/KLIQ365-mascot.svg';
+const LOGO_URL = '/kliq365_logo.png';
 
 /** Restore account from persisted localStorage (legacy users on same device) */
 function RestoreFromDevice({ onSuccess, onNavigate, setError }) {

@@ -43,6 +43,7 @@ export const ACHIEVEMENT_CONFIG = {
  * @returns {ProfileShowcase}
  */
 export function createDefaultProfileShowcase(userEmail, includeSeedAchievements = true) {
+  const email = (userEmail && String(userEmail).trim()) || 'user@kliq365.com';
   const achievements = includeSeedAchievements
     ? [
         { type: 'verified', title: 'Verified', description: 'KLIQ365 verified member', earned_date: new Date().toISOString() },
@@ -50,7 +51,7 @@ export function createDefaultProfileShowcase(userEmail, includeSeedAchievements 
       ]
     : [];
   return {
-    user_email: userEmail,
+    user_email: email,
     pinned_posts: [],
     featured_background_id: null,
     featured_avatar_id: null,

@@ -13,7 +13,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useSyncStore } from '@/store/syncStore';
 
 const SAMPLE_VIDEOS = [
-  { id: '1', name: 'KLIQ365 Launch Highlights 2026', channel: { displayName: 'KLIQ365 Official', id: 'kliq', avatar: '/KLIQ365-mascot.svg' }, thumbnail: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800', duration: 324, views: 128400, likes: 8920, publishedAt: '2026-02-15', description: 'The biggest launch in social media history.', affiliateUrl: null, purchaseUrl: null },
+  { id: '1', name: 'KLIQ365 Launch Highlights 2026', channel: { displayName: 'KLIQ365 Official', id: 'kliq', avatar: '/kliq365_logo.png' }, thumbnail: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800', duration: 324, views: 128400, likes: 8920, publishedAt: '2026-02-15', description: 'The biggest launch in social media history.', affiliateUrl: null, purchaseUrl: null },
   { id: '2', name: 'How to Go Live on KLIQ365', channel: { displayName: 'Creator Academy', id: 'academy', avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150' }, thumbnail: 'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?w=800', duration: 612, views: 45200, likes: 2340, publishedAt: '2026-02-14', description: 'Step-by-step guide to live streaming.', affiliateUrl: null, purchaseUrl: null },
   { id: '3', name: 'Epic Gaming Session with Friends', channel: { displayName: 'gaming_pro', id: 'gaming', avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150' }, thumbnail: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=800', duration: 3600, views: 89200, likes: 5600, publishedAt: '2026-02-13', description: 'Late night battles!', affiliateUrl: 'https://example.com/gaming-gear', purchaseUrl: null },
   { id: '4', name: 'Digital Art Tutorial - Procreate Tips', channel: { displayName: 'sarah_creates', id: 'sarah', avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150' }, thumbnail: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800', duration: 848, views: 23400, likes: 1890, publishedAt: '2026-02-12', description: 'Professional digital art workflow.', affiliateUrl: null, purchaseUrl: 'https://example.com/course' },
@@ -165,7 +165,7 @@ export default function KliqTubePage() {
                 <ChevronLeft className="w-6 h-6" />
               </button>
               <Link to="/" className="flex items-center gap-2">
-                <img src="/KLIQ365-mascot.svg" alt="KLIQ" className="w-10 h-10 rounded-full" />
+                <img src="/kliq365_logo.png" alt="KLIQ" className="w-10 h-10 rounded-full" />
                 <span className="text-xl font-bold">Kliq<span className="text-cyan-400">Tube</span></span>
               </Link>
             </div>

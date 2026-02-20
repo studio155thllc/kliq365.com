@@ -147,7 +147,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png" />
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon.png" />
         <link rel="manifest" href="/manifest.json" />
-        <link rel="apple-touch-icon" href="/KLIQ365-mascot.svg" />
+        <link rel="apple-touch-icon" href="/kliq365_logo.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <meta name="apple-mobile-web-app-title" content="KLIQ365" />
@@ -163,13 +163,13 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta property="og:url" content="https://kliq365.com" />
         <meta property="og:title" content="KLIQ365 - #1 Social Media Platform 2026" />
         <meta property="og:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
-        <meta property="og:image" content="https://kliq365.com/KLIQ365-mascot.svg" />
+        <meta property="og:image" content="https://kliq365.com/kliq365_logo.png" />
         <meta property="og:site_name" content="KLIQ365" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:url" content="https://kliq365.com" />
         <meta name="twitter:title" content="KLIQ365 - #1 Social Media Platform 2026" />
         <meta name="twitter:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
-        <meta name="twitter:image" content="https://kliq365.com/KLIQ365-mascot.svg" />
+        <meta name="twitter:image" content="https://kliq365.com/kliq365_logo.png" />
         <meta name="twitter:site" content="@kliq365" />
         <meta name="yandex-verification" content="b2197896a567534a" />
         <link rel="sitemap" type="application/xml" title="Sitemap" href="https://kliq365.com/sitemap.xml" />
@@ -180,7 +180,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
             "name": "KLIQ365",
             "alternateName": "KLIQ 365",
             "url": "https://kliq365.com",
-            "logo": "https://kliq365.com/KLIQ365-mascot.svg",
+            "logo": "https://kliq365.com/kliq365_logo.png",
             "description": "KLIQ365 is the #1 all-in-one social media platform combining Instagram, TikTok, Facebook, Snapchat and Bigo Live features.",
             "slogan": "The Social Platform That Does It All",
             "foundingDate": "2025",
@@ -244,7 +244,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                       {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                     </button>
                     <Link to={createPageUrl('Home')} className="flex items-center gap-2">
-                      <img src="/KLIQ365-mascot.svg" alt="KLIQ365 - #1 Social Media Platform" className="h-10 w-10 object-contain" />
+                      <img src="/kliq365_logo.png" alt="KLIQ365 - #1 Social Media Platform" className="h-10 w-10 object-contain" />
                       <span className="hidden md:block text-sm font-bold text-gray-900 dark:text-white">KLIQ365</span>
                     </Link>
                   </div>

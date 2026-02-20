@@ -4,7 +4,7 @@ import { useSyncStore } from '@/store/syncStore';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 
-const LOGO_URL = '/KLIQ365-mascot.svg';
+const LOGO_URL = '/kliq365_logo.png';
 
 /**
  * New user registration page. On success, creates profile in store, sets hasEntered, redirects to home.

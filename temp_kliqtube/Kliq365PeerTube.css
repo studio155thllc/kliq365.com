@@ -1,0 +1,651 @@
+/**
+ * Kliq365 PeerTube Integration Styles
+ * Proprietary Software - Copyright © 2026 Kliq365.com
+ * All Rights Reserved
+ */
+
+:root {
+  --kliq365-primary: #f1680d;
+  --kliq365-primary-dark: #d15a0a;
+  --kliq365-accent: #ff8c42;
+  --kliq365-text: #1a1a1a;
+  --kliq365-text-light: #606060;
+  --kliq365-bg: #ffffff;
+  --kliq365-bg-secondary: #f8f9fa;
+  --kliq365-border: #e1e4e8;
+  --kliq365-shadow: rgba(0, 0, 0, 0.1);
+  --kliq365-shadow-hover: rgba(0, 0, 0, 0.15);
+}
+
+/* Main Container */
+.kliq365-peertube {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--kliq365-bg);
+}
+
+/* Header */
+.kliq365-header {
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--kliq365-primary);
+}
+
+.kliq365-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.kliq365-logo {
+  height: 50px;
+  width: auto;
+}
+
+.kliq365-brand h1 {
+  font-size: 32px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--kliq365-primary);
+  background: linear-gradient(135deg, var(--kliq365-primary) 0%, var(--kliq365-accent) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Controls */
+.kliq365-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.kliq365-view-modes {
+  display: flex;
+  gap: 8px;
+}
+
+.kliq365-mode-btn {
+  padding: 12px 24px;
+  background: var(--kliq365-bg-secondary);
+  border: 2px solid var(--kliq365-border);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  color: var(--kliq365-text);
+}
+
+.kliq365-mode-btn:hover {
+  border-color: var(--kliq365-primary);
+  transform: translateY(-2px);
+}
+
+.kliq365-mode-btn.active {
+  background: var(--kliq365-primary);
+  border-color: var(--kliq365-primary);
+  color: white;
+  box-shadow: 0 4px 12px rgba(241, 104, 13, 0.3);
+}
+
+.kliq365-category-select {
+  padding: 12px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  border: 2px solid var(--kliq365-border);
+  border-radius: 8px;
+  background: white;
+  cursor: pointer;
+  min-width: 200px;
+  transition: all 0.3s ease;
+  color: var(--kliq365-text);
+}
+
+.kliq365-category-select:focus {
+  outline: none;
+  border-color: var(--kliq365-primary);
+  box-shadow: 0 0 0 3px rgba(241, 104, 13, 0.1);
+}
+
+/* Search Form */
+.kliq365-search-form {
+  display: flex;
+  gap: 10px;
+  max-width: 600px;
+}
+
+.kliq365-search-input {
+  flex: 1;
+  padding: 14px 20px;
+  font-size: 16px;
+  border: 2px solid var(--kliq365-border);
+  border-radius: 12px;
+  transition: all 0.3s ease;
+  color: var(--kliq365-text);
+}
+
+.kliq365-search-input:focus {
+  outline: none;
+  border-color: var(--kliq365-primary);
+  box-shadow: 0 0 0 4px rgba(241, 104, 13, 0.1);
+}
+
+.kliq365-search-button {
+  padding: 14px 28px;
+  background: linear-gradient(135deg, var(--kliq365-primary) 0%, var(--kliq365-accent) 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(241, 104, 13, 0.3);
+}
+
+.kliq365-search-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(241, 104, 13, 0.4);
+}
+
+/* Video Grid */
+.kliq365-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 24px;
+  margin-bottom: 40px;
+}
+
+/* Video Card */
+.kliq365-video-card {
+  cursor: pointer;
+  transition: all 0.3s ease;
+  border-radius: 16px;
+  overflow: hidden;
+  background: white;
+  box-shadow: 0 2px 8px var(--kliq365-shadow);
+}
+
+.kliq365-video-card:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 12px 24px var(--kliq365-shadow-hover);
+}
+
+.kliq365-thumbnail-container {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #000;
+  overflow: hidden;
+}
+
+.kliq365-thumbnail {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+
+.kliq365-video-card:hover .kliq365-thumbnail {
+  transform: scale(1.1);
+}
+
+.kliq365-duration {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.9);
+  color: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.kliq365-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(241, 104, 13, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.kliq365-video-card:hover .kliq365-overlay {
+  opacity: 1;
+}
+
+.kliq365-play-icon {
+  font-size: 48px;
+  color: white;
+  transform: scale(1);
+  transition: transform 0.3s ease;
+}
+
+.kliq365-video-card:hover .kliq365-play-icon {
+  transform: scale(1.2);
+}
+
+/* Video Info */
+.kliq365-video-info {
+  padding: 16px;
+}
+
+.kliq365-video-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0 0 8px 0;
+  line-height: 1.4;
+  color: var(--kliq365-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 44px;
+}
+
+.kliq365-channel-name {
+  color: var(--kliq365-text-light);
+  font-size: 14px;
+  margin: 0 0 8px 0;
+  display: block;
+  font-weight: 500;
+}
+
+.kliq365-video-meta {
+  color: var(--kliq365-text-light);
+  font-size: 13px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* Modal */
+.kliq365-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.95);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: kliq365FadeIn 0.3s ease;
+}
+
+@keyframes kliq365FadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.kliq365-modal-content {
+  max-width: 1200px;
+  width: 100%;
+  background: white;
+  border-radius: 16px;
+  overflow: hidden;
+  position: relative;
+  max-height: 90vh;
+  overflow-y: auto;
+  animation: kliq365SlideUp 0.4s ease;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+
+@keyframes kliq365SlideUp {
+  from { 
+    transform: translateY(50px);
+    opacity: 0;
+  }
+  to { 
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.kliq365-close-button {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  background: var(--kliq365-primary);
+  color: white;
+  border: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 10;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(241, 104, 13, 0.4);
+}
+
+.kliq365-close-button:hover {
+  background: var(--kliq365-primary-dark);
+  transform: rotate(90deg) scale(1.1);
+}
+
+.kliq365-player-wrapper {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #000;
+}
+
+.kliq365-player-wrapper iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+}
+
+/* Video Details */
+.kliq365-video-details {
+  padding: 24px;
+}
+
+.kliq365-video-details h2 {
+  margin: 0 0 16px 0;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--kliq365-text);
+  line-height: 1.3;
+}
+
+.kliq365-video-stats {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: var(--kliq365-bg-secondary);
+  border-radius: 12px;
+  color: var(--kliq365-text-light);
+  font-size: 14px;
+  font-weight: 500;
+  align-items: center;
+}
+
+.kliq365-channel-info {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 16px;
+  background: linear-gradient(135deg, rgba(241, 104, 13, 0.1) 0%, rgba(255, 140, 66, 0.1) 100%);
+  border-radius: 12px;
+  border-left: 4px solid var(--kliq365-primary);
+}
+
+.kliq365-channel-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid var(--kliq365-primary);
+}
+
+.kliq365-channel-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kliq365-channel-info .kliq365-channel-name {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--kliq365-text);
+  margin: 0;
+}
+
+.kliq365-powered-by {
+  font-size: 12px;
+  color: var(--kliq365-text-light);
+  font-weight: 500;
+}
+
+.kliq365-description {
+  color: var(--kliq365-text);
+  font-size: 15px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.kliq365-description p {
+  margin: 0;
+}
+
+/* Pagination */
+.kliq365-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 20px;
+  margin: 40px 0;
+  padding: 24px;
+  background: var(--kliq365-bg-secondary);
+  border-radius: 12px;
+}
+
+.kliq365-page-btn {
+  padding: 12px 24px;
+  background: var(--kliq365-primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  box-shadow: 0 2px 8px rgba(241, 104, 13, 0.3);
+}
+
+.kliq365-page-btn:hover:not(:disabled) {
+  background: var(--kliq365-primary-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(241, 104, 13, 0.4);
+}
+
+.kliq365-page-btn:disabled {
+  background: var(--kliq365-border);
+  cursor: not-allowed;
+  opacity: 0.5;
+  transform: none;
+  box-shadow: none;
+}
+
+.kliq365-page-info {
+  font-size: 15px;
+  color: var(--kliq365-text);
+  font-weight: 600;
+}
+
+/* Loading */
+.kliq365-loading {
+  text-align: center;
+  padding: 80px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.kliq365-spinner {
+  width: 60px;
+  height: 60px;
+  border: 5px solid var(--kliq365-bg-secondary);
+  border-top: 5px solid var(--kliq365-primary);
+  border-radius: 50%;
+  animation: kliq365Spin 1s linear infinite;
+}
+
+@keyframes kliq365Spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.kliq365-loading p {
+  font-size: 18px;
+  color: var(--kliq365-text-light);
+  margin: 0;
+  font-weight: 500;
+}
+
+/* Error */
+.kliq365-error {
+  background: linear-gradient(135deg, #fee 0%, #fdd 100%);
+  border: 2px solid #f44;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 20px;
+  color: #c00;
+  text-align: center;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* No Results */
+.kliq365-no-results {
+  text-align: center;
+  padding: 80px 20px;
+  color: var(--kliq365-text-light);
+}
+
+.kliq365-no-results p {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+/* Footer */
+.kliq365-footer {
+  text-align: center;
+  padding: 40px 20px;
+  margin-top: 60px;
+  border-top: 2px solid var(--kliq365-primary);
+  color: var(--kliq365-text-light);
+}
+
+.kliq365-footer p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.kliq365-footer a {
+  color: var(--kliq365-primary);
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.3s ease;
+}
+
+.kliq365-footer a:hover {
+  color: var(--kliq365-primary-dark);
+  text-decoration: underline;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .kliq365-peertube {
+    padding: 15px;
+  }
+
+  .kliq365-brand h1 {
+    font-size: 24px;
+  }
+
+  .kliq365-logo {
+    height: 40px;
+  }
+
+  .kliq365-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .kliq365-view-modes {
+    width: 100%;
+  }
+
+  .kliq365-mode-btn {
+    flex: 1;
+    padding: 10px 16px;
+  }
+
+  .kliq365-category-select {
+    width: 100%;
+  }
+
+  .kliq365-search-form {
+    max-width: 100%;
+  }
+
+  .kliq365-video-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .kliq365-modal-content {
+    max-height: 95vh;
+  }
+
+  .kliq365-video-details {
+    padding: 16px;
+  }
+
+  .kliq365-video-details h2 {
+    font-size: 20px;
+  }
+
+  .kliq365-close-button {
+    width: 40px;
+    height: 40px;
+    font-size: 24px;
+  }
+}
+
+@media (min-width: 769px) and (max-width: 1024px) {
+  .kliq365-video-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1025px) {
+  .kliq365-video-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (min-width: 1400px) {
+  .kliq365-video-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Print Styles */
+@media print {
+  .kliq365-header,
+  .kliq365-search-form,
+  .kliq365-pagination,
+  .kliq365-footer {
+    display: none;
+  }
+}

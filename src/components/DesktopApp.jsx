@@ -861,7 +861,7 @@ const DesktopApp = () => {
           <Link to="/" className="flex items-center gap-3">
             <div className="relative">
               <img 
-                src="/KLIQ365-mascot.svg" 
+                src="/kliq365_logo.png" 
                 alt="Kliq365 Logo" 
                 className="w-10 h-10 rounded-xl object-contain shadow-lg shadow-indigo-500/30"
               />
@@ -1028,6 +1028,7 @@ const DesktopApp = () => {
                     onClick={() => {
                       if (typeof logout === 'function') logout();
                       localStorage.removeItem('kliq365-has-entered');
+                      localStorage.removeItem('kliq365-sync-storage');
                       window.location.href = '/showcase';
                     }}
                     className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}

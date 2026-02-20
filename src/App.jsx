@@ -34,8 +34,10 @@ function App() {
   const syncWithServer = useSyncStore((state) => state.syncWithServer);
 
   // Migration: existing users with persisted data should skip Showcase
+  // Skip on /showcase so logout → /showcase always shows the landing page
   useEffect(() => {
     if (hasEntered) return;
+    if (location.pathname === '/showcase') return;
     try {
       const raw = localStorage.getItem(SYNC_STORAGE_KEY);
       if (raw) {
@@ -46,7 +48,7 @@ function App() {
         }
       }
     } catch (_) {}
-  }, [hasEntered]);
+  }, [hasEntered, location.pathname]);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);

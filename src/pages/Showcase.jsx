@@ -4,8 +4,8 @@ import { createPageUrl } from '../utils';
 import SEOEnhanced from '../components/SEOEnhanced';
 
 // Use mascot SVG (always in public); PNG fallbacks if added later
-const LOGO_URL = '/KLIQ365-mascot.svg';
-const MASCOT_LOGO = '/KLIQ365-mascot.svg';
+const LOGO_URL = '/kliq365_logo.png';
+const MASCOT_LOGO = '/kliq365_mascot.png';
 
 /** @param {{ onEnter?: () => void }} props - onEnter: callback when user chooses to enter the app (Log In, Get Started, etc.) */
 export default function Showcase({ onEnter }) {
