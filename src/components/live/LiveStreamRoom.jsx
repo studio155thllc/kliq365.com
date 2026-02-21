@@ -27,7 +27,8 @@ function RemoteVideoPlayer({ user }) {
 export default function LiveStreamRoom() {
   const { channelName: paramChannel } = useParams();
   const location = useLocation();
-  const channelName = paramChannel || location.pathname.replace('/live/room/', '').replace('/live/room', '') || 'kliq365-live';
+  const pathChannel = (location.pathname || '').replace(/^\/live\/room\/?/, '').split('/')[0];
+  const channelName = paramChannel || pathChannel || 'kliq365-live';
   const navigate = useNavigate();
   const user = useSyncStore((state) => state.user);
   const [joined, setJoined] = useState(false);
@@ -126,6 +127,12 @@ export default function LiveStreamRoom() {
     setRemoteUsers([]);
     navigate('/live');
   };
+
+  useEffect(() => {
+    return () => {
+      client.leave().catch(() => {});
+    };
+  }, []);
 
   const toggleVideo = () => {
     localTrack.video?.setMuted(!videoMuted);

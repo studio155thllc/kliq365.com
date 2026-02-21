@@ -3,7 +3,7 @@
  * Multi-participant Agora room with dialog and optional video.
  */
 import { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import AgoraRTC from 'agora-rtc-sdk-ng';
 import { motion } from 'framer-motion';
 import {
@@ -39,7 +39,9 @@ function RemoteVideoPlayer({ user, isHost }) {
 }
 
 export default function GroupRoom() {
-  const { slug } = useParams();
+  const { slug: paramSlug } = useParams();
+  const location = useLocation();
+  const slug = paramSlug || (location.pathname || '').replace(/^\/groups\/room\/?/, '').split('/')[0] || null;
   const navigate = useNavigate();
   const user = useSyncStore((state) => state.user);
   const storeGroups = useSyncStore((state) => state.groups) || [];
@@ -151,6 +153,12 @@ export default function GroupRoom() {
     setRemoteUsers([]);
     navigate('/groups');
   };
+
+  useEffect(() => {
+    return () => {
+      client.leave().catch(() => {});
+    };
+  }, []);
 
   const toggleVideo = () => {
     if (localTrack.video) {

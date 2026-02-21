@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { createPageUrl } from '../utils';
 import SEOEnhanced from '../components/SEOEnhanced';
 
 // Use mascot SVG (always in public); PNG fallbacks if added later
@@ -13,23 +12,28 @@ export default function Showcase({ onEnter }) {
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.style.opacity = '1';
-            entry.target.style.transform = 'translateY(0)';
+          if (entry.isIntersecting && entry.target) {
+            try {
+              entry.target.style.opacity = '1';
+              entry.target.style.transform = 'translateY(0)';
+            } catch (_) {}
           }
         });
       },
       { threshold: 0.1 }
     );
 
-    document.querySelectorAll('.fade-in').forEach((el) => {
+    const els = document.querySelectorAll('.fade-in');
+    els.forEach((el) => {
       el.style.opacity = '0';
       el.style.transform = 'translateY(30px)';
       el.style.transition = 'all 0.6s ease-out';
       observer.observe(el);
     });
 
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+    };
   }, []);
 
   return (
@@ -175,7 +179,7 @@ export default function Showcase({ onEnter }) {
           </button>
           ) : (
             <Link
-              to={createPageUrl('Home')}
+              to="/"
               style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}
             >
               <img
@@ -463,7 +467,7 @@ export default function Showcase({ onEnter }) {
               Download App
             </button>
           ) : (
-          <Link to={createPageUrl('Home')} style={{ textDecoration: 'none' }}>
+          <Link to="/" style={{ textDecoration: 'none' }}>
             <button
               style={{
                 padding: '1rem 2.5rem',
@@ -1180,7 +1184,7 @@ export default function Showcase({ onEnter }) {
               </>
             ) : (
               <>
-            <Link to={createPageUrl('Home')} style={{ textDecoration: 'none' }}>
+            <Link to="/" style={{ textDecoration: 'none' }}>
               <button
                 style={{
                   padding: '1rem 2.5rem',
@@ -1196,7 +1200,7 @@ export default function Showcase({ onEnter }) {
                 iOS App
               </button>
             </Link>
-            <Link to={createPageUrl('Home')} style={{ textDecoration: 'none' }}>
+            <Link to="/" style={{ textDecoration: 'none' }}>
               <button
                 style={{
                   padding: '1rem 2.5rem',

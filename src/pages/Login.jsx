@@ -166,9 +166,9 @@ export default function Login({ onLoginSuccess }) {
             <span className="bg-gradient-to-r from-[#67e8f9] to-[#6ee7b7] bg-clip-text text-transparent">365</span>
           </span>
         </Link>
-        <a href="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
+        <Link to="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
           ← Back to showcase
-        </a>
+        </Link>
       </header>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-16">

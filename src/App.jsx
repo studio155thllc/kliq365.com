@@ -20,6 +20,7 @@ const KliqProPage = lazy(() => import('./pages/KliqProPage'));
 const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
+const Privacy = lazy(() => import('./pages/Privacy'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';

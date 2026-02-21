@@ -74,18 +74,28 @@ export default function VideoCallRoom() {
 
   useEffect(() => {
     let mounted = true;
+    let gotToken = false;
     (async () => {
       try {
         const res = await fetch(
           `/api/agora/token?channel=${encodeURIComponent(channelName)}&uid=${(user?.id || '').replace(/\D/g, '').slice(0, 9) || 0}&role=publisher`
         );
         const data = await res.json();
-        if (mounted && data.token) {
+        if (mounted && data.token && data.appId) {
           setToken(data.token);
           setAppId(data.appId);
+          gotToken = true;
         }
       } catch (e) {
-        console.warn('Agora token fetch failed:', e);
+        console.warn('Agora token fetch failed, trying env fallback:', e);
+      }
+      // Fallback: use VITE_AGORA_APP_ID for testing mode (no token required)
+      if (mounted && !gotToken) {
+        const envAppId = import.meta.env.VITE_AGORA_APP_ID;
+        if (envAppId) {
+          setAppId(envAppId);
+          setToken(null); // Testing mode uses null token
+        }
       }
     })();
     return () => { mounted = false; };
@@ -118,10 +128,11 @@ export default function VideoCallRoom() {
   }, [joined]);
 
   const joinCall = async () => {
-    if (!token || !appId) return;
+    if (!appId) return;
+    // Token can be null for Agora testing mode
     try {
       const uid = (user?.id || '').replace(/\D/g, '').slice(0, 9) || 0;
-      await rtcClient.join(appId, channelName, token, uid);
+      await rtcClient.join(appId, channelName, token || null, uid);
       const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
       const videoTrack = await AgoraRTC.createCameraVideoTrack();
       await rtcClient.publish([audioTrack, videoTrack]);
@@ -207,7 +218,7 @@ export default function VideoCallRoom() {
             <div className="flex flex-col sm:flex-row gap-4">
               <Button
                 onClick={joinCall}
-                disabled={!token}
+                disabled={!appId}
                 className="min-w-[180px] h-14 rounded-2xl bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-semibold text-lg shadow-lg shadow-green-500/25"
               >
                 Join call
@@ -220,8 +231,11 @@ export default function VideoCallRoom() {
                 Cancel
               </Button>
             </div>
-            {!token && (
-              <p className="text-sm text-amber-400">Configure Agora token API for video calls.</p>
+            {!appId && (
+              <p className="text-sm text-amber-400">Set VITE_AGORA_APP_ID in .env.local for video calls.</p>
+            )}
+            {appId && !token && (
+              <p className="text-sm text-gray-500">Using Agora testing mode (no token).</p>
             )}
           </motion.div>
         ) : (

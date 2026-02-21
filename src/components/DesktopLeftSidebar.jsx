@@ -51,22 +51,22 @@ export function DesktopLeftSidebar({
     ],
     connect: [
       { path: '/dating', icon: Heart, label: 'RealConnect Dating', gradient: 'from-rose-500 to-orange-500' },
-      { path: '/friends', icon: UserPlus, label: 'Friends', gradient: 'from-sky-500 to-blue-500' },
+      { path: '/discover', icon: UserPlus, label: 'Friends', gradient: 'from-sky-500 to-blue-500' },
       { path: '/groups', icon: Users, label: 'Groups', gradient: 'from-green-500 to-teal-500' },
-      { path: '/feeds', icon: Rss, label: 'Feeds', gradient: 'from-orange-500 to-amber-500' },
+      { path: '/', icon: Rss, label: 'Feeds', gradient: 'from-orange-500 to-amber-500' },
       { path: '/saved', icon: Bookmark, label: 'Saved & Collections', gradient: 'from-violet-500 to-purple-500' },
     ],
     explore: [
       { path: '/marketplace', icon: ShoppingBag, label: 'Marketplace', gradient: 'from-emerald-500 to-teal-500' },
-      { path: '/gaming', icon: Gamepad2, label: 'Gaming', gradient: 'from-purple-500 to-pink-500' },
+      { path: '/games', icon: Gamepad2, label: 'Gaming', gradient: 'from-purple-500 to-pink-500' },
       { path: '/events', icon: Calendar, label: 'Events', gradient: 'from-amber-500 to-orange-500' },
-      { path: '/memories', icon: Clock, label: 'Memories', gradient: 'from-yellow-500 to-amber-500' },
+      { path: '/collections', icon: Clock, label: 'Memories', gradient: 'from-yellow-500 to-amber-500' },
     ],
     business: [
-      { path: '/ad-center', icon: Megaphone, label: 'Ad Center', gradient: 'from-cyan-500 to-teal-500' },
-      { path: '/ads-manager', icon: BarChart3, label: 'Ads Manager', gradient: 'from-teal-500 to-emerald-500' },
-      { path: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', gradient: 'from-slate-500 to-gray-600' },
-      { path: '/chat-ai', icon: MessageSquare, label: 'Chat with AI', gradient: 'from-indigo-500 to-violet-500' },
+      { path: '/kliq-pro', icon: Megaphone, label: 'Ad Center', gradient: 'from-cyan-500 to-teal-500' },
+      { path: '/kliq-pro', icon: BarChart3, label: 'Ads Manager', gradient: 'from-teal-500 to-emerald-500' },
+      { path: '/kliq-pro', icon: LayoutDashboard, label: 'Dashboard', gradient: 'from-slate-500 to-gray-600' },
+      { path: '/admin/agents', icon: MessageSquare, label: 'Chat with AI', gradient: 'from-indigo-500 to-violet-500' },
       ...(user?.role === 'admin' || seedUsers.some((u) => u.username === user?.username && u.role === 'admin')
         ? [{ path: '/admin/export', icon: Database, label: 'Data Export', gradient: 'from-rose-500 to-red-500' }]
         : []),
