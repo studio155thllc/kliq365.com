@@ -1622,7 +1622,7 @@ const DesktopApp = () => {
         </main>
 
         {/* Right Sidebar - Desktop (hidden when Messages is full screen) */}
-        <aside className={`hidden w-80 fixed right-0 top-16 h-[calc(100vh-4rem)] px-4 pt-4 pb-8 overflow-y-scroll overscroll-contain scrollbar-hide ${activeTab === 'messages' ? 'lg:hidden' : 'lg:block'} ${darkMode ? 'border-l border-white/5' : 'border-l border-gray-200'}`}>
+        <aside className={`hidden w-80 fixed right-0 top-16 h-[calc(100vh-4rem)] px-4 pt-4 pb-8 overflow-y-auto overscroll-contain scrollbar-thin ${activeTab === 'messages' ? 'lg:hidden' : 'lg:block'} ${darkMode ? 'border-l border-white/5' : 'border-l border-gray-200'}`}>
           {/* Trending Section */}
           <motion.div
             initial={{ opacity: 0, x: 20 }}

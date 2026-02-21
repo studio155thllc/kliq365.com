@@ -74,8 +74,8 @@ export function DesktopLeftSidebar({
   };
 
   return (
-    <aside className={`hidden lg:flex flex-col w-72 fixed left-0 top-16 h-[calc(100vh-4rem)] ${darkMode ? 'border-r border-white/5' : 'border-r border-gray-200'} px-4 pt-4`}>
-      <div className="flex-1 min-h-0 overflow-y-scroll overscroll-contain scrollbar-hide pb-4">
+    <aside className={`hidden lg:flex flex-col w-72 fixed left-0 top-16 h-[calc(100vh-4rem)] overflow-hidden ${darkMode ? 'border-r border-white/5' : 'border-r border-gray-200'} px-4 pt-4`}>
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain scrollbar-thin pb-4">
         <nav className="space-y-1">
           {navItems.map((item) =>
             item.onClick ? (
