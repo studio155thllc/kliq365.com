@@ -3,11 +3,30 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
+import { base44 } from '@/api/standaloneClient';
+import { putUser } from '@/data/kliq365Db';
 
 const LOGO_URL = '/kliq365_logo.png';
 
+const mapApiUserToSync = (u) => ({
+  id: u.id,
+  username: u.username || u.email?.split('@')[0] || 'user',
+  name: u.name || u.full_name || u.username || 'User',
+  email: u.email || '',
+  avatar: u.avatar || PLACEHOLDER_AVATAR,
+  role: u.role || 'user',
+  verified: !!u.verified,
+  followers: u.followers ?? 0,
+  following: u.following ?? 0,
+  posts: u.posts ?? 0,
+  bio: u.bio ?? '',
+  location: u.location ?? '',
+  website: u.website ?? '',
+  coverPhoto: u.coverPhoto ?? '',
+});
+
 /**
- * New user registration page. On success, creates profile in store, sets hasEntered, redirects to home.
+ * New user registration page. Uses backend API when available, else local storage.
  * @param {{ onRegisterSuccess: () => void }} props
  */
 export default function Register({ onRegisterSuccess }) {
@@ -40,32 +59,57 @@ export default function Register({ onRegisterSuccess }) {
     }
     setLoading(true);
     try {
-      const updateUser = useSyncStore.getState().updateUser;
-      const newUser = {
-        id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
-        username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
-        name: name.trim(),
-        email: email.trim(),
-        avatar: PLACEHOLDER_AVATAR,
-        role: 'user',
-        verified: false,
-        followers: 0,
-        following: 0,
-        posts: 0,
-        bio: '',
-        location: '',
-        website: '',
-        coverPhoto: '',
-      };
-      updateUser(newUser);
-      useSyncStore.setState({
-        followingUsernames: [],
-        profileShowcase: createDefaultProfileShowcase(newUser.email || `${newUser.username}@kliq365.com`),
-      });
+      const apiUrl = import.meta.env?.VITE_API_URL;
+      if (apiUrl) {
+        const { token, user } = await base44.auth.register({
+          email: email.trim().toLowerCase(),
+          password,
+          name: name.trim(),
+          username: username.trim().replace(/^@/, '').replace(/\s/g, ''),
+        });
+        base44.auth.setToken(token);
+        const syncUser = mapApiUserToSync(user);
+        useSyncStore.getState().updateUser(syncUser);
+        useSyncStore.setState({
+          followingUsernames: [],
+          profileShowcase: createDefaultProfileShowcase(syncUser.email),
+        });
+        try {
+          await putUser({ ...syncUser, migratedAt: new Date().toISOString() });
+          useSyncStore.getState().addRealUser?.(syncUser);
+        } catch (_) {}
+      } else {
+        const newUser = {
+          id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
+          username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
+          name: name.trim(),
+          email: email.trim().toLowerCase(),
+          avatar: PLACEHOLDER_AVATAR,
+          role: 'user',
+          verified: false,
+          followers: 0,
+          following: 0,
+          posts: 0,
+          bio: '',
+          location: '',
+          website: '',
+          coverPhoto: '',
+        };
+        useSyncStore.getState().updateUser(newUser);
+        useSyncStore.setState({
+          followingUsernames: [],
+          profileShowcase: createDefaultProfileShowcase(newUser.email),
+        });
+        try {
+          await putUser({ ...newUser, migratedAt: new Date().toISOString() });
+          useSyncStore.getState().addRealUser?.(newUser);
+        } catch (_) {}
+      }
       onRegisterSuccess?.();
       navigate('/');
     } catch (err) {
-      setError(err?.message || 'Registration failed. Please try again.');
+      const msg = err?.data?.message || err?.message || 'Registration failed. Please try again.';
+      setError(msg);
     } finally {
       setLoading(false);
     }

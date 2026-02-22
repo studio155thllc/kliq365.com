@@ -114,14 +114,10 @@ const DesktopApp = () => {
     { id: 3, user: 'cooking_master', title: '👨‍🍳 Italian Cuisine Night', viewers: 4521, avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', category: 'Food', thumbnail: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600' },
   ];
 
-  const trending = [
-    { tag: '#KLIQ365Launch', posts: '2.4M', trend: 'up', change: '+12%' },
-    { tag: '#AIArt', posts: '1.8M', trend: 'up', change: '+8%' },
-    { tag: '#TechTrends2026', posts: '1.2M', trend: 'up', change: '+5%' },
-    { tag: '#DigitalCreators', posts: '980K', trend: 'up', change: '+3%' },
-  ];
+  // Trending tags — populated from real post hashtags in the future
+  const trending = [];
 
-  // Suggested users from KLIQ365 community (seed data)
+  // Suggested users — real registered users only (no seed/mock accounts)
   const suggestions = getSuggestedUsers(6);
 
   const isSamplePost = (id) => typeof id === 'string' && id.startsWith('sample-');
@@ -1191,15 +1187,17 @@ const DesktopApp = () => {
                 )}
                 {activeTab === 'notifications' && (
                   <div className="space-y-3">
-                    {[
-                      { type: 'like', text: 'liked your post', user: suggestions[0]?.name },
-                      { type: 'follow', text: 'started following you', user: suggestions[1]?.name },
-                      { type: 'comment', text: 'commented: "Amazing!"', user: suggestions[2]?.name },
-                    ].map((n, i) => (
-                      <Link key={i} to={suggestions[i]?.username ? `/user/${suggestions[i].username}` : '#'} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`}>
-                        <img src={suggestions[i]?.avatar} alt="" className="w-12 h-12 rounded-full object-cover" />
-                        <p className={`flex-1 text-sm ${theme.text}`}><span className="font-semibold">{n.user}</span> {n.text}</p>
-                      </Link>
+                    {notifications.length === 0 ? (
+                      <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No notifications yet.</p>
+                    ) : notifications.slice(0, 10).map((n, i) => (
+                      <div key={n.id || i} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover}`}>
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-indigo-500/20 text-lg`}>
+                          {n.type === 'like' ? '❤️' : n.type === 'follow' ? '👤' : n.type === 'comment' ? '💬' : '🔔'}
+                        </div>
+                        <p className={`flex-1 text-sm ${theme.text}`}>
+                          {n.text || n.message || 'New notification'}
+                        </p>
+                      </div>
                     ))}
                   </div>
                 )}
@@ -1637,7 +1635,9 @@ const DesktopApp = () => {
               <button className={`text-sm ${theme.textMuted} hover:text-indigo-400 transition-colors`}>See All</button>
             </div>
             <div className="space-y-3">
-              {trending.map((item, idx) => (
+              {trending.length === 0 ? (
+                <p className={`text-sm text-center py-3 ${theme.textMuted}`}>No trending topics yet. Start posting!</p>
+              ) : trending.map((item, idx) => (
                 <motion.div
                   key={idx}
                   className={`flex items-center justify-between py-2 px-3 rounded-xl ${theme.hover} cursor-pointer transition-colors`}
@@ -1669,7 +1669,9 @@ const DesktopApp = () => {
               <button className={`text-sm ${theme.textMuted} hover:text-indigo-400 transition-colors`}>See All</button>
             </div>
             <div className="space-y-1">
-              {suggestions.map((u) => (
+              {suggestions.length === 0 ? (
+                <p className={`text-sm text-center py-3 ${theme.textMuted}`}>Invite friends to grow your network!</p>
+              ) : suggestions.map((u) => (
                 <div key={u.id} className={`flex items-center justify-between py-3 group`}>
                   <Link to={u.username ? `/user/${u.username}` : '#'} className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="relative">

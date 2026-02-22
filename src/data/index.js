@@ -27,83 +27,58 @@ export async function getUsersFromDb() {
 
 /** Full profile shape for sync store / UI (adds followers, following, posts) */
 export function getUsersWithFullProfiles() {
-  return seedUsers.map((u, i) => ({
+  return seedUsers.map((u) => ({
     ...u,
     full_name: u.displayName || u.name,
-    followers: Math.floor(100 + Math.random() * 5000),
-    following: Math.floor(50 + Math.random() * 500),
-    posts: Math.floor(10 + Math.random() * 200),
-    bio: u.role === 'admin' ? 'KLIQ365 Community' : '',
+    followers: u.followers ?? 0,
+    following: u.following ?? 0,
+    posts: u.posts ?? 0,
+    bio: u.bio || '',
   }));
 }
 
-/** For stories row - "Add Story" + first N-1 seed users */
-export function getUsersAsStories(currentUserAvatar, limit = 9) {
-  const others = seedUsers.slice(0, limit - 1);
-  const own = {
-    id: 'own',
-    username: 'Add Story',
-    avatar: currentUserAvatar || PLACEHOLDER_AVATAR,
-    hasStory: false,
-    isOwn: true,
-  };
+/** For stories row - only the current user's "Add Story" button.
+ *  Real stories come from the syncStore (user-created). */
+export function getUsersAsStories(currentUserAvatar) {
   return [
-    own,
-    ...others.map((u, i) => ({
-      id: u.id,
-      username: u.username,
-      avatar: u.avatar || PLACEHOLDER_AVATAR,
-      hasStory: true,
-      isOwn: false,
-      isLive: i === 0,
-      viewers: i === 0 ? 1240 : undefined,
-    })),
+    {
+      id: 'own',
+      username: 'Add Story',
+      avatar: currentUserAvatar || PLACEHOLDER_AVATAR,
+      hasStory: false,
+      isOwn: true,
+    },
   ];
 }
 
-/** For "Suggested for You" - shuffle and take N */
-export function getSuggestedUsers(limit = 6) {
-  const shuffled = [...seedUsersAsSuggestions()].sort(() => Math.random() - 0.5);
-  return shuffled.slice(0, limit).map((u, i) => ({
-    ...u,
-    mutuals: Math.floor(1 + Math.random() * 15),
-  }));
+/** For "Suggested for You" - returns real registered users from IndexedDB.
+ *  Falls back to empty array so no fake accounts appear. */
+export async function getSuggestedUsersAsync(currentUsername, limit = 6) {
+  try {
+    const dbUsers = await getAllUsers();
+    if (dbUsers && dbUsers.length > 0) {
+      return dbUsers
+        .filter((u) => u.username !== currentUsername)
+        .slice(0, limit)
+        .map((u) => ({ ...u, mutuals: 0 }));
+    }
+  } catch (_) {}
+  return [];
 }
 
-/** Friends = users the current user follows (for messages: only friends can message). Demo: first N seed users excluding self. */
-export function getFriendUsernames(currentUsername) {
-  if (!currentUsername) return [];
-  return seedUsers
-    .filter((u) => u.username !== currentUsername)
-    .slice(0, 8)
-    .map((u) => u.username);
+/** Sync wrapper kept for backward-compat - returns empty (no fake suggestions). */
+export function getSuggestedUsers(_limit = 6) {
+  return [];
 }
 
-/** Message threads from friends only - for Messages screen. Only shows conversations with users you follow. */
-export function getMessageThreadsFromFriends(currentUsername, friendUsernames) {
-  const friendNames = friendUsernames && friendUsernames.length > 0
-    ? friendUsernames
-    : getFriendUsernames(currentUsername);
-  const threadData = [
-    { lastMessage: 'Hey! Check out my new collection 🎨', time: '2m', unread: 3, online: true },
-    { lastMessage: 'The AI demo was incredible!', time: '15m', unread: 0, online: true },
-    { lastMessage: 'Sent you a photo', time: '1h', unread: 1, online: false },
-    { lastMessage: 'See you at the meetup?', time: '3h', unread: 0, online: true },
-    { lastMessage: 'Thanks for the feedback!', time: '5h', unread: 2, online: false },
-  ];
-  return threadData
-    .map((m, i) => {
-      const friendUsername = friendNames[i % friendNames.length];
-      const u = seedUsers.find((s) => s.username === friendUsername);
-      if (!u) return null;
-      return {
-        ...m,
-        id: i + 1,
-        user: u.displayName || u.name,
-        username: u.username,
-        avatar: u.avatar || PLACEHOLDER_AVATAR,
-        verified: !!u.verified,
-      };
-    })
-    .filter(Boolean);
+/** Friends = users the current user explicitly follows.
+ *  New users start with no auto-friends; follows are tracked in syncStore. */
+export function getFriendUsernames(_currentUsername) {
+  return [];
+}
+
+/** Message threads - returns only real conversations from syncStore.
+ *  An empty array here means the UI shows "No messages yet." */
+export function getMessageThreadsFromFriends(_currentUsername, _friendUsernames) {
+  return [];
 }

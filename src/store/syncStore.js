@@ -1,22 +1,21 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { seedUsers, PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
+import { PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 import { fetchPostEntities } from '@/api/base44Posts';
 
-// Default user: first admin from KLIQ365 community (studio155th)
-const defaultSeedUser = seedUsers.find((u) => u.role === 'admin') || seedUsers[0];
+// Guest placeholder until user registers or logs in
 const defaultUser = {
-  id: defaultSeedUser.id,
-  username: defaultSeedUser.username,
-  name: defaultSeedUser.displayName || defaultSeedUser.name,
-  avatar: defaultSeedUser.avatar || PLACEHOLDER_AVATAR,
-  email: defaultSeedUser.email || `${defaultSeedUser.username}@kliq365.com`,
-  role: defaultSeedUser.role || 'user',
-  verified: !!defaultSeedUser.verified,
-  followers: 12400,
-  following: 892,
-  posts: 247,
+  id: 'guest',
+  username: '',
+  name: 'Guest',
+  avatar: PLACEHOLDER_AVATAR,
+  email: '',
+  role: 'user',
+  verified: false,
+  followers: 0,
+  following: 0,
+  posts: 0,
   bio: '',
   location: '',
   website: '',
@@ -27,8 +26,11 @@ const defaultUser = {
 export const useSyncStore = create(
   persist(
     (set, get) => ({
-      // User data - defaults to KLIQ365 admin (studio155th)
+      // User data - guest until login/register
       user: defaultUser,
+
+      // Real users from IndexedDB (for discover/suggestions when no mocks)
+      realUsers: [],
       
       // Posts data (user-created, stored locally)
       posts: [],
@@ -57,7 +59,7 @@ export const useSyncStore = create(
       likedPostIds: [],
 
       // Users the current user follows (friends) - messages only from these users
-      followingUsernames: getFriendUsernames(defaultSeedUser.username),
+      followingUsernames: [],
 
       // User-created groups (stream, video_chat, voice rooms)
       groups: [],
@@ -95,10 +97,18 @@ export const useSyncStore = create(
         user: { ...(state.user || defaultUser), ...userData } 
       })),
 
-      logout: () => set({
-        user: { ...defaultUser },
-        followingUsernames: getFriendUsernames(defaultUser.username),
-      }),
+      logout: () => {
+        try { base44?.auth?.logout?.(); } catch (_) {}
+        return set({
+          user: { ...defaultUser },
+          followingUsernames: [],
+        });
+      },
+
+      addRealUser: (user) => set((state) => ({
+        realUsers: [...(state.realUsers || []).filter((u) => u.id !== user.id), user],
+      })),
+      setRealUsers: (users) => set({ realUsers: users || [] }),
 
       followUser: (username) => set((state) => {
         const list = state.followingUsernames || [];

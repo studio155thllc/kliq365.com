@@ -8,7 +8,7 @@ import {
   ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedUsers, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 
@@ -25,7 +25,7 @@ const MobileApp = () => {
   const navigate = useNavigate();
   const activeTab = pathToPage(location.pathname);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
-  const viewUser = viewUserUsername ? seedUsers.find((u) => u.username === viewUserUsername) : null;
+  const viewUser = null;
   const [darkMode] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
@@ -67,29 +67,14 @@ const MobileApp = () => {
 
   const stories = getUsersAsStories(user?.avatar, 6);
 
-  const mockPosts = [
-    { content: 'Just launched my new digital art collection! 🎨✨', media: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800', likes: 12847, comments: 892, timestamp: '2h', views: 45230 },
-    { content: 'The AI revolution is here! 🤖🚀', media: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800', likes: 45231, comments: 2341, timestamp: '4h', views: 125000 },
-  ].map((p, i) => {
-    const author = seedUsers[i % seedUsers.length];
-    return { id: i + 1, user: { name: author.displayName || author.name, username: author.username, avatar: author.avatar, verified: !!author.verified }, ...p };
-  });
+  // Real posts only — no mock/demo content
+  const feedPosts = [...base44Posts, ...posts];
 
-  const feedPosts = [...base44Posts, ...posts, ...mockPosts];
+  // No mock reels — real uploads will populate this
+  const reels = [];
 
-  const reels = [
-    { video: 'https://images.unsplash.com/photo-1547153760-18fc86324498?w=800', likes: '2.3M', comments: '45.2K', caption: 'New choreo alert! 💃🔥', music: 'Trending Sound · 1.2M' },
-  ].map((r, i) => {
-    const author = seedUsers[(i + 3) % seedUsers.length];
-    return { id: i + 1, user: { name: author.displayName || author.name, username: author.username, avatar: author.avatar, verified: !!author.verified }, ...r };
-  });
-
-  const notifications = [
-    { type: 'like', text: 'liked your post', time: '2m', image: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=100' },
-    { type: 'follow', text: 'started following you', time: '15m' },
-    { type: 'comment', text: 'commented: "Amazing!"', time: '1h', image: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=100' },
-    { type: 'live', text: 'is live now', time: '5m' },
-  ].map((n, i) => ({ id: i + 1, user: seedUsers[i % seedUsers.length].username, avatar: seedUsers[i % seedUsers.length].avatar, ...n }));
+  // Real notifications from syncStore only
+  const notifications = [];
 
   const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
 
@@ -379,7 +364,7 @@ const MobileApp = () => {
     const genrePills = ['Music', 'Art', 'Gaming', 'Pop', 'R&B', 'Hip-Hop', 'Electronic'];
     const [contentTab, setContentTab] = useState('Featured');
     const [genre, setGenre] = useState('Music');
-    const discoverUsers = seedUsers;
+    const discoverUsers = [];
 
     return (
       <div className="h-full flex flex-col" style={{ background: theme.bg }}>
@@ -583,27 +568,27 @@ const MobileApp = () => {
       </div>
       <div className="overflow-y-auto px-4 py-3 scrollbar-hide" style={{ height: 'calc(100% - 120px)' }}>
         <p className="text-sm font-semibold mb-3" style={{ color: theme.text }}>Today</p>
-        {notifications.map((notif, idx) => {
-          const u = seedUsers[idx % seedUsers.length];
-          return (
-          <Link key={notif.id} to={u?.username ? `/user/${u.username}` : '#'} className="block">
-          <motion.div
-            className="flex items-center gap-3 py-3"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-          >
-            <div className="relative">
-              <img src={notif.avatar} alt="" className="w-11 h-11 rounded-full" />
-              {notif.type === 'live' && <div className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded text-[8px] font-bold text-white" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm" style={{ color: theme.text }}><span className="font-semibold">{notif.user}</span> {notif.text} <span style={{ color: theme.textMuted }}>{notif.time}</span></p>
-            </div>
-            {notif.image && <img src={notif.image} alt="" className="w-11 h-11 rounded object-cover" />}
-            {notif.type === 'follow' && <motion.button className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.95 }}>Follow</motion.button>}
-          </motion.div>
+        {notifications.length === 0 ? (
+          <p className="text-center py-8 text-sm" style={{ color: theme.textMuted }}>No notifications yet.</p>
+        ) : notifications.map((notif) => (
+          <Link key={notif.id} to={notif.username ? `/user/${notif.username}` : '#'} className="block">
+            <motion.div
+              className="flex items-center gap-3 py-3"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+            >
+              <div className="relative">
+                <img src={notif.avatar || '/placeholder.png'} alt="" className="w-11 h-11 rounded-full" />
+                {notif.type === 'live' && <div className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded text-[8px] font-bold text-white" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm" style={{ color: theme.text }}><span className="font-semibold">{notif.user}</span> {notif.text} <span style={{ color: theme.textMuted }}>{notif.time}</span></p>
+              </div>
+              {notif.image && <img src={notif.image} alt="" className="w-11 h-11 rounded object-cover" />}
+              {notif.type === 'follow' && <motion.button className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.95 }}>Follow</motion.button>}
+            </motion.div>
           </Link>
-        ); })}
+        ))}
       </div>
     </div>
   );

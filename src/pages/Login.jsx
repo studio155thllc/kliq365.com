@@ -1,9 +1,27 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
-import { seedUsers, PLACEHOLDER_AVATAR } from '@/data';
+import { PLACEHOLDER_AVATAR } from '@/data';
+import { base44 } from '@/api/standaloneClient';
 
 const LOGO_URL = '/kliq365_logo.png';
+
+const mapApiUserToSync = (u) => ({
+  id: u.id,
+  username: u.username || u.email?.split('@')[0] || 'user',
+  name: u.name || u.full_name || u.username || 'User',
+  email: u.email || '',
+  avatar: u.avatar || PLACEHOLDER_AVATAR,
+  role: u.role || 'user',
+  verified: !!u.verified,
+  followers: u.followers ?? 0,
+  following: u.following ?? 0,
+  posts: u.posts ?? 0,
+  bio: u.bio ?? '',
+  location: u.location ?? '',
+  website: u.website ?? '',
+  coverPhoto: u.coverPhoto ?? '',
+});
 
 /** Restore account from persisted localStorage (legacy users on same device) */
 function RestoreFromDevice({ onSuccess, onNavigate, setError }) {
@@ -86,33 +104,25 @@ export default function Login({ onLoginSuccess }) {
       const normalizedEmail = email.trim().toLowerCase();
       const updateUser = useSyncStore.getState().updateUser;
 
-      // 1. Try seed users (legacy KLIQ365 community)
-      const matchedSeed = seedUsers.find(
-        (u) => (u.email || `${u.username}@kliq365.com`).toLowerCase() === normalizedEmail
-      );
-      if (matchedSeed) {
-        updateUser({
-          id: matchedSeed.id,
-          username: matchedSeed.username,
-          name: matchedSeed.displayName || matchedSeed.name,
-          email: matchedSeed.email || `${matchedSeed.username}@kliq365.com`,
-          avatar: matchedSeed.avatar || PLACEHOLDER_AVATAR,
-          role: matchedSeed.role || 'user',
-          verified: !!matchedSeed.verified,
-          followers: matchedSeed.followers ?? 0,
-          following: matchedSeed.following ?? 0,
-          posts: matchedSeed.posts ?? 0,
-          bio: matchedSeed.bio ?? '',
-          location: matchedSeed.location ?? '',
-          website: matchedSeed.website ?? '',
-          coverPhoto: matchedSeed.coverPhoto ?? '',
-        });
-        onLoginSuccess?.();
-        navigate('/');
-        return;
+      // 1. Try backend API (when VITE_API_URL is set)
+      const apiUrl = import.meta.env?.VITE_API_URL;
+      if (apiUrl) {
+        try {
+          const { token, user } = await base44.auth.login({ email: normalizedEmail, password });
+          base44.auth.setToken(token);
+          updateUser(mapApiUserToSync(user));
+          onLoginSuccess?.();
+          navigate('/');
+          return;
+        } catch (apiErr) {
+          setError(apiErr?.data?.message || 'Invalid email or password.');
+          return;
+        } finally {
+          setLoading(false);
+        }
       }
 
-      // 2. Try persisted localStorage (legacy users who registered on this device)
+      // 2. Fallback: persisted localStorage (users who registered on this device without backend)
       try {
         const raw = localStorage.getItem('kliq365-sync-storage');
         if (raw) {
@@ -142,7 +152,7 @@ export default function Login({ onLoginSuccess }) {
         }
       } catch (_) {}
 
-      setError('No account found with that email. Try registering or use a seed account.');
+      setError('No account found with that email. Please register to create an account.');
     } catch (err) {
       setError(err?.message || 'Login failed. Please try again.');
     } finally {

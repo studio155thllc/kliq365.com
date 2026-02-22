@@ -1,28 +1,19 @@
 /**
- * Migrate seed users and profile data to KLIQ365 IndexedDB.
- * Run once on app init - skips if data already migrated.
+ * Migrate users to KLIQ365 IndexedDB.
+ * No demo/seed users - real users are added on registration.
  */
-import { openDb, putUsers, userCount } from './kliq365Db.js';
-import { seedUsers } from './seedUsers.js';
+import { openDb, userCount } from './kliq365Db.js';
 
-const MIGRATION_KEY = 'kliq365_migration_v1_done';
+const MIGRATION_KEY = 'kliq365_migration_v2_done';
 
 export async function migrateDataToDb() {
   if (typeof window === 'undefined') return false;
-  if (localStorage.getItem(MIGRATION_KEY) === 'true') {
-    const count = await userCount();
-    if (count > 0) return false; // Already migrated
-  }
+  if (localStorage.getItem(MIGRATION_KEY) === 'true') return false;
 
   try {
     await openDb();
-    const usersToStore = seedUsers.map((u) => ({
-      ...u,
-      migratedAt: new Date().toISOString(),
-    }));
-    await putUsers(usersToStore);
     localStorage.setItem(MIGRATION_KEY, 'true');
-    return true;
+    return false; // Nothing to migrate - no seed users
   } catch (err) {
     console.warn('KLIQ365 migration failed:', err);
     return false;
