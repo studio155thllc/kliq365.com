@@ -5,13 +5,6 @@
   "outputDirectory": "dist",
   "redirects": [
     {
-      "source": "/api/:path*",
-      "has": [{ "type": "host", "value": "www.kliq365.com" }],
-      "destination": "https://kliq365.com/api/:path*",
-      "permanent": true,
-      "statusCode": 307
-    },
-    {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "www.kliq365.com" }],
       "destination": "https://kliq365.com/:path*",
