@@ -20,7 +20,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedUsers, seedGames, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { DesktopLeftSidebar } from './DesktopLeftSidebar';
@@ -82,28 +82,16 @@ const DesktopApp = () => {
   const addGroup = useSyncStore((state) => state.addGroup);
 
   const getUserByUsername = (username) =>
-    seedUsers.find((u) => u.username === username) || (user?.username === username ? { ...user, displayName: user.name } : null);
+    realUsers.find((u) => u.username === username) ||
+    (user?.username === username ? { ...user, displayName: user.name } : null);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
 
   // Stories from seed users (KLIQ365 community)
   const stories = getUsersAsStories(user?.avatar);
 
-  // Sample posts (seed content) + user-created posts from syncStore
-  const samplePosts = [
-    { content: 'Just launched my new digital art collection! 🎨✨ The future of creativity is here. What do you think? #DigitalArt #NFT #KLIQ365', media: [{ type: 'image', url: 'https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800' }], likes: 12847, comments: 892, shares: 234, views: 45230, timestamp: '2h ago', hasGift: true, location: 'Los Angeles, CA' },
-    { content: 'The new AI features on KLIQ365 are absolutely mind-blowing! 🤖🚀 Just tested the video enhancement tool. Game changer.', media: [{ type: 'video', url: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800', thumbnail: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?w=800' }], likes: 45231, comments: 2341, shares: 1892, views: 125000, timestamp: '4h ago', location: 'San Francisco, CA' },
-    { content: 'Sunset in Santorini hits different 🌅 Who else is planning their summer escape?', media: [{ type: 'image', url: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?w=800' }, { type: 'image', url: 'https://images.unsplash.com/photo-1613395877344-13d4a8e0d49e?w=800' }], likes: 8934, comments: 567, shares: 123, views: 23400, timestamp: '6h ago', location: 'Santorini, Greece' },
-  ];
-  const sampleWithAuthors = samplePosts.map((p, i) => {
-    const author = seedUsers[i % seedUsers.length];
-    return {
-      id: `sample-${i + 1}`,
-      user: { name: author.displayName || author.name, username: author.username, avatar: author.avatar, verified: !!author.verified, badge: author.role === 'admin' ? 'creator' : author.role === 'developer' ? 'tech' : null },
-      ...p,
-    };
-  });
-  const postsRaw = [...base44Posts, ...storePosts, ...sampleWithAuthors];
+  // Real posts only — no sample/demo content
+  const postsRaw = [...base44Posts, ...storePosts];
   const posts = feedMode === 'following'
     ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
     : postsRaw;
@@ -1231,15 +1219,15 @@ const DesktopApp = () => {
                     </button>
                   ))}
                 </div>
-                {/* Featured hero - large cards like MySpace */}
-                {discoverTab === 'Featured' && (
+                {/* Featured hero - real registered users */}
+                {discoverTab === 'Featured' && realUsers.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                    {seedUsers.slice(0, 4).map((u, i) => (
+                    {realUsers.slice(0, 4).map((u, i) => (
                       <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
-                        <img src={u.avatar || u.coverPhotoUrl} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        <img src={u.avatar || u.coverPhoto} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
                         <div className="absolute bottom-0 left-0 right-0 p-4">
-                          <p className="font-bold text-white text-lg">{u.displayName || u.name}</p>
+                          <p className="font-bold text-white text-lg">{u.name}</p>
                           <p className="text-white/80 text-sm">@{u.username}</p>
                           {u.verified && <span className="inline-block mt-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-500/80 text-white">Verified</span>}
                         </div>
@@ -1248,20 +1236,23 @@ const DesktopApp = () => {
                     ))}
                   </div>
                 )}
-                {/* Card grid - Pinterest/MySpace style with creator info overlay */}
+                {/* Card grid - real users */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                  {(discoverTab === 'Featured' ? seedUsers.slice(4, 16) : seedUsers.concat(seedUsers).slice(0, 12)).map((u, i) => {
-                    const img = u.avatar || u.coverPhotoUrl || `https://picsum.photos/400?random=${i + 100}`;
-                    const isLive = (i + 1) % 4 === 0;
+                  {realUsers.length === 0 ? (
+                    <div className={`col-span-4 py-16 text-center ${theme.textMuted}`}>
+                      <p className="text-lg font-semibold mb-2">No users yet</p>
+                      <p className="text-sm">Be the first — invite friends to join KLIQ365!</p>
+                    </div>
+                  ) : realUsers.slice(0, 12).map((u, i) => {
+                    const img = u.avatar || u.coverPhoto || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`;
                     return (
-                      <Link key={`${u.id}-${i}`} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
+                      <Link key={u.id} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
                         <img src={img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                         <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
-                          <p className="font-semibold text-white text-sm truncate">{u.displayName || u.name}</p>
+                          <p className="font-semibold text-white text-sm truncate">{u.name}</p>
                           <p className="text-white/80 text-xs truncate">@{u.username}</p>
                         </div>
-                        {isLive && <span className="absolute top-2 left-2 px-2 py-0.5 rounded text-[10px] font-bold text-white bg-red-500">LIVE</span>}
                       </Link>
                     );
                   })}
