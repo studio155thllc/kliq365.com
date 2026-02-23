@@ -40,6 +40,11 @@ if (typeof window !== 'undefined') {
       console.warn('React hook warning (non-critical):', message);
       return true; // Suppress
     }
+    // Suppress browser extension message channel errors (not related to app code)
+    if (error?.message?.includes('message channel closed') || message?.includes('message channel closed') ||
+        error?.message?.includes('asynchronous response') || message?.includes('asynchronous response')) {
+      return true; // Suppress - browser extension issue
+    }
     if (originalError) return originalError(message, source, lineno, colno, error);
     return false;
   };
@@ -67,6 +72,10 @@ if (typeof window !== 'undefined') {
     if (msg.includes('321') || msg.includes('Rendered more hooks')) {
       console.warn('React hook warning (non-critical):', ...args);
       return; // Suppress
+    }
+    // Suppress browser extension message channel errors (not related to app code)
+    if (msg.includes('message channel closed') || msg.includes('asynchronous response')) {
+      return; // Suppress - browser extension issue
     }
     originalConsoleError.apply(console, args);
   };
