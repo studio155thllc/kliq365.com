@@ -223,11 +223,16 @@ export async function restoreRealUsers() {
     await putUsers(formattedUsers);
     console.log(`✅ Added ${formattedUsers.length} users to IndexedDB`);
     
-    // Sync to store
+    // Sync to store (lazy import to avoid circular dependency)
     if (typeof window !== 'undefined') {
-      const store = useSyncStore.getState();
-      store.setRealUsers(formattedUsers);
-      console.log(`✅ Synced ${formattedUsers.length} users to syncStore`);
+      try {
+        const { useSyncStore } = await import('../store/syncStore.js');
+        const store = useSyncStore.getState();
+        store.setRealUsers(formattedUsers);
+        console.log(`✅ Synced ${formattedUsers.length} users to syncStore`);
+      } catch (err) {
+        console.warn('Could not sync to store:', err.message);
+      }
     }
     
     // Verify
@@ -248,10 +253,16 @@ export async function loadUsersFromIndexedDB() {
   try {
     const users = await getAllUsers();
     if (users && users.length > 0 && typeof window !== 'undefined') {
-      const store = useSyncStore.getState();
-      store.setRealUsers(users);
-      console.log(`✅ Loaded ${users.length} users from IndexedDB to syncStore`);
-      return { success: true, count: users.length };
+      try {
+        const { useSyncStore } = await import('../store/syncStore.js');
+        const store = useSyncStore.getState();
+        store.setRealUsers(users);
+        console.log(`✅ Loaded ${users.length} users from IndexedDB to syncStore`);
+        return { success: true, count: users.length };
+      } catch (err) {
+        console.warn('Could not sync to store:', err.message);
+        return { success: false, error: err.message };
+      }
     }
     return { success: true, count: 0 };
   } catch (error) {
