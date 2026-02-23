@@ -27,12 +27,21 @@ const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
 
 function App() {
   const location = useLocation();
-  const [isMobile, setIsMobile] = useState(false);
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.innerWidth < 768;
+  });
   const [hasEntered, setHasEntered] = useState(() => {
     if (typeof window === 'undefined') return false;
     return localStorage.getItem(ENTERED_KEY) === 'true';
   });
+  const [isReady, setIsReady] = useState(false);
   const syncWithServer = useSyncStore((state) => state.syncWithServer);
+
+  // Ensure Router is ready before rendering components that use hooks
+  useEffect(() => {
+    setIsReady(true);
+  }, []);
 
   // Migration: existing users with persisted data should skip Showcase
   // Skip on /showcase so logout → /showcase always shows the landing page
@@ -211,6 +220,11 @@ function App() {
         <Showcase onEnter={onEnterApp} />
       </Suspense>
     );
+  }
+
+  // Don't render until Router is ready to prevent hook errors
+  if (!isReady) {
+    return <PageFallback />;
   }
 
   return (
