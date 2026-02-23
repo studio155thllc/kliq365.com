@@ -52,12 +52,20 @@ function App() {
   }, [hasEntered, location.pathname]);
 
   useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 768);
+    let resizeTimeout;
+    const checkMobile = () => {
+      // Debounce resize to prevent rapid switching during animations
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        setIsMobile(window.innerWidth < 768);
+      }, 150);
+    };
     checkMobile();
     window.addEventListener('resize', checkMobile);
     syncWithServer();
     const syncInterval = setInterval(syncWithServer, 30000);
     return () => {
+      clearTimeout(resizeTimeout);
       window.removeEventListener('resize', checkMobile);
       clearInterval(syncInterval);
     };
@@ -208,7 +216,7 @@ function App() {
   return (
     <Suspense key={`app-${isMobile ? 'mobile' : 'desktop'}`} fallback={<PageFallback />}>
       <div className="min-h-screen">
-        {isMobile ? <MobileApp /> : <DesktopApp />}
+        {isMobile ? <MobileApp key="mobile-app" /> : <DesktopApp key="desktop-app" />}
       </div>
     </Suspense>
   );
