@@ -13,10 +13,17 @@
 function getCanonicalOrigin() {
   if (typeof window === 'undefined') return '';
   const { protocol, hostname, port } = window.location;
+  // Force remove www to prevent redirects that break CORS preflight
   const canonical = hostname.replace(/^www\./, '');
-  return `${protocol}//${canonical}${port ? `:${port}` : ''}`;
+  const origin = `${protocol}//${canonical}${port ? `:${port}` : ''}`;
+  // Double-check: if we're on www, ensure we use non-www
+  if (hostname.startsWith('www.')) {
+    console.warn('Detected www domain, using canonical origin:', origin);
+  }
+  return origin;
 }
 
+// Get base URL - always use canonical (non-www) origin
 const BASE = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
 
 /**
