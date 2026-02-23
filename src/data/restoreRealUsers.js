@@ -186,25 +186,26 @@ function formatUser(userData, index) {
     profession: userData.profession || '',
     relationshipStatus: userData.relationship_status || '',
     dateOfBirth: userData.date_of_birth || '',
-    lastActive: userData.last_active || new Date().toISOString(),
+    lastActive: new Date().toISOString(), // Always set to current time to mark as active
     isLive: userData.is_live === true || userData.is_live === '1' || userData.is_live === 1,
     liveStreamId: userData.live_stream_id || null,
     workExperiences: userData.work_experiences || [],
     education: userData.education || [],
     lifeEvents: userData.life_events || [],
     themeColor: userData.theme_color || '',
-    profileVisibility: userData.profile_visibility || 'public',
+    profileVisibility: 'public', // Always public for active profiles
     showEmail: userData.show_email === true || userData.show_email === '1' || userData.show_email === 1,
     showPhone: userData.show_phone === true || userData.show_phone === '1' || userData.show_phone === 1,
     showBirthday: userData.show_birthday === true || userData.show_birthday === '1' || userData.show_birthday === 1,
     showLocation: userData.show_location === true || userData.show_location === '1' || userData.show_location === 1,
-    allowFriendRequests: userData.allow_friend_requests !== false,
+    allowFriendRequests: true, // Always allow friend requests for active profiles
     allowMessagesFrom: userData.allow_messages_from || 'everyone',
-    allowTagging: userData.allow_tagging !== false,
-    searchable: userData.searchable !== false,
-    showOnlineStatus: userData.show_online_status !== false,
+    allowTagging: true, // Always allow tagging for active profiles
+    searchable: true, // Always searchable for active profiles
+    showOnlineStatus: true, // Always show online status for active profiles
     dataSharingAnalytics: userData.data_sharing_analytics === true || userData.data_sharing_analytics === '1' || userData.data_sharing_analytics === 1,
     dataSharingAdvertising: userData.data_sharing_advertising === true || userData.data_sharing_advertising === '1' || userData.data_sharing_advertising === 1,
+    isActive: true, // Explicitly mark all users as active
   };
 }
 
