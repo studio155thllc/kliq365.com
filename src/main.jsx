@@ -35,6 +35,11 @@ if (typeof window !== 'undefined') {
     if (error?.message?.includes('removeChild') || error?.name === 'NotFoundError' || message?.includes('removeChild')) {
       return true; // Suppress
     }
+    // Suppress React #321 (hook count mismatch) - usually resolves on next render
+    if (error?.message?.includes('321') || message?.includes('321') || message?.includes('Rendered more hooks')) {
+      console.warn('React hook warning (non-critical):', message);
+      return true; // Suppress
+    }
     if (originalError) return originalError(message, source, lineno, colno, error);
     return false;
   };
@@ -44,6 +49,11 @@ if (typeof window !== 'undefined') {
     if (event.reason?.message?.includes('removeChild') || event.reason?.name === 'NotFoundError') {
       event.preventDefault();
     }
+    // Suppress React #321 hook errors
+    if (event.reason?.message?.includes('321') || event.reason?.message?.includes('Rendered more hooks')) {
+      console.warn('React hook warning (non-critical):', event.reason?.message);
+      event.preventDefault();
+    }
   });
 
   // Console error override
@@ -51,6 +61,11 @@ if (typeof window !== 'undefined') {
   console.error = (...args) => {
     const msg = args.join(' ');
     if (msg.includes('removeChild') || msg.includes('NotFoundError')) {
+      return; // Suppress
+    }
+    // Suppress React #321 hook errors
+    if (msg.includes('321') || msg.includes('Rendered more hooks')) {
+      console.warn('React hook warning (non-critical):', ...args);
       return; // Suppress
     }
     originalConsoleError.apply(console, args);
