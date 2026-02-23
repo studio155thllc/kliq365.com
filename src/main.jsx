@@ -86,6 +86,15 @@ migrateDataToDb().then((didMigrate) => {
   if (didMigrate) console.log('KLIQ365: Migrated 22 users to IndexedDB');
 });
 
+// Restore real users to IndexedDB and load into syncStore
+import('./data/restoreRealUsers.js').then((module) => {
+  // Module handles auto-restore on first load, then loads from IndexedDB
+  // Users are automatically loaded into syncStore by the module
+}).catch((err) => {
+  // Silently fail if module doesn't exist or fails
+  console.warn('KLIQ365: Could not restore/load users:', err.message);
+});
+
 // Ensure Router is fully initialized before rendering App
 // This prevents React #321 errors from lazy-loaded components accessing Router context
 const root = ReactDOM.createRoot(document.getElementById('root'));
