@@ -252,13 +252,16 @@ export async function restoreRealUsers() {
 export async function loadUsersFromIndexedDB() {
   try {
     const users = await getAllUsers();
-    if (users && users.length > 0 && typeof window !== 'undefined') {
+    if (typeof window !== 'undefined') {
       try {
         const { useSyncStore } = await import('../store/syncStore.js');
         const store = useSyncStore.getState();
-        store.setRealUsers(users);
-        console.log(`✅ Loaded ${users.length} users from IndexedDB to syncStore`);
-        return { success: true, count: users.length };
+        // Always set realUsers, even if empty array, to ensure it's defined
+        store.setRealUsers(users || []);
+        if (users && users.length > 0) {
+          console.log(`✅ Loaded ${users.length} users from IndexedDB to syncStore`);
+        }
+        return { success: true, count: users?.length || 0 };
       } catch (err) {
         console.warn('Could not sync to store:', err.message);
         return { success: false, error: err.message };
@@ -267,6 +270,14 @@ export async function loadUsersFromIndexedDB() {
     return { success: true, count: 0 };
   } catch (error) {
     console.warn('Could not load users from IndexedDB:', error.message);
+    // Ensure realUsers is at least an empty array even on error
+    if (typeof window !== 'undefined') {
+      try {
+        const { useSyncStore } = await import('../store/syncStore.js');
+        const store = useSyncStore.getState();
+        store.setRealUsers([]);
+      } catch (_) {}
+    }
     return { success: false, error: error.message };
   }
 }
