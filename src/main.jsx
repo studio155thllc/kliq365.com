@@ -63,6 +63,18 @@ if (typeof window !== 'undefined') {
       console.warn('React hook warning (non-critical):', event.reason?.message);
       event.preventDefault();
     }
+    // Suppress browser extension message channel errors (not related to app code)
+    if (event.reason?.message?.includes('message channel closed') || 
+        event.reason?.message?.includes('asynchronous response')) {
+      event.preventDefault(); // Suppress - browser extension issue
+    }
+    // Suppress CORS and API errors - expected if API endpoint doesn't exist
+    const reasonMsg = event.reason?.message || String(event.reason) || '';
+    if (reasonMsg.includes('CORS policy') || reasonMsg.includes('blocked by CORS') || 
+        reasonMsg.includes('preflight request') || reasonMsg.includes('Failed to fetch') ||
+        (reasonMsg.includes('503') && reasonMsg.includes('/api/'))) {
+      event.preventDefault(); // Suppress - expected if API endpoint isn't configured
+    }
   });
 
   // Console error override
