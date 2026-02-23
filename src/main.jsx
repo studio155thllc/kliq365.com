@@ -86,14 +86,21 @@ migrateDataToDb().then((didMigrate) => {
   if (didMigrate) console.log('KLIQ365: Migrated 22 users to IndexedDB');
 });
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <ErrorBoundary>
-    <HelmetProvider>
-      <BrowserRouter>
-        <App />
-        <Analytics />
-        <SpeedInsights />
-      </BrowserRouter>
-    </HelmetProvider>
-  </ErrorBoundary>
-);
+// Ensure Router is fully initialized before rendering App
+// This prevents React #321 errors from lazy-loaded components accessing Router context
+const root = ReactDOM.createRoot(document.getElementById('root'));
+
+// Small delay to ensure BrowserRouter context is fully set up
+requestAnimationFrame(() => {
+  root.render(
+    <ErrorBoundary>
+      <HelmetProvider>
+        <BrowserRouter>
+          <App />
+          <Analytics />
+          <SpeedInsights />
+        </BrowserRouter>
+      </HelmetProvider>
+    </ErrorBoundary>
+  );
+});

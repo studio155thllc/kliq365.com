@@ -21,21 +21,10 @@ const pathToPage = (path) => {
 };
 
 const MobileApp = () => {
-  // Ensure Router hooks are called consistently - wrap in try/catch for safety
-  let location, navigate, activeTab, viewUserUsername;
-  try {
-    location = useLocation();
-    navigate = useNavigate();
-    activeTab = pathToPage(location?.pathname || '/');
-    viewUserUsername = location?.pathname?.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
-  } catch (error) {
-    // Router not ready - use defaults
-    console.warn('Router context not ready in MobileApp, using defaults');
-    location = { pathname: '/' };
-    navigate = () => {};
-    activeTab = 'home';
-    viewUserUsername = null;
-  }
+  const location = useLocation();
+  const navigate = useNavigate();
+  const activeTab = pathToPage(location.pathname);
+  const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
   const viewUser = null;
   const [darkMode] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
