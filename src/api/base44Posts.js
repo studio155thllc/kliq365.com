@@ -8,7 +8,16 @@
  * ai_sentiment, ai_category, is_public, visibility
  */
 
-const BASE = typeof window !== 'undefined' ? window.location.origin : '';
+// Always use the canonical non-www origin to avoid CORS issues
+// when the browser lands on www.kliq365.com before the redirect fires.
+function getCanonicalOrigin() {
+  if (typeof window === 'undefined') return '';
+  const { protocol, hostname, port } = window.location;
+  const canonical = hostname.replace(/^www\./, '');
+  return `${protocol}//${canonical}${port ? `:${port}` : ''}`;
+}
+
+const BASE = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
 
 /**
  * Fetch Post entities from Base44 (via proxy).
