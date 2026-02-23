@@ -8,6 +8,14 @@
       "config": { "distDir": "dist" }
     }
   ],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "www.kliq365.com" }],
+      "destination": "https://kliq365.com/:path*",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ],

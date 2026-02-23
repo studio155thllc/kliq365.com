@@ -158,9 +158,9 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta name="author" content="KLIQ365" />
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
         <meta name="googlebot" content="index, follow" />
-        <link rel="canonical" href="https://kliq365.com" />
+        <link rel="canonical" href={`https://kliq365.com${location.pathname}`} />
         <meta property="og:type" content="website" />
-        <meta property="og:url" content="https://kliq365.com" />
+        <meta property="og:url" content={`https://kliq365.com${location.pathname}`} />
         <meta property="og:title" content="KLIQ365 - #1 Social Media Platform 2026" />
         <meta property="og:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
         <meta property="og:image" content="https://kliq365.com/kliq365_logo.png" />
