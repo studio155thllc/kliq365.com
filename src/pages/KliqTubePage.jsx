@@ -282,7 +282,7 @@ export default function KliqTubePage() {
       </main>
 
       {/* Video Modal - Actions */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {selectedVideo && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -444,7 +444,7 @@ export default function KliqTubePage() {
       </AnimatePresence>
 
       {/* Support Creator modal */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showSupportCreatorModal && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -513,7 +513,7 @@ export default function KliqTubePage() {
       </AnimatePresence>
 
       {/* Share toast */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showShareToast && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}

@@ -1223,7 +1223,7 @@ const DesktopApp = () => {
                 {discoverTab === 'Featured' && realUsers.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     {realUsers.slice(0, 4).map((u, i) => (
-                      <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
+                      <Link key={u.id || `featured-${u.username}-${i}`} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
                         <img src={u.avatar || u.coverPhoto} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
                         <div className="absolute bottom-0 left-0 right-0 p-4">
@@ -1246,7 +1246,7 @@ const DesktopApp = () => {
                   ) : realUsers.slice(0, 12).map((u, i) => {
                     const img = u.avatar || u.coverPhoto || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`;
                     return (
-                      <Link key={u.id} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
+                      <Link key={u.id || `user-${u.username}-${i}`} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
                         <img src={img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                         <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">

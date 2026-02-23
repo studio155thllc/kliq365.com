@@ -291,7 +291,7 @@ export default function DatingPage() {
       </main>
 
       {/* Match Modal */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showMatchModal && newMatch && (
           <motion.div
             initial={{ opacity: 0 }}
