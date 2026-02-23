@@ -27,10 +27,16 @@ export default function AdminExport() {
             const a = document.createElement('a');
             a.href = url;
             a.download = `kliq365-export-${Date.now()}.json`;
+            a.style.display = 'none';
             document.body.appendChild(a);
             a.click();
-            window.URL.revokeObjectURL(url);
-            a.remove();
+            // Use setTimeout to ensure click completes before cleanup
+            setTimeout(() => {
+              window.URL.revokeObjectURL(url);
+              if (a.parentNode) {
+                a.parentNode.removeChild(a);
+              }
+            }, 100);
             
             setExportStatus('Export complete!');
         } catch (error) {

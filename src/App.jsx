@@ -79,30 +79,32 @@ function App() {
     </div>
   );
 
+  // Add key prop to Suspense boundaries so React properly tracks route changes
+  // This prevents removeChild errors when switching routes during animations
   if (location.pathname === '/login') {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="login" fallback={<PageFallback />}>
         <Login onLoginSuccess={onEnterApp} />
       </Suspense>
     );
   }
   if (location.pathname === '/register') {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="register" fallback={<PageFallback />}>
         <Register onRegisterSuccess={onEnterApp} />
       </Suspense>
     );
   }
   if (location.pathname === '/admin/export' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="admin-export" fallback={<PageFallback />}>
         <AdminExport />
       </Suspense>
     );
   }
   if (location.pathname === '/admin/agents' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="admin-agents" fallback={<PageFallback />}>
         <AdminAgents />
       </Suspense>
     );
@@ -111,77 +113,77 @@ function App() {
   if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key={`legal-${slug}`} fallback={<PageFallback />}>
         <LegalPage slug={slug} />
       </Suspense>
     );
   }
   if (location.pathname.startsWith('/live/room') && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="live-room" fallback={<PageFallback />}>
         <LiveStreamRoom />
       </Suspense>
     );
   }
   if (location.pathname.startsWith('/groups/room') && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="group-room" fallback={<PageFallback />}>
         <GroupRoom />
       </Suspense>
     );
   }
   if (location.pathname === '/games' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="games" fallback={<PageFallback />}>
         <GamesHub />
       </Suspense>
     );
   }
   if (location.pathname === '/kliqtube' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="kliqtube" fallback={<PageFallback />}>
         <KliqTubePage />
       </Suspense>
     );
   }
   if (location.pathname === '/studio' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="studio" fallback={<PageFallback />}>
         <StudioPage />
       </Suspense>
     );
   }
   if (location.pathname === '/collections' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="collections" fallback={<PageFallback />}>
         <CollectionsPage />
       </Suspense>
     );
   }
   if (location.pathname === '/kliq-pro' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="kliq-pro" fallback={<PageFallback />}>
         <KliqProPage />
       </Suspense>
     );
   }
   if (location.pathname === '/dating' && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="dating" fallback={<PageFallback />}>
         <DatingPage />
       </Suspense>
     );
   }
   if (location.pathname.startsWith('/games/chess') && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="chess" fallback={<PageFallback />}>
         <ChessGame />
       </Suspense>
     );
   }
   if (location.pathname.startsWith('/call') && hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="video-call" fallback={<PageFallback />}>
         <VideoCallRoom />
       </Suspense>
     );
@@ -189,7 +191,7 @@ function App() {
   // Dedicated /showcase route – always shows the Showcase page only
   if (location.pathname === '/showcase') {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="showcase" fallback={<PageFallback />}>
         <Showcase onEnter={onEnterApp} />
       </Suspense>
     );
@@ -197,14 +199,14 @@ function App() {
   // Unregistered users: show Showcase first; Get Started → /register
   if (forceShowcase || !hasEntered) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense key="showcase-fallback" fallback={<PageFallback />}>
         <Showcase onEnter={onEnterApp} />
       </Suspense>
     );
   }
 
   return (
-    <Suspense fallback={<PageFallback />}>
+    <Suspense key={`app-${isMobile ? 'mobile' : 'desktop'}`} fallback={<PageFallback />}>
       <div className="min-h-screen">
         {isMobile ? <MobileApp /> : <DesktopApp />}
       </div>
