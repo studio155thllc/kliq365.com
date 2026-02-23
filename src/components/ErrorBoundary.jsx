@@ -4,6 +4,7 @@ class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false, error: null };
+    this.reloadAttempted = false;
   }
 
   static getDerivedStateFromError(error) {
@@ -14,9 +15,8 @@ class ErrorBoundary extends React.Component {
     }
     // Suppress React #321 (hook count mismatch) - usually resolves on next render
     if (error?.message?.includes('321') || error?.message?.includes('Rendered more hooks')) {
-      console.warn('React hook warning (non-critical, will retry):', error.message);
-      // Force a re-render by clearing error state
-      setTimeout(() => window.location.reload(), 100);
+      console.warn('React hook warning (non-critical):', error.message);
+      // Don't show error UI - let React retry
       return { hasError: false };
     }
     return { hasError: true, error };
