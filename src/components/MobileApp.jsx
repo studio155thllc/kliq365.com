@@ -889,7 +889,7 @@ const MobileApp = () => {
       </div>
 
       {/* Story Viewer Modal */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showStoryViewer && activeStory && (
           <motion.div
             initial={{ opacity: 0 }}

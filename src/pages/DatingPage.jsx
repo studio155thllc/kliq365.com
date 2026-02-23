@@ -9,7 +9,7 @@ import {
   Check, Briefcase, GraduationCap
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { seedUsers } from '@/data';
+import { useSyncStore } from '@/store/syncStore';
 
 // Sample dating profiles (Real Moments style: back + front photos)
 const DATING_PROFILES = [
@@ -29,6 +29,7 @@ const DAILY_PROMPTS = [
 
 export default function DatingPage() {
   const navigate = useNavigate();
+  const user = useSyncStore((s) => s.user);
   const [discoveryMode, setDiscoveryMode] = useState('realmoments');
   const [profiles, setProfiles] = useState([...DATING_PROFILES]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -309,7 +310,7 @@ export default function DatingPage() {
             >
               <h2 className="text-3xl font-extrabold text-white text-center mb-8">It's a Match! 🎉</h2>
               <div className="flex items-center justify-center gap-4 mb-8">
-                <img src={seedUsers[0]?.avatar} alt="" className="w-24 h-24 rounded-full border-4 border-white object-cover" />
+                <img src={user?.avatar || '/kliq365_logo.png'} alt="" className="w-24 h-24 rounded-full border-4 border-white object-cover" />
                 <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center">
                   <Heart className="w-8 h-8 text-rose-500" fill="currentColor" />
                 </div>

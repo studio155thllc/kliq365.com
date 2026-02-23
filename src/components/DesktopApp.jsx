@@ -1693,7 +1693,7 @@ const DesktopApp = () => {
       </div>
 
       {/* Story Viewer Modal */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showStoryViewer && activeStory && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -1825,7 +1825,7 @@ const DesktopApp = () => {
       />
 
       {/* User Profile (other users) */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {viewUser && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -1882,7 +1882,7 @@ const DesktopApp = () => {
       </AnimatePresence>
 
       {/* Full Screen Profile */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {showFullScreenProfile && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -2011,7 +2011,7 @@ const DesktopApp = () => {
       </AnimatePresence>
 
       {/* Fullscreen Post Modal */}
-      <AnimatePresence>
+      <AnimatePresence mode="wait">
         {fullscreenPost && (
           <motion.div
             initial={{ opacity: 0 }}

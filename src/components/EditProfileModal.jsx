@@ -95,7 +95,7 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
   if (!open) return null;
 
   return (
-    <AnimatePresence>
+    <AnimatePresence mode="wait">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
