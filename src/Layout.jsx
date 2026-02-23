@@ -21,7 +21,6 @@ import PushNotificationManager from './components/notifications/PushNotification
 import ChatDropdown from './components/messages/ChatDropdown';
 import InstallPrompt from './components/mobile/InstallPrompt';
 import { UserProvider, useUser } from './components/UserContext';
-import { motion, AnimatePresence } from 'framer-motion';
 
 // SEO-optimized page titles (15+ characters)
 const getPageTitle = (pageName) => {
@@ -377,11 +376,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                   )}
                   <main ref={contentRef} className={isProfilePage ? 'w-full' : 'flex-1 min-w-0'}>
                     {sidebarOpen && <div className="fixed inset-0 top-20 z-30 bg-black/50 md:hidden" onClick={() => setSidebarOpen(false)} />}
-                    <AnimatePresence mode="wait">
-                      <motion.div key={location.pathname} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
-                        {children}
-                      </motion.div>
-                    </AnimatePresence>
+                    {children}
                   </main>
                 </div>
               </div>
