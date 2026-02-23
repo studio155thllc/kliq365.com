@@ -5,9 +5,9 @@
   "outputDirectory": "dist",
   "redirects": [
     {
-      "source": "/:path*",
+      "source": "/((?!api).*)",
       "has": [{ "type": "host", "value": "www.kliq365.com" }],
-      "destination": "https://kliq365.com/:path*",
+      "destination": "https://kliq365.com/$1",
       "permanent": true
     }
   ],
