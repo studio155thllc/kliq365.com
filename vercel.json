@@ -8,6 +8,12 @@
       "config": { "distDir": "dist" }
     }
   ],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "staging": true
+    }
+  },
   "redirects": [
     {
       "source": "/:path*",
