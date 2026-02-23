@@ -58,10 +58,18 @@ function App() {
     let resizeTimeout;
     const checkMobile = () => {
       // Debounce resize to prevent rapid switching during animations
+      // Increased timeout to ensure components fully mount/unmount
       clearTimeout(resizeTimeout);
       resizeTimeout = setTimeout(() => {
-        setIsMobile(window.innerWidth < 768);
-      }, 150);
+        const newIsMobile = window.innerWidth < 768;
+        // Only update if actually changed to prevent unnecessary remounts
+        setIsMobile((prev) => {
+          if (prev !== newIsMobile) {
+            return newIsMobile;
+          }
+          return prev;
+        });
+      }, 300); // Increased from 150ms to 300ms for more stable switching
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
@@ -216,10 +224,18 @@ function App() {
     );
   }
 
+  // Use a stable key based on mobile/desktop to ensure proper unmounting
+  // This prevents React from trying to reconcile hooks between different component types
+  const appKey = `app-${isMobile ? 'mobile' : 'desktop'}`;
+  
   return (
-    <Suspense key={`app-${isMobile ? 'mobile' : 'desktop'}`} fallback={<PageFallback />}>
-      <div className="min-h-screen">
-        {isMobile ? <MobileApp key="mobile-app" /> : <DesktopApp key="desktop-app" />}
+    <Suspense key={appKey} fallback={<PageFallback />}>
+      <div className="min-h-screen" key={appKey}>
+        {isMobile ? (
+          <MobileApp key="mobile-app" />
+        ) : (
+          <DesktopApp key="desktop-app" />
+        )}
       </div>
     </Suspense>
   );
