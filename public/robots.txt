@@ -1,65 +1,47 @@
 # KLIQ365 Robots.txt
-# https://kliq365.com/robots.txt
+# Canonical domain: https://kliq365.com (non-www)
 
-# Allow all crawlers
+# Allow all crawlers on the canonical domain
 User-agent: *
-
-# Allow crawling of main content
 Allow: /
-Allow: /Home
-Allow: /Posts
-Allow: /Videos
-Allow: /Live
-Allow: /Events
-Allow: /Groups
-Allow: /Marketplace
-Allow: /Discover
-Allow: /Trending
-Allow: /Profile
-Allow: /Category/
+
+# Public pages
+Allow: /showcase
+Allow: /login
+Allow: /register
+Allow: /discover
+Allow: /reels
+Allow: /live
+Allow: /kliqtube
+Allow: /studio
+Allow: /privacy
+Allow: /terms
+Allow: /community
+Allow: /help
 
 # Disallow private/authenticated areas
-Disallow: /api/
 Disallow: /admin/
-Disallow: /dashboard/
+Disallow: /api/
 Disallow: /settings/
-Disallow: /private/
-Disallow: /account/
 Disallow: /*.json$
-Disallow: /*?*sessionid=
 Disallow: /*?*token=
 Disallow: /*?*auth=
-
-# Disallow temporary and system files
-Disallow: /tmp/
-Disallow: /temp/
-Disallow: /cache/
-Disallow: /_next/
 Disallow: /node_modules/
 
-# Crawl delay (optional, be nice to servers)
-Crawl-delay: 1
-
-# Sitemap location
+# Sitemap (canonical non-www domain)
 Sitemap: https://kliq365.com/sitemap.xml
 
-# Google specific
+# Google — no crawl delay
 User-agent: Googlebot
 Allow: /
 Crawl-delay: 0
-
-# Google Images
-User-agent: Googlebot-Image
-Allow: /images/
-Allow: /media/
-Allow: /uploads/
 
 # Bing
 User-agent: Bingbot
 Allow: /
 Crawl-delay: 1
 
-# Block AI training crawlers (optional - remove if you want AI indexing)
+# Block AI training crawlers
 User-agent: GPTBot
 Disallow: /
 

@@ -164,9 +164,11 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta property="og:title" content="KLIQ365 - #1 Social Media Platform 2026" />
         <meta property="og:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
         <meta property="og:image" content="https://kliq365.com/kliq365_logo.png" />
+        <meta property="og:image:width" content="512" />
+        <meta property="og:image:height" content="512" />
         <meta property="og:site_name" content="KLIQ365" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content="https://kliq365.com" />
+        <meta name="twitter:url" content={`https://kliq365.com${location.pathname}`} />
         <meta name="twitter:title" content="KLIQ365 - #1 Social Media Platform 2026" />
         <meta name="twitter:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
         <meta name="twitter:image" content="https://kliq365.com/kliq365_logo.png" />
@@ -176,27 +178,44 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <script type="application/ld+json">
           {JSON.stringify({
             "@context": "https://schema.org",
-            "@type": ["Organization", "SoftwareApplication"],
-            "name": "KLIQ365",
-            "alternateName": "KLIQ 365",
-            "url": "https://kliq365.com",
-            "logo": "https://kliq365.com/kliq365_logo.png",
-            "description": "KLIQ365 is the #1 all-in-one social media platform combining Instagram, TikTok, Facebook, Snapchat and Bigo Live features.",
-            "slogan": "The Social Platform That Does It All",
-            "foundingDate": "2025",
-            "applicationCategory": "SocialNetworkingApplication",
-            "operatingSystem": "Web, iOS, Android",
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
-          })}
-        </script>
-        <script type="application/ld+json">
-          {JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "WebSite",
-            "name": "KLIQ365",
-            "url": "https://kliq365.com",
-            "description": "All-in-one social media platform with live streaming, videos, messaging, marketplace, gaming and jobs",
-            "potentialAction": { "@type": "SearchAction", "target": "https://kliq365.com/search?q={search_term_string}", "query-input": "required name=search_term_string" }
+            "@graph": [
+              {
+                "@type": ["Organization", "SoftwareApplication"],
+                "@id": "https://kliq365.com/#organization",
+                "name": "KLIQ365",
+                "alternateName": "KLIQ 365",
+                "url": "https://kliq365.com/",
+                "logo": {
+                  "@type": "ImageObject",
+                  "url": "https://kliq365.com/kliq365_logo.png",
+                  "width": 512,
+                  "height": 512
+                },
+                "description": "KLIQ365 is the #1 all-in-one social media platform combining Instagram, TikTok, Facebook, Snapchat and Bigo Live features.",
+                "slogan": "The Social Platform That Does It All",
+                "foundingDate": "2025",
+                "applicationCategory": "SocialNetworkingApplication",
+                "operatingSystem": "Web, iOS, Android",
+                "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+                "sameAs": [
+                  "https://www.instagram.com/kliq365",
+                  "https://www.tiktok.com/@kliq365",
+                  "https://twitter.com/kliq365"
+                ]
+              },
+              {
+                "@type": "WebSite",
+                "@id": "https://kliq365.com/#website",
+                "name": "KLIQ365",
+                "url": "https://kliq365.com/",
+                "publisher": { "@id": "https://kliq365.com/#organization" },
+                "potentialAction": {
+                  "@type": "SearchAction",
+                  "target": "https://kliq365.com/discover?q={search_term_string}",
+                  "query-input": "required name=search_term_string"
+                }
+              }
+            ]
           })}
         </script>
       </Helmet>
