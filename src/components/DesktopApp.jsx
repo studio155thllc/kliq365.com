@@ -59,6 +59,8 @@ const DesktopApp = () => {
   const [discoverGenre, setDiscoverGenre] = useState('Music');
   const [feedMode, setFeedMode] = useState('recent'); // recent | following
   const [collectionsSave, setCollectionsSave] = useState({}); // { postId: 'videos'|'music'|'art'|'photography' }
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchResults, setShowSearchResults] = useState(false);
 
   useEffect(() => {
     setShowFullScreenProfile(location.pathname === '/profile');
@@ -87,6 +89,19 @@ const DesktopApp = () => {
     (user?.username === username ? { ...user, displayName: user.name } : null);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
+
+  // Search functionality - filter realUsers by query
+  const searchResults = searchQuery.trim()
+    ? realUsers.filter((u) => {
+        const query = searchQuery.toLowerCase();
+        return (
+          u.username?.toLowerCase().includes(query) ||
+          u.name?.toLowerCase().includes(query) ||
+          u.email?.toLowerCase().includes(query) ||
+          u.bio?.toLowerCase().includes(query)
+        );
+      }).slice(0, 10) // Limit to 10 results
+    : [];
 
   // Stories from seed users (KLIQ365 community)
   const stories = getUsersAsStories(user?.avatar);
@@ -865,14 +880,77 @@ const DesktopApp = () => {
                 <Search className={`w-5 h-5 ${theme.textMuted} ml-4`} />
                 <input
                   type="text"
-                  placeholder="Search KLIQ365..."
+                  placeholder="Search users, friends, profiles..."
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setShowSearchResults(e.target.value.trim().length > 0);
+                  }}
+                  onFocus={() => setShowSearchResults(searchQuery.trim().length > 0)}
+                  onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
                   className={`w-full py-3 px-3 bg-transparent ${theme.text} placeholder:${theme.textMuted} focus:outline-none`}
                 />
+                {searchQuery && (
+                  <button
+                    onClick={() => {
+                      setSearchQuery('');
+                      setShowSearchResults(false);
+                    }}
+                    className="mr-2 p-1 rounded-lg hover:bg-white/10"
+                  >
+                    <X className={`w-4 h-4 ${theme.textMuted}`} />
+                  </button>
+                )}
                 <div className="hidden lg:flex items-center gap-1 px-3 py-1.5 mr-2 rounded-lg bg-white/5 border border-white/10">
                   <span className="text-xs text-gray-400">⌘</span>
                   <span className="text-xs text-gray-400">K</span>
                 </div>
               </div>
+              {/* Search Results Dropdown */}
+              {showSearchResults && searchResults.length > 0 && (
+                <div className={`absolute top-full mt-2 w-full ${theme.bgCard} rounded-2xl border ${theme.border} shadow-2xl z-50 max-h-96 overflow-y-auto`}>
+                  <div className="p-2">
+                    <div className={`px-3 py-2 text-xs font-semibold ${theme.textMuted} uppercase`}>
+                      Users ({searchResults.length})
+                    </div>
+                    {searchResults.map((u) => (
+                      <Link
+                        key={u.id || u.username}
+                        to={`/user/${u.username}`}
+                        onClick={() => {
+                          setSearchQuery('');
+                          setShowSearchResults(false);
+                        }}
+                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+                      >
+                        <img
+                          src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                          alt={u.name}
+                          className="w-10 h-10 rounded-full object-cover"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className={`font-semibold ${theme.text} truncate`}>{u.name || u.username}</div>
+                          <div className={`text-sm ${theme.textMuted} truncate`}>@{u.username}</div>
+                          {u.bio && (
+                            <div className={`text-xs ${theme.textMuted} truncate mt-0.5`}>{u.bio}</div>
+                          )}
+                        </div>
+                        {u.verified && (
+                          <Check className="w-4 h-4 text-indigo-400 shrink-0" />
+                        )}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {showSearchResults && searchQuery.trim() && searchResults.length === 0 && (
+                <div className={`absolute top-full mt-2 w-full ${theme.bgCard} rounded-2xl border ${theme.border} shadow-2xl z-50 p-4`}>
+                  <div className={`text-center ${theme.textMuted}`}>
+                    <p className="text-sm">No users found</p>
+                    <p className="text-xs mt-1">Try searching by name, username, or email</p>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -1202,8 +1280,61 @@ const DesktopApp = () => {
                 <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Discover</h2>
                 <div className="relative mb-4">
                   <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 ${theme.textMuted}`} />
-                  <input type="text" placeholder="Search artists, creators, music..." className={`w-full py-3 pl-12 pr-4 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} ${theme.text} placeholder:${theme.textMuted} outline-none`} />
+                  <input
+                    type="text"
+                    placeholder="Search users, friends, profiles..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setShowSearchResults(e.target.value.trim().length > 0);
+                    }}
+                    onFocus={() => setShowSearchResults(searchQuery.trim().length > 0)}
+                    onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
+                    className={`w-full py-3 pl-12 pr-4 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} ${theme.text} placeholder:${theme.textMuted} outline-none`}
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => {
+                        setSearchQuery('');
+                        setShowSearchResults(false);
+                      }}
+                      className="absolute right-4 top-1/2 -translate-y-1/2 p-1 rounded-lg hover:bg-white/10"
+                    >
+                      <X className={`w-4 h-4 ${theme.textMuted}`} />
+                    </button>
+                  )}
                 </div>
+                {/* Search Results in Discover */}
+                {showSearchResults && searchResults.length > 0 && (
+                  <div className={`mb-4 ${theme.bgCard} rounded-2xl border ${theme.border} p-4`}>
+                    <div className={`text-sm font-semibold ${theme.text} mb-3`}>
+                      Search Results ({searchResults.length})
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+                      {searchResults.map((u) => (
+                        <Link
+                          key={u.id || u.username}
+                          to={`/user/${u.username}`}
+                          onClick={() => {
+                            setSearchQuery('');
+                            setShowSearchResults(false);
+                          }}
+                          className="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-white/5 transition-colors"
+                        >
+                          <img
+                            src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                            alt={u.name}
+                            className="w-16 h-16 rounded-full object-cover"
+                          />
+                          <div className="text-center min-w-0 w-full">
+                            <div className={`font-semibold text-sm ${theme.text} truncate`}>{u.name || u.username}</div>
+                            <div className={`text-xs ${theme.textMuted} truncate`}>@{u.username}</div>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {/* MySpace-style content type tabs */}
                 <div className={`flex gap-2 mb-4 overflow-x-auto scrollbar-hide pb-2 border-b ${theme.border}`}>
                   {['Featured', 'Artists', 'Live', 'Reels', 'Groups'].map((tab) => (

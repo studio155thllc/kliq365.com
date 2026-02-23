@@ -37,8 +37,11 @@ const MobileApp = () => {
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
   const [groupsFilter, setGroupsFilter] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showSearchResults, setShowSearchResults] = useState(false);
   
   const user = useSyncStore((state) => state.user);
+  const realUsers = useSyncStore((state) => state.realUsers) || [];
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
@@ -77,6 +80,19 @@ const MobileApp = () => {
   const notifications = [];
 
   const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
+
+  // Search functionality - filter realUsers by query
+  const searchResults = searchQuery.trim()
+    ? realUsers.filter((u) => {
+        const query = searchQuery.toLowerCase();
+        return (
+          u.username?.toLowerCase().includes(query) ||
+          u.name?.toLowerCase().includes(query) ||
+          u.email?.toLowerCase().includes(query) ||
+          u.bio?.toLowerCase().includes(query)
+        );
+      }).slice(0, 10) // Limit to 10 results
+    : [];
 
   const toggleLike = (postId) => {
     const newLiked = new Set(likedPosts);
@@ -391,9 +407,79 @@ const MobileApp = () => {
               <span className="font-bold text-white text-xs truncate">Collections</span>
             </Link>
           </div>
-          <div className="flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
-            <Search className="w-5 h-5" style={{ color: theme.textMuted }} />
-            <input type="text" placeholder="Search artists, creators, music..." className="flex-1 bg-transparent outline-none text-sm" style={{ color: theme.text }} />
+          <div className="relative">
+            <div className="flex items-center gap-3 px-4 py-3 rounded-2xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
+              <Search className="w-5 h-5" style={{ color: theme.textMuted }} />
+              <input
+                type="text"
+                placeholder="Search users, friends, profiles..."
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setShowSearchResults(e.target.value.trim().length > 0);
+                }}
+                onFocus={() => setShowSearchResults(searchQuery.trim().length > 0)}
+                onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
+                className="flex-1 bg-transparent outline-none text-sm"
+                style={{ color: theme.text }}
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => {
+                    setSearchQuery('');
+                    setShowSearchResults(false);
+                  }}
+                  className="p-1 rounded-lg"
+                >
+                  <X className="w-4 h-4" style={{ color: theme.textMuted }} />
+                </button>
+              )}
+            </div>
+            {/* Search Results Dropdown */}
+            {showSearchResults && searchResults.length > 0 && (
+              <div className="absolute top-full mt-2 left-0 right-0 rounded-2xl border border-white/10 shadow-2xl z-50 max-h-80 overflow-y-auto" style={{ background: theme.bgSecondary }}>
+                <div className="p-2">
+                  <div className="px-3 py-2 text-xs font-semibold uppercase" style={{ color: theme.textMuted }}>
+                    Users ({searchResults.length})
+                  </div>
+                  {searchResults.map((u) => (
+                    <Link
+                      key={u.id || u.username}
+                      to={`/user/${u.username}`}
+                      onClick={() => {
+                        setSearchQuery('');
+                        setShowSearchResults(false);
+                      }}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
+                    >
+                      <img
+                        src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                        alt={u.name}
+                        className="w-10 h-10 rounded-full object-cover"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="font-semibold text-sm truncate" style={{ color: theme.text }}>{u.name || u.username}</div>
+                        <div className="text-xs truncate" style={{ color: theme.textMuted }}>@{u.username}</div>
+                        {u.bio && (
+                          <div className="text-xs truncate mt-0.5" style={{ color: theme.textMuted }}>{u.bio}</div>
+                        )}
+                      </div>
+                      {u.verified && (
+                        <Check className="w-4 h-4 text-indigo-400 shrink-0" />
+                      )}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+            {showSearchResults && searchQuery.trim() && searchResults.length === 0 && (
+              <div className="absolute top-full mt-2 left-0 right-0 rounded-2xl border border-white/10 shadow-2xl z-50 p-4" style={{ background: theme.bgSecondary }}>
+                <div className="text-center" style={{ color: theme.textMuted }}>
+                  <p className="text-sm">No users found</p>
+                  <p className="text-xs mt-1">Try searching by name, username, or email</p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         {/* MySpace-style content type tabs */}
