@@ -3,7 +3,6 @@
  * Run this script to add real registered users back to the system
  */
 import { putUsers, getAllUsers } from './kliq365Db.js';
-import { useSyncStore } from '../store/syncStore.js';
 
 // Real users data from admin panel
 const realUsersData = [
