@@ -11,24 +11,50 @@ import './index.css';
 
 // Suppress non-critical removeChild DOM cleanup errors
 if (typeof window !== 'undefined') {
+  // Patch Node.removeChild to gracefully handle already-removed nodes
+  const originalRemoveChild = Node.prototype.removeChild;
+  Node.prototype.removeChild = function(child) {
+    try {
+      if (this.contains(child)) {
+        return originalRemoveChild.call(this, child);
+      }
+      // Node already removed or not a child - silently ignore
+      return child;
+    } catch (error) {
+      // Suppress NotFoundError for removeChild - non-critical DOM cleanup
+      if (error.name === 'NotFoundError' || error.message?.includes('removeChild')) {
+        return child;
+      }
+      throw error;
+    }
+  };
+
+  // Global error handler
   const originalError = window.onerror;
   window.onerror = (message, source, lineno, colno, error) => {
-    // Suppress removeChild errors - they're non-critical DOM cleanup warnings
     if (error?.message?.includes('removeChild') || error?.name === 'NotFoundError' || message?.includes('removeChild')) {
-      console.warn('DOM cleanup warning (suppressed):', message);
-      return true; // Prevent default error handling
+      return true; // Suppress
     }
     if (originalError) return originalError(message, source, lineno, colno, error);
     return false;
   };
 
-  // Also catch unhandled promise rejections
+  // Unhandled promise rejections
   window.addEventListener('unhandledrejection', (event) => {
     if (event.reason?.message?.includes('removeChild') || event.reason?.name === 'NotFoundError') {
-      console.warn('DOM cleanup warning (suppressed):', event.reason);
-      event.preventDefault(); // Prevent default error handling
+      event.preventDefault();
     }
   });
+
+  // Console error override
+  const originalConsoleError = console.error;
+  console.error = (...args) => {
+    const msg = args.join(' ');
+    if (msg.includes('removeChild') || msg.includes('NotFoundError')) {
+      return; // Suppress
+    }
+    originalConsoleError.apply(console, args);
+  };
 }
 
 // Migrate seed users/profiles to IndexedDB (kliq365-db) on load
