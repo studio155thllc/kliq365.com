@@ -5,6 +5,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { migrateDataToDb } from './data/migrateToDb';
+import ErrorBoundary from './components/ErrorBoundary';
 import App from './App';
 import './index.css';
 
@@ -14,11 +15,13 @@ migrateDataToDb().then((didMigrate) => {
 });
 
 ReactDOM.createRoot(document.getElementById('root')).render(
-  <HelmetProvider>
-    <BrowserRouter>
-      <App />
-      <Analytics />
-      <SpeedInsights />
-    </BrowserRouter>
-  </HelmetProvider>
+  <ErrorBoundary>
+    <HelmetProvider>
+      <BrowserRouter>
+        <App />
+        <Analytics />
+        <SpeedInsights />
+      </BrowserRouter>
+    </HelmetProvider>
+  </ErrorBoundary>
 );
