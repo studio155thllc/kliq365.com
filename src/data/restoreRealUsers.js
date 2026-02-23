@@ -231,7 +231,8 @@ export async function restoreRealUsers() {
         store.setRealUsers(formattedUsers);
         console.log(`✅ Synced ${formattedUsers.length} users to syncStore`);
       } catch (err) {
-        console.warn('Could not sync to store:', err.message);
+        const errMsg = err?.message || err?.toString() || 'Unknown error';
+        console.warn('Could not sync to store:', errMsg);
       }
     }
     
@@ -241,8 +242,9 @@ export async function restoreRealUsers() {
     
     return { success: true, count: formattedUsers.length };
   } catch (error) {
-    console.error('❌ Error restoring users:', error);
-    return { success: false, error: error.message };
+    const errorMessage = error?.message || error?.toString() || String(error) || 'Unknown error';
+    console.error('❌ Error restoring users:', errorMessage);
+    return { success: false, error: errorMessage };
   }
 }
 
@@ -263,22 +265,26 @@ export async function loadUsersFromIndexedDB() {
         }
         return { success: true, count: users?.length || 0 };
       } catch (err) {
-        console.warn('Could not sync to store:', err.message);
-        return { success: false, error: err.message };
+        const errMsg = err?.message || err?.toString() || 'Unknown error';
+        console.warn('Could not sync to store:', errMsg);
+        return { success: false, error: errMsg };
       }
     }
     return { success: true, count: 0 };
   } catch (error) {
-    console.warn('Could not load users from IndexedDB:', error.message);
+    const errorMessage = error?.message || error?.toString() || String(error) || 'Unknown error';
+    console.warn('Could not load users from IndexedDB:', errorMessage);
     // Ensure realUsers is at least an empty array even on error
     if (typeof window !== 'undefined') {
       try {
         const { useSyncStore } = await import('../store/syncStore.js');
         const store = useSyncStore.getState();
         store.setRealUsers([]);
-      } catch (_) {}
+      } catch (_) {
+        // Silently fail - store might not be ready yet
+      }
     }
-    return { success: false, error: error.message };
+    return { success: false, error: errorMessage };
   }
 }
 
@@ -291,15 +297,26 @@ if (typeof window !== 'undefined') {
   window.loadUsersFromIndexedDB = loadUsersFromIndexedDB;
   
   // Auto-restore on load (runs once to restore users)
-  const RESTORE_KEY = 'kliq365_real_users_restored';
-  if (localStorage.getItem(RESTORE_KEY) !== 'true') {
-    restoreRealUsers().then((result) => {
-      if (result.success) {
-        localStorage.setItem(RESTORE_KEY, 'true');
-      }
-    });
-  } else {
-    // Just load existing users from IndexedDB
-    loadUsersFromIndexedDB();
-  }
+  // Use a small delay to ensure IndexedDB is ready
+  setTimeout(() => {
+    const RESTORE_KEY = 'kliq365_real_users_restored';
+    if (localStorage.getItem(RESTORE_KEY) !== 'true') {
+      restoreRealUsers().then((result) => {
+        if (result?.success) {
+          localStorage.setItem(RESTORE_KEY, 'true');
+        }
+      }).catch((err) => {
+        // Suppress errors - might be IndexedDB not available or already restored
+        const errMsg = err?.message || err?.toString() || 'Unknown error';
+        console.warn('Auto-restore skipped:', errMsg);
+      });
+    } else {
+      // Just load existing users from IndexedDB
+      loadUsersFromIndexedDB().catch((err) => {
+        // Suppress errors - might be IndexedDB not available
+        const errMsg = err?.message || err?.toString() || 'Unknown error';
+        console.warn('Auto-load skipped:', errMsg);
+      });
+    }
+  }, 500); // Small delay to ensure IndexedDB is ready
 }
