@@ -228,8 +228,13 @@ export const useSyncStore = create(
             set((state) => ({ ...state, base44Posts: data.posts }));
           }
         } catch (err) {
-          // Base44 not configured or offline – use local/sample data only
-          if (err?.status !== 503) console.warn('Sync:', err?.message || err);
+          // Base44 not configured, offline, or API endpoint doesn't exist – use local/sample data only
+          // Suppress 503 (Service Unavailable) and CORS errors - these are expected if API isn't configured
+          const status = err?.status;
+          const message = err?.message || String(err) || '';
+          if (status !== 503 && status !== 0 && !message.includes('CORS') && !message.includes('Failed to fetch')) {
+            console.warn('Sync:', message);
+          }
         }
         return true;
       },

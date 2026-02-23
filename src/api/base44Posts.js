@@ -33,16 +33,34 @@ const BASE = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
  */
 export async function fetchPostEntities(params = {}) {
   const qs = new URLSearchParams(params).toString();
-  const url = `${BASE}/api/base44/posts${qs ? `?${qs}` : ''}`;
-  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' } });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.message || data.error || `Failed to fetch posts: ${res.status}`);
-    err.status = res.status;
-    err.data = data;
+  // Ensure we always use canonical (non-www) origin
+  const baseUrl = BASE || (typeof window !== 'undefined' ? getCanonicalOrigin() : '');
+  const url = `${baseUrl}/api/base44/posts${qs ? `?${qs}` : ''}`;
+  
+  try {
+    const res = await fetch(url, { 
+      headers: { 'Content-Type': 'application/json' },
+      // Don't follow redirects - if API doesn't exist, fail gracefully
+      redirect: 'error'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.message || data.error || `Failed to fetch posts: ${res.status}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  } catch (err) {
+    // Handle network errors, CORS errors, and 503s gracefully
+    if (err.name === 'TypeError' && err.message.includes('Failed to fetch')) {
+      const networkErr = new Error('Network error - API endpoint may not be available');
+      networkErr.status = 0;
+      networkErr.isNetworkError = true;
+      throw networkErr;
+    }
     throw err;
   }
-  return data;
 }
 
 /**
