@@ -80,6 +80,7 @@ const DesktopApp = () => {
   const logout = useSyncStore((state) => state.logout);
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
+  const realUsers = useSyncStore((state) => state.realUsers) || [];
 
   const getUserByUsername = (username) =>
     realUsers.find((u) => u.username === username) ||
