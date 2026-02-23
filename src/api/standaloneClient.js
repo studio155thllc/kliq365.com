@@ -6,8 +6,17 @@
  * (base44Client.js re-exports this for compatibility)
  */
 
-const API_URL = import.meta.env?.VITE_API_URL || 
-  (typeof window !== 'undefined' ? `${window.location.origin}/api` : '/api');
+// Always use the canonical non-www origin to avoid CORS issues
+// when the browser lands on www.kliq365.com before the redirect fires.
+function getCanonicalOrigin() {
+  if (typeof window === 'undefined') return '';
+  const { protocol, hostname, port } = window.location;
+  const canonical = hostname.replace(/^www\./, '');
+  return `${protocol}//${canonical}${port ? `:${port}` : ''}`;
+}
+
+const API_URL = import.meta.env?.VITE_API_URL ||
+  `${getCanonicalOrigin()}/api`;
 
 function getToken() {
   if (typeof window === 'undefined') return null;
@@ -68,7 +77,7 @@ const FUNCTION_ROUTES = {
 async function invokeFunction(name) {
   const route = FUNCTION_ROUTES[name];
   if (!route) throw new Error(`Unknown function: ${name}`);
-  const base = typeof window !== 'undefined' ? window.location.origin : '';
+  const base = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
   const url = `${base}/api${route.path}`;
   const res = await fetch(url, { method: route.method, headers: getHeaders() });
   const data = await res.json().catch(() => ({}));
