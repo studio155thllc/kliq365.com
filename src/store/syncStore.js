@@ -221,7 +221,14 @@ export const useSyncStore = create(
       })),
       
       // Sync with server – fetches Base44 posts when configured
+      // Disabled by default - enable when API endpoint is configured
       syncWithServer: async () => {
+        // Skip API sync if endpoint is not configured to prevent CORS/503 errors
+        const API_ENABLED = import.meta.env?.VITE_BASE44_API_ENABLED === 'true';
+        if (!API_ENABLED) {
+          return true; // Silently skip if API is not enabled
+        }
+        
         try {
           const data = await fetchPostEntities();
           if (data?.posts?.length) {
