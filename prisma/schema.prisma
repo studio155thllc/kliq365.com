@@ -1,0 +1,28 @@
+// Prisma schema for KLIQ365 backend
+// Start with core User model; extend with Posts/Comments later.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  password    String
+
+  name        String?
+  username    String   @unique
+  full_name   String?
+  avatar      String?
+  bio         String?
+  role        String   @default("user")
+  verified    Boolean  @default(false)
+
+  created_at  DateTime @default(now())
+}
+
