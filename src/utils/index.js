@@ -14,6 +14,17 @@ const SPECIAL_ROUTES = {
 };
 
 /**
+ * Log an error (e.g. for error boundaries or catch blocks).
+ * @param {string} message - Optional message
+ * @param {Error|unknown} error - Error or value to log
+ */
+export function logError(message, error) {
+  if (typeof console !== 'undefined' && console.error) {
+    console.error(message, error);
+  }
+}
+
+/**
  * Build path for a page name. Use with React Router or hash routing.
  * @param {string} pageName - e.g. 'Home', 'Showcase', 'Profile', 'Privacy'
  * @returns {string} - Path like /page/Home or /privacy for legal pages
