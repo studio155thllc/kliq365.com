@@ -1,4 +1,4 @@
-# Kliq365 Enhanced - The World's Most Advanced Social Platform
+# Kliq365 - The World's Most Advanced Social Platform
 
 **Host:** [Vercel](https://vercel.com) · **Domain:** [kliq365.com](https://kliq365.com) (GoDaddy)
 
