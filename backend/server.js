@@ -81,13 +81,25 @@ const authMiddleware = async (req, res, next) => {
 
 app.post('/api/auth/register', async (req, res) => {
   try {
+    // Allow Kliq365 to scale: registration open by default. Set REGISTRATION_OPEN=false to close signups.
+    if (process.env.REGISTRATION_OPEN === 'false') {
+      return res.status(403).json({ message: 'Registration is currently closed' });
+    }
+
     const { email, password, name, username } = req.body;
 
-    // Check for existing user
+    // Check for existing user (email and username) to return clear errors
     if (prisma) {
-      const existing = await prisma.user.findUnique({ where: { email } });
-      if (existing) {
+      const existingByEmail = await prisma.user.findUnique({ where: { email } });
+      if (existingByEmail) {
         return res.status(400).json({ message: 'User already exists' });
+      }
+      const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
+      if (normUsername) {
+        const existingByUsername = await prisma.user.findUnique({ where: { username: normUsername } });
+        if (existingByUsername) {
+          return res.status(400).json({ message: 'Username already taken' });
+        }
       }
     } else if (db.users.find(u => u.email === email)) {
       return res.status(400).json({ message: 'User already exists' });
@@ -95,23 +107,34 @@ app.post('/api/auth/register', async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
     const baseName = name || email.split('@')[0];
-    const baseUsername = username || email.split('@')[0];
+    const baseUsername = (username || email.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email.split('@')[0];
 
     let user;
     if (prisma) {
-      user = await prisma.user.create({
-        data: {
-          email,
-          password: hashedPassword,
-          name: baseName,
-          username: baseUsername,
-          full_name: baseName,
-          bio: '',
-          avatar: '',
-          role: 'user',
-          verified: false,
-        },
-      });
+      try {
+        user = await prisma.user.create({
+          data: {
+            email,
+            password: hashedPassword,
+            name: baseName,
+            username: baseUsername,
+            full_name: baseName,
+            bio: '',
+            avatar: '',
+            role: 'user',
+            verified: false,
+          },
+        });
+      } catch (prismaErr) {
+        if (prismaErr?.code === 'P2002') {
+          const target = prismaErr?.meta?.target;
+          const msg = Array.isArray(target) && target.includes('username')
+            ? 'Username already taken'
+            : 'Email or username already in use';
+          return res.status(400).json({ message: msg });
+        }
+        throw prismaErr;
+      }
     } else {
       user = {
         id: Date.now().toString(),

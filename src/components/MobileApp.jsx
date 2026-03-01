@@ -20,18 +20,28 @@ const pathToPage = (path) => {
   return segment || 'home';
 };
 
+const getPostMediaUrl = (post) => {
+  const m = post?.media;
+  if (!m) return null;
+  if (typeof m === 'string') return m;
+  if (Array.isArray(m) && m.length > 0) {
+    const first = m[0];
+    return typeof first === 'string' ? first : first?.url ?? null;
+  }
+  return null;
+};
+
 const MobileApp = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const activeTab = pathToPage(location.pathname);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
-  const viewUser = null;
   const [darkMode] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
-  const [likedPosts, setLikedPosts] = useState(new Set());
   const [savedPosts, setSavedPosts] = useState(new Set());
   const [showCreatePost, setShowCreatePost] = useState(false);
+  const [createPostContent, setCreatePostContent] = useState('');
   const [showStoryViewer, setShowStoryViewer] = useState(false);
   const [activeStory, setActiveStory] = useState(null);
   const [showEditProfile, setShowEditProfile] = useState(false);
@@ -42,6 +52,8 @@ const MobileApp = () => {
   
   const user = useSyncStore((state) => state.user);
   const realUsers = useSyncStore((state) => state.realUsers) || [];
+  const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
+  const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const postComments = useSyncStore((state) => state.postComments) || {};
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
@@ -52,6 +64,14 @@ const MobileApp = () => {
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
   const addPost = useSyncStore((state) => state.addPost);
   const updatePost = useSyncStore((state) => state.updatePost);
+  const notifications = useSyncStore((state) => state.notifications) || [];
+
+  const getUserByUsername = (username) =>
+    realUsers.find((u) => (u.username || '').toLowerCase() === (username || '').toLowerCase()) ||
+    (user?.username && (user.username || '').toLowerCase() === (username || '').toLowerCase() ? { ...user, displayName: user.name } : null);
+  const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
+  const likedPosts = new Set(likedPostIds);
+  const notificationsUnread = notifications.filter((n) => !n.read).length;
 
   const theme = darkMode ? {
     bg: '#0a0a0f',
@@ -60,6 +80,7 @@ const MobileApp = () => {
     textSecondary: '#9ca3af',
     textMuted: '#6b7280',
     border: 'rgba(255, 255, 255, 0.1)',
+    font: 'Outfit, system-ui, -apple-system, sans-serif',
   } : {
     bg: '#f8fafc',
     bgSecondary: '#ffffff',
@@ -67,6 +88,7 @@ const MobileApp = () => {
     textSecondary: '#4b5563',
     textMuted: '#9ca3af',
     border: 'rgba(0, 0, 0, 0.1)',
+    font: 'Outfit, system-ui, -apple-system, sans-serif',
   };
 
   const stories = getUsersAsStories(user?.avatar, 6);
@@ -94,9 +116,6 @@ const MobileApp = () => {
   // No mock reels — real uploads will populate this
   const reels = [];
 
-  // Real notifications from syncStore only
-  const notifications = [];
-
   const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
 
   // Search functionality - filter realUsers by query
@@ -113,13 +132,7 @@ const MobileApp = () => {
     : [];
 
   const toggleLike = (postId) => {
-    const newLiked = new Set(likedPosts);
-    if (newLiked.has(postId)) {
-      newLiked.delete(postId);
-    } else {
-      newLiked.add(postId);
-    }
-    setLikedPosts(newLiked);
+    if (typeof toggleLikePost === 'function') toggleLikePost(postId);
   };
 
   const toggleSave = (postId) => {
@@ -144,8 +157,8 @@ const MobileApp = () => {
   );
 
   const HomeScreen = () => (
-    <div className="h-full flex flex-col" style={{ background: theme.bg }}>
-      <div className="px-4 py-3 flex items-center justify-between" style={{ background: theme.bg }}>
+    <div className="h-full flex flex-col font-[family-name:var(--theme-font)]" style={{ background: theme.bg, fontFamily: theme.font }}>
+      <div className="px-4 pt-2 pb-3 flex items-center justify-between sticky top-0 z-20 border-b border-white/5" style={{ background: `${theme.bg}dd`, backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}>
         <Link to="/" className="flex items-center gap-2">
           <img 
             src="/kliq365_logo.png" 
@@ -160,11 +173,15 @@ const MobileApp = () => {
         <div className="flex items-center gap-2">
           <Link to="/notifications" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <Bell className="w-5 h-5" style={{ color: theme.textSecondary }} />
-            <span className="absolute -top-1 -right-1 w-5 h-5 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>5</span>
+            {notificationsUnread > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{notificationsUnread > 99 ? '99+' : notificationsUnread}</span>
+            )}
           </Link>
           <Link to="/messages" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }}>
             <MessageCircle className="w-5 h-5" style={{ color: theme.textSecondary }} />
-            <span className="absolute -top-1 -right-1 w-5 h-5 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>3</span>
+            {messages.length > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{messages.length > 99 ? '99+' : messages.length}</span>
+            )}
           </Link>
         </div>
       </div>
@@ -210,7 +227,16 @@ const MobileApp = () => {
         </div>
 
         <div className="pb-24">
-          {feedPosts.map((post, index) => {
+          {feedPosts.length === 0 ? (
+            <div className="px-6 py-16 text-center">
+              <div className="w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))' }}>
+                <Home className="w-10 h-10" style={{ color: theme.textMuted }} />
+              </div>
+              <h3 className="text-lg font-bold mb-2" style={{ color: theme.text }}>Your feed is empty</h3>
+              <p className="text-sm mb-6 max-w-[260px] mx-auto" style={{ color: theme.textSecondary }}>Post something or follow people to see their posts here.</p>
+              <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
+            </div>
+          ) : feedPosts.map((post, index) => {
             const isLiked = likedPosts.has(post.id);
             const isSaved = savedPosts.has(post.id);
             return (
@@ -244,8 +270,14 @@ const MobileApp = () => {
                   </div>
                   <button><MoreHorizontal className="w-5 h-5" style={{ color: theme.textSecondary }} /></button>
                 </div>
-                <div className="aspect-square relative">
-                  <img src={Array.isArray(post.media) ? post.media[0]?.url : post.media} alt="" className="w-full h-full object-cover" />
+                <div className="aspect-square relative bg-black/40">
+                  {getPostMediaUrl(post) ? (
+                    <img src={getPostMediaUrl(post)} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center p-6" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.15), rgba(139,92,246,0.15))' }}>
+                      <p className="text-sm text-center" style={{ color: theme.textSecondary }}>{post.content || 'No media'}</p>
+                    </div>
+                  )}
                   {post.views && (
                     <div className="absolute bottom-3 left-3 flex items-center gap-1 px-2 py-1 rounded-lg backdrop-blur-md" style={{ background: 'rgba(0,0,0,0.5)' }}>
                       <Eye className="w-3 h-3 text-white" />
@@ -281,8 +313,6 @@ const MobileApp = () => {
               </motion.div>
             );
           })}
-
-          {/* Home Footer */}
           <footer className="px-4 pt-8 pb-28">
             <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]" style={{ color: theme.textMuted }}>
               <Link to="/privacy" className="hover:underline" style={{ color: theme.textMuted }}>Privacy</Link>
@@ -320,6 +350,26 @@ const MobileApp = () => {
     const [reelLiked, setReelLiked] = useState(false);
     const [reelSaved, setReelSaved] = useState(false);
     const [isMuted, setIsMuted] = useState(true);
+
+    if (reels.length === 0) {
+      return (
+        <div className="h-full flex flex-col items-center justify-center px-6" style={{ background: theme.bg }}>
+          <div className="w-24 h-24 rounded-3xl flex items-center justify-center mb-6" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))' }}>
+            <Film className="w-12 h-12" style={{ color: theme.textMuted }} />
+          </div>
+          <h2 className="text-xl font-bold mb-2" style={{ color: theme.text }}>No reels yet</h2>
+          <p className="text-sm text-center mb-6 max-w-[260px]" style={{ color: theme.textSecondary }}>Short-form videos from people you follow will show up here. Start following creators to see their reels.</p>
+          <motion.button
+            onClick={() => navigate('/discover')}
+            className="px-6 py-3 rounded-2xl font-semibold text-white"
+            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            whileTap={{ scale: 0.98 }}
+          >
+            Discover creators
+          </motion.button>
+        </div>
+      );
+    }
 
     return (
       <div className="h-full relative bg-black">
@@ -403,7 +453,7 @@ const MobileApp = () => {
     const genrePills = ['Music', 'Art', 'Gaming', 'Pop', 'R&B', 'Hip-Hop', 'Electronic'];
     const [contentTab, setContentTab] = useState('Featured');
     const [genre, setGenre] = useState('Music');
-    const discoverUsers = [];
+    const discoverUsers = realUsers.length > 0 ? realUsers : [];
 
     return (
       <div className="h-full flex flex-col" style={{ background: theme.bg }}>
@@ -531,7 +581,14 @@ const MobileApp = () => {
         </div>
         <div className="flex-1 overflow-y-auto px-1 pb-24 scrollbar-hide">
           {/* Featured hero cards - MySpace style */}
-          {contentTab === 'Featured' && (
+          {contentTab === 'Featured' && discoverUsers.length === 0 && (
+            <div className="px-4 py-12 text-center">
+              <Users className="w-16 h-16 mx-auto mb-4 opacity-50" style={{ color: theme.textMuted }} />
+              <p className="text-sm font-medium mb-1" style={{ color: theme.text }}>No featured users yet</p>
+              <p className="text-xs" style={{ color: theme.textMuted }}>More people will appear here as they join</p>
+            </div>
+          )}
+          {contentTab === 'Featured' && discoverUsers.length > 0 && (
             <div className="grid grid-cols-2 gap-1 mb-2">
               {discoverUsers.slice(0, 4).map((u, i) => (
                 <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] overflow-hidden rounded-lg ${i < 2 ? '' : ''}`}>
@@ -659,9 +716,23 @@ const MobileApp = () => {
         <button className="flex-1 py-3 flex justify-center"><Bookmark className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
       </div>
       <div className="grid grid-cols-3 gap-0.5 pb-24">
-        {[...Array(9)].map((_, i) => (
-          <div key={i} className="aspect-square"><img src={`https://picsum.photos/400?random=${i + 100}`} alt="" className="w-full h-full object-cover" /></div>
-        ))}
+        {(feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name))).length > 0
+          ? feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name)).map((post) => (
+            <div key={post.id} className="aspect-square">
+              {getPostMediaUrl(post) ? (
+                <img src={getPostMediaUrl(post)} alt="" className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full flex items-center justify-center p-2" style={{ background: 'rgba(255,255,255,0.05)' }}>
+                  <span className="text-[10px] truncate text-center" style={{ color: theme.textMuted }}>{post.content?.slice(0, 30) || 'Post'}</span>
+                </div>
+              )}
+            </div>
+          ))
+          : [...Array(6)].map((_, i) => (
+            <div key={`placeholder-${i}`} className="aspect-square flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.03)' }}>
+              <PlusSquare className="w-8 h-8 opacity-30" style={{ color: theme.textMuted }} />
+            </div>
+          ))}
       </div>
     </div>
   );
@@ -948,10 +1019,17 @@ const MobileApp = () => {
   };
 
   return (
-    <div className="w-full max-w-[390px] h-[844px] mx-auto overflow-hidden rounded-[50px] relative" style={{ boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)', border: '8px solid #1a1a1a' }}>
-      <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[126px] h-[37px] bg-black rounded-[20px] z-50" />
+    <div
+      className="w-full min-h-[100dvh] max-w-[390px] mx-auto overflow-hidden relative md:min-h-[844px] md:h-[844px] md:rounded-[2.5rem] md:my-6 md:border-[8px] md:border-[#1a1a1a]"
+      style={{
+        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+    >
+      <div className="absolute top-4 left-1/2 -translate-x-1/2 w-[126px] h-[37px] bg-black rounded-[20px] z-50 hidden md:block" aria-hidden />
       {activeTab !== 'reels' && <StatusBar />}
-      <div className="h-full">{renderScreen()}</div>
+      <div className="h-full min-h-[calc(100dvh-120px)] md:min-h-0">{renderScreen()}</div>
       <EditProfileModal
         open={showEditProfile}
         onClose={() => setShowEditProfile(false)}
@@ -959,37 +1037,115 @@ const MobileApp = () => {
         updateUser={updateUser}
         darkMode={darkMode}
       />
+      {/* Create Post Modal */}
+      <AnimatePresence>
+        {showCreatePost && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
+            style={{ background: 'rgba(0,0,0,0.75)' }}
+            onClick={() => { setShowCreatePost(false); setCreatePostContent(''); }}
+          >
+            <motion.div
+              initial={{ y: '100%' }}
+              animate={{ y: 0 }}
+              exit={{ y: '100%' }}
+              transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+              className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl overflow-hidden"
+              style={{ background: theme.bgSecondary, borderTop: `1px solid ${theme.border}`, maxHeight: '90vh' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: theme.border }}>
+                <span className="text-lg font-bold" style={{ color: theme.text }}>New post</span>
+                <motion.button onClick={() => { setShowCreatePost(false); setCreatePostContent(''); }} className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }} whileTap={{ scale: 0.9 }}>
+                  <X className="w-5 h-5" style={{ color: theme.text }} />
+                </motion.button>
+              </div>
+              <div className="p-4">
+                <div className="flex items-start gap-3 mb-4">
+                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0" style={{ background: theme.border }}>
+                    <img src={user?.avatar} alt="" className="w-full h-full object-cover" />
+                  </div>
+                  <textarea
+                    value={createPostContent}
+                    onChange={(e) => setCreatePostContent(e.target.value)}
+                    placeholder="What's on your mind?"
+                    className="flex-1 min-h-[100px] py-2 px-0 bg-transparent resize-none outline-none text-base placeholder-opacity-60"
+                    style={{ color: theme.text }}
+                  />
+                </div>
+                <motion.button
+                  onClick={() => {
+                    if (!createPostContent.trim() || typeof addPost !== 'function') return;
+                    const now = Date.now();
+                    addPost({
+                      id: `post-${now}`,
+                      createdAt: now,
+                      user: { name: user?.name ?? '', username: user?.username ?? 'user', avatar: user?.avatar, verified: user?.verified },
+                      content: createPostContent.trim(),
+                      media: [],
+                      likes: 0,
+                      comments: 0,
+                      shares: 0,
+                      views: 0,
+                      timestamp: 'Just now',
+                    });
+                    setCreatePostContent('');
+                    setShowCreatePost(false);
+                  }}
+                  disabled={!createPostContent.trim()}
+                  className="w-full py-3.5 rounded-xl font-bold text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                  whileTap={{ scale: 0.98 }}
+                >
+                  Post
+                </motion.button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {!['reels', 'messages', 'notifications', 'user'].includes(activeTab) && (
-        <div className="absolute bottom-0 left-0 right-0 px-6 py-3" style={{ background: `linear-gradient(to top, ${theme.bg}, transparent)` }}>
-          <div className="absolute inset-x-0 bottom-0 h-20 backdrop-blur-xl" style={{ background: `${theme.bg}95` }} />
-          <div className="relative w-full flex items-center justify-around">
+        <div
+          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 md:pb-4"
+          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="absolute inset-x-0 bottom-0 h-24 pointer-events-none" style={{ background: `linear-gradient(to top, ${theme.bg} 60%, transparent)` }} />
+          <div className="relative flex items-center justify-around max-w-[320px] mx-auto py-2.5 px-4 rounded-3xl border border-white/10 shadow-2xl" style={{ background: `${theme.bgSecondary}ee`, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
             {[
               { id: 'home', path: '/', icon: Home },
               { id: 'discover', path: '/discover', icon: Search },
               { id: 'create', path: '#', icon: PlusSquare, special: true },
               { id: 'reels', path: '/reels', icon: Film },
               { id: 'profile', path: '/profile', icon: User },
-            ].map((item) => (
+            ].map((item) =>
               item.special ? (
                 <motion.button
                   key={item.id}
                   onClick={() => setShowCreatePost(true)}
-                  className="p-3 rounded-2xl"
-                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                  className="p-3.5 rounded-2xl shadow-lg"
+                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', boxShadow: '0 4px 14px rgba(99, 102, 241, 0.45)' }}
                   whileTap={{ scale: 0.9 }}
+                  whileHover={{ scale: 1.05 }}
                 >
-                  <item.icon className="w-6 h-6" style={{ color: 'white' }} />
+                  <item.icon className="w-6 h-6 text-white" />
                 </motion.button>
               ) : (
-                <Link key={item.id} to={item.path} className="p-3 rounded-2xl" style={{ background: activeTab === item.id ? 'rgba(255,255,255,0.1)' : 'transparent' }}>
-                  <item.icon className="w-6 h-6" style={{ color: activeTab === item.id ? theme.text : theme.textMuted }} />
+                <Link
+                  key={item.id}
+                  to={item.path}
+                  className={`p-3 rounded-2xl transition-all duration-200 ${activeTab === item.id ? 'bg-white/15' : 'bg-transparent'}`}
+                >
+                  <item.icon className="w-6 h-6 transition-colors" style={{ color: activeTab === item.id ? theme.text : theme.textMuted }} />
                 </Link>
               )
-            ))}
+            )}
           </div>
         </div>
       )}
-      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50" />
+      <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50 hidden md:block" aria-hidden />
 
       {/* Ad-Free badge */}
       <div className="absolute bottom-24 right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))', border: '1px solid rgba(16,185,129,0.4)' }}>
