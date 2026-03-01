@@ -16,6 +16,21 @@ import { getAllUsers } from './kliq365Db.js';
 
 export { seedUsers, seedUsersAsSuggestions, PLACEHOLDER_AVATAR, seedGames, seedChessGames, seedChessInvites, seedChessMessages, seedAdCampaigns, seedJobListings, seedJobTemplates, seedJobPostingDrafts, seedGroups };
 
+/** Return friend usernames for a user (syncStore uses for followingUsernames). No server friends in standalone; returns []. */
+export function getFriendUsernames(_username) {
+  return [];
+}
+
+/** Sync suggested users (DesktopApp). Standalone: no server; returns []. Use getSuggestedUsersAsync for async. */
+export function getSuggestedUsers(_limit = 6) {
+  return [];
+}
+
+/** Message threads for current user and following. Standalone: returns []. */
+export function getMessageThreadsFromFriends(_currentUsername, _followingUsernames) {
+  return [];
+}
+
 /** Resolve users from IndexedDB if migrated, else seed data */
 export async function getUsersFromDb() {
   try {
