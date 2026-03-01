@@ -1,6 +1,6 @@
 /**
  * Legal and policy pages - Privacy, Terms, Community, Help, Careers.
- * KLIQ365 branding. No Base44 code.
+ * KLIQ365 branding. Standalone frontend.
  */
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';

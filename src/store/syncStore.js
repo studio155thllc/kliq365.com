@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
-import { fetchPostEntities } from '@/api/base44Posts';
+import { fetchPostEntities } from '@/api/postsApi';
 
 // Guest placeholder until user registers or logs in
 const defaultUser = {
@@ -35,8 +35,8 @@ export const useSyncStore = create(
       // Posts data (user-created, stored locally)
       posts: [],
 
-      // Base44 posts (fetched from API, not persisted)
-      base44Posts: [],
+      // Remote posts from backend API (not persisted)
+      remotePosts: [],
       
       // Stories data
       stories: [],
@@ -57,6 +57,9 @@ export const useSyncStore = create(
 
       // Liked post IDs (persists across refresh - for sample posts & store posts)
       likedPostIds: [],
+
+      // Comments per post: { [postId]: [{ id, user: { name, username, avatar }, text, timestamp, createdAt }] }
+      postComments: {},
 
       // Users the current user follows (friends) - messages only from these users
       followingUsernames: [],
@@ -97,13 +100,10 @@ export const useSyncStore = create(
         user: { ...(state.user || defaultUser), ...userData } 
       })),
 
-      logout: () => {
-        try { base44?.auth?.logout?.(); } catch (_) {}
-        return set({
-          user: { ...defaultUser },
-          followingUsernames: [],
-        });
-      },
+      logout: () => set({
+        user: { ...defaultUser },
+        followingUsernames: [],
+      }),
 
       addRealUser: (user) => set((state) => ({
         realUsers: [...(state.realUsers || []).filter((u) => u.id !== user.id), user],
@@ -123,13 +123,52 @@ export const useSyncStore = create(
         posts: [post, ...state.posts] 
       })),
 
-      setBase44Posts: (base44Posts) => set({ base44Posts }),
+      setRemotePosts: (remotePosts) => set({ remotePosts }),
       
       updatePost: (postId, updates) => set((state) => ({
         posts: state.posts.map(p => 
           p.id === postId ? { ...p, ...updates } : p
         )
       })),
+
+      addComment: (postId, comment) => set((state) => {
+        const existingComments = state.postComments || {};
+        const list = existingComments[postId] || [];
+
+        const normalizedUser = {
+          name: comment.user?.name ?? '',
+          username: comment.user?.username ?? '',
+          avatar: comment.user?.avatar ?? PLACEHOLDER_AVATAR,
+        };
+
+        const normalized = {
+          id: comment.id || `c-${Date.now()}-${list.length}`,
+          text: comment.text ?? '',
+          user: normalizedUser,
+          timestamp: comment.timestamp || 'Just now',
+          createdAt: comment.createdAt || Date.now(),
+        };
+
+        const nextComments = {
+          ...existingComments,
+          [postId]: [...list, normalized],
+        };
+
+        const localPost = state.posts.find((p) => p.id === postId);
+        const remotePost = (state.remotePosts || []).find((p) => p.id === postId);
+        const baseCount = (localPost?.comments ?? remotePost?.comments ?? 0);
+        const newCount = baseCount + 1;
+
+        return {
+          postComments: nextComments,
+          posts: state.posts.map((p) =>
+            p.id === postId ? { ...p, comments: newCount } : p
+          ),
+          remotePosts: (state.remotePosts || []).map((p) =>
+            p.id === postId ? { ...p, comments: newCount } : p
+          ),
+        };
+      }),
       
       addStory: (story) => set((state) => ({ 
         stories: [story, ...state.stories] 
@@ -220,11 +259,11 @@ export const useSyncStore = create(
         profileShowcase: { ...state.profileShowcase, showcase_enabled: enabled }
       })),
       
-      // Sync with server – fetches Base44 posts when configured
+      // Sync with server – fetches remote posts when configured
       // Disabled by default - enable when API endpoint is configured
       syncWithServer: async () => {
         // Skip API sync if endpoint is not configured to prevent CORS/503 errors
-        const API_ENABLED = import.meta.env?.VITE_BASE44_API_ENABLED === 'true';
+        const API_ENABLED = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
         if (!API_ENABLED) {
           return true; // Silently skip if API is not enabled
         }
@@ -232,10 +271,10 @@ export const useSyncStore = create(
         try {
           const data = await fetchPostEntities();
           if (data?.posts?.length) {
-            set((state) => ({ ...state, base44Posts: data.posts }));
+            set((state) => ({ ...state, remotePosts: data.posts }));
           }
         } catch (err) {
-          // Base44 not configured, offline, or API endpoint doesn't exist – use local/sample data only
+          // Remote API not configured, offline, or endpoint doesn't exist – use local/sample data only
           // Suppress 503 (Service Unavailable) and CORS errors - these are expected if API isn't configured
           const status = err?.status;
           const message = err?.message || String(err) || '';
@@ -251,8 +290,8 @@ export const useSyncStore = create(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
-        const { base44Posts, ...rest } = state;
-        return rest; // Don't persist Base44 posts – fetch on sync
+        const { remotePosts, ...rest } = state;
+        return rest; // Don't persist remote posts – fetch on sync
       },
       migrate: (persistedState, version) => {
         if (!persistedState) return undefined;
@@ -293,6 +332,9 @@ export const useSyncStore = create(
         }
         if (!state.likedPostIds || !Array.isArray(state.likedPostIds)) {
           state.likedPostIds = [];
+        }
+        if (!state.postComments || typeof state.postComments !== 'object') {
+          state.postComments = {};
         }
         return state;
       },

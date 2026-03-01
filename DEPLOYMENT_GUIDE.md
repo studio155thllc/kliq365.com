@@ -146,24 +146,6 @@ The app can upload files (profile/cover photos, post images, etc.) via **POST /a
 3. **Local dev**  
    For local testing, add `BLOB_READ_WRITE_TOKEN` to `.env.local` (get it from Vercel → Project → Settings → Environment Variables). The upload API runs when you use `vercel dev` or deploy.
 
-## 📰 Base44 Post feed (optional)
-
-The feed can load posts from your Base44 app when configured:
-
-1. **Add env vars in Vercel**  
-   Project → Settings → Environment Variables:
-   - `BASE44_API_KEY` – your Base44 API key (never commit this)
-   - `BASE44_APP_ID` – your app ID (default: `695eab699f5990ca79e47683`)
-
-2. **Behaviour**  
-   `syncWithServer()` fetches from **GET /api/base44/posts**, maps Base44 Post entities to the feed format, and merges them into the timeline. If not configured, the feed uses local/sample posts only.
-
-3. **Updating posts**  
-   Use `updatePostEntity(entityId, updateData)` from `src/api/base44Posts.js` to update posts in Base44. Filterable fields: content, images, video_url, author_name, author_email, author_photo_url, reactions, shares_count, etc.
-
-4. **Admin Data Export (exportUsers)**  
-   Admins can export all users from Base44 at `/admin/export`. When `BASE44_API_KEY` and `BASE44_APP_ID` are set, the export fetches User entities from Base44 via **GET /api/base44/users**. Otherwise, it uses local IndexedDB/seed data. You can also call `base44.functions.invoke('exportUsers')` for programmatic access.
-
 ## 📺 Live video streaming & chat (optional)
 
 Uses **Agora RTC** for real-time video and a built-in chat panel alongside streams.

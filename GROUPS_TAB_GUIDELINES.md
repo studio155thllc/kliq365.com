@@ -1,10 +1,10 @@
 # Groups Tab – Guidelines
 
-Guidelines for the KLIQ365 Groups tab, based on the Base44 **Group** entity schema.
+Guidelines for the KLIQ365 Groups tab, based on the legacy **Group** entity schema.
 
 ---
 
-## Group Schema (Base44)
+## Group Schema
 
 | Field | Type | Description |
 |-------|------|--------------|
@@ -54,12 +54,6 @@ Use for discoverability: general, gaming, sports, technology, entertainment, edu
 
 ---
 
-## Import from Base44
+## Importing seed data
 
-```bash
-BASE44_ACCESS_TOKEN=xxx npm run import:games
-# or
-npm run import:games -- --file=./groups-export.json --entity=Group
-```
-
-Output: `src/data/seedGroups.js` and `backend/seedGroups.json`
+Seed group data can be loaded from JSON exports using your own import scripts.

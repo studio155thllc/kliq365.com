@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
-import { base44 } from '@/api/base44Client';
+import { apiClient } from '@/api/standaloneClient';
 
 const AuthContext = createContext();
 
@@ -17,13 +17,13 @@ export const AuthProvider = ({ children }) => {
     try {
       setIsLoadingAuth(true);
       setAuthError(null);
-      const token = base44.auth.getToken?.() ?? (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null);
+      const token = apiClient.auth.getToken?.() ?? (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null);
       if (!token) {
         setIsAuthenticated(false);
         setIsLoadingAuth(false);
         return;
       }
-      const currentUser = await base44.auth.me();
+      const currentUser = await apiClient.auth.me();
       setUser(currentUser);
       setIsAuthenticated(true);
     } catch (error) {
@@ -40,7 +40,7 @@ export const AuthProvider = ({ children }) => {
   const logout = (shouldRedirect = true) => {
     setUser(null);
     setIsAuthenticated(false);
-    base44.auth.logout?.();
+    apiClient.auth.logout?.();
     if (shouldRedirect && typeof window !== 'undefined') {
       window.location.href = '/';
     }

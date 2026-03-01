@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { base44 } from '@/api/base44Client';
+import { apiClient } from '@/api/standaloneClient';
 import { useQuery } from '@tanstack/react-query';
 import { Download, Database, Users, Image, FileText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -11,18 +11,19 @@ export default function AdminExport() {
 
     const { data: user } = useQuery({
         queryKey: ['user'],
-        queryFn: () => base44.auth.me()
+        queryFn: () => apiClient.auth.me()
     });
 
     const handleExport = async () => {
         try {
             setExporting(true);
             setExportStatus('Exporting data...');
-            
-            const response = await base44.functions.invoke('exportUsers');
+
+            // Export users via backend API (no vendor dependency)
+            const data = await apiClient.functions.invoke('exportUsers');
             
             // Create download
-            const blob = new Blob([JSON.stringify(response.data, null, 2)], { type: 'application/json' });
+            const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;

@@ -21,7 +21,7 @@ export default function NavigationTracker() {
       pageName = matchedKey || null;
     }
     if (isAuthenticated && pageName) {
-      // Analytics logging removed - no Base44 appLogs in standalone mode
+      // Analytics logging removed in standalone mode
     }
   }, [location, isAuthenticated, Pages, mainPageKey]);
 

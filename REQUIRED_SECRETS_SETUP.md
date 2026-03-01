@@ -1,6 +1,6 @@
 # KLIQ365-Enhanced – Required Secrets to Function
 
-**Important:** This app is **standalone** and does **NOT** need Base44 secrets. It runs without Base44.
+**Important:** This app is **standalone** and does **NOT** need any legacy vendor secrets. It runs without them.
 
 ---
 
@@ -52,6 +52,6 @@
 
 ---
 
-## If you have Base44 secrets
+## If you have legacy vendor secrets
 
-If you exported Base44 secrets (see `BASE44_SECRETS_EXPORT_GUIDE.md`), you do **not** need them for Kliq365-Enhanced. The app was migrated away from Base44. User avatars in seed data still point to `base44.app` URLs (they load fine), but new uploads go to Vercel Blob.
+If you exported secrets from the previous platform, you do **not** need them for Kliq365-Enhanced. The app was migrated away from that provider. User avatars in seed data may still point to external CDN URLs (they load fine), but new uploads go to Vercel Blob.

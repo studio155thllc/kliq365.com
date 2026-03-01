@@ -5,7 +5,7 @@
   "outputDirectory": "dist",
   "redirects": [
     {
-      "source": "/((?!api|assets).*)",
+      "source": "/((?!api|assets|_vercel).*)",
       "has": [{ "type": "host", "value": "www.kliq365.com" }],
       "destination": "https://kliq365.com/$1",
       "permanent": true
@@ -17,7 +17,7 @@
       "destination": "/api/:path*"
     },
     {
-      "source": "/((?!assets).*)",
+      "source": "/((?!assets|_vercel).*)",
       "destination": "/index.html"
     }
   ],

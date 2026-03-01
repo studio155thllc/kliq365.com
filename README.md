@@ -2,7 +2,7 @@
 
 **Host:** [Vercel](https://vercel.com) · **Domain:** [kliq365.com](https://kliq365.com) (GoDaddy)
 
-This project runs on **Vercel** with no Base44 dependency. Edit the code locally; push to `main` or run `npm run deploy` to publish. See **Publish your changes** below.
+This project runs on **Vercel** with no external vendor dependency. Edit the code locally; push to `main` or run `npm run deploy` to publish. See **Publish your changes** below.
 
 ## 🚀 Overview
 
@@ -58,7 +58,7 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000). No `.env` or Base44 config required for local run.
+   Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run.
 
 4. **Build for production**
    ```bash

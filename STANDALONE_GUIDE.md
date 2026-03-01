@@ -1,8 +1,8 @@
-# 🎉 KLIQ365 - STANDALONE VERSION (No Base44!)
+# 🎉 KLIQ365 - STANDALONE VERSION (No vendor lock‑in!)
 
 ## ✅ What Changed?
 
-I've completely removed all Base44 dependencies and integrations! Your platform is now **100% standalone** and can run with any backend you choose.
+All legacy vendor dependencies and integrations have been removed. Your platform is now **100% standalone** and can run with any backend you choose.
 
 ## 🚀 Quick Start (2 Options)
 
@@ -50,7 +50,7 @@ I've completely removed all Base44 dependencies and integrations! Your platform 
 ### Frontend (React + Vite)
 - ✅ All 90+ pages and features
 - ✅ Complete UI components
-- ✅ No Base44 dependencies
+- ✅ No external vendor dependencies
 - ✅ Works with any backend
 
 ### Backend (Express.js)
@@ -253,7 +253,7 @@ AWS_SECRET_KEY=your-aws-secret
 
 ## 📊 Features Status
 
-All features work exactly the same, just without Base44:
+All features work exactly the same, just without the previous vendor platform:
 
 ✅ Social Feed & Posts
 ✅ Live Streaming  
@@ -326,7 +326,7 @@ kill -9 <PID>
 
 ## 🎉 You're Free!
 
-No more Base44 dependencies or vendor lock-in. You have complete control over:
+No more external platform dependencies or vendor lock-in. You have complete control over:
 - ✅ Your backend
 - ✅ Your database
 - ✅ Your file storage

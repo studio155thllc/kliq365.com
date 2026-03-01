@@ -1,5 +1,5 @@
 /**
- * KLIQ365 ad campaigns - imported from Base44 AdCampaign entity.
+ * KLIQ365 ad campaigns - imported from legacy AdCampaign seed data.
  * Schema: advertiser_email, campaign_name, objective, status, budget, targeting, etc.
  */
 export const seedAdCampaigns = [];

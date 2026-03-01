@@ -1,9 +1,6 @@
 /**
- * Standalone API client - replaces Base44.
+ * Standalone API client for KLIQ365.
  * Talks to backend/server.js (Express) or any REST API.
- * 
- * Usage: import { base44 } from '@/api/base44Client';
- * (base44Client.js re-exports this for compatibility)
  */
 
 // Always use the canonical non-www origin to avoid CORS issues
@@ -45,7 +42,7 @@ async function request(method, path, body) {
   return data;
 }
 
-// Entity proxy: base44.entities.Post.create({...}) -> POST /api/post
+// Entity proxy: apiClient.entities.Post.create({...}) -> POST /api/post
 function entityProxy(name) {
   const singular = name.toLowerCase();
   const path = singular === 'user' ? 'user' : singular;
@@ -70,27 +67,12 @@ const entities = new Proxy({}, {
   }
 });
 
-// Functions: base44.functions.invoke('exportUsers') -> GET /api/base44/users
-const FUNCTION_ROUTES = {
-  exportUsers: { method: 'GET', path: '/base44/users' },
-};
-async function invokeFunction(name) {
-  const route = FUNCTION_ROUTES[name];
-  if (!route) throw new Error(`Unknown function: ${name}`);
-  const base = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
-  const url = `${base}/api${route.path}`;
-  const res = await fetch(url, { method: route.method, headers: getHeaders() });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data.message || data.error || `Function ${name} failed: ${res.status}`);
-    err.status = res.status;
-    err.data = data;
-    throw err;
-  }
-  return { data };
+// Generic function invocation: POST /api/functions/invoke on the backend
+async function invokeFunction(name, params = {}) {
+  return request('POST', '/functions/invoke', { function: name, params });
 }
 
-// Upload: base44.integrations.Core.UploadFile({ file })
+// Upload helper used by profile/media flows
 async function uploadFile({ file }) {
   const url = `${API_URL.replace(/\/api\/?$/, '')}/api/upload`;
   const formData = new FormData();
@@ -104,7 +86,7 @@ async function uploadFile({ file }) {
   return { file_url: data.url || data.file_url || data.path };
 }
 
-const base44 = {
+const apiClient = {
   auth: {
     me: () => request('GET', '/auth/me'),
     register: (data) => request('POST', '/auth/register', data),
@@ -119,14 +101,12 @@ const base44 = {
   },
   entities,
   functions: {
-    invoke: (name) => invokeFunction(name),
+    invoke: (name, params) => invokeFunction(name, params),
   },
-  integrations: {
-    Core: {
-      UploadFile: uploadFile
-    }
-  }
+  upload: {
+    file: uploadFile,
+  },
 };
 
-export { base44 };
-export default base44;
+export { apiClient };
+export default apiClient;

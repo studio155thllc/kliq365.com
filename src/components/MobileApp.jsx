@@ -42,13 +42,14 @@ const MobileApp = () => {
   
   const user = useSyncStore((state) => state.user);
   const realUsers = useSyncStore((state) => state.realUsers) || [];
+  const postComments = useSyncStore((state) => state.postComments) || {};
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
   const posts = useSyncStore((state) => state.posts);
-  const base44Posts = useSyncStore((state) => state.base44Posts) || [];
+  const remotePosts = useSyncStore((state) => state.remotePosts) || [];
   const addPost = useSyncStore((state) => state.addPost);
   const updatePost = useSyncStore((state) => state.updatePost);
 
@@ -70,8 +71,25 @@ const MobileApp = () => {
 
   const stories = getUsersAsStories(user?.avatar, 6);
 
-  // Real posts only — no mock/demo content
-  const feedPosts = [...base44Posts, ...posts];
+  // Real posts only — sort newest first (Facebook-style)
+  const sortByTime = (a, b) => {
+    const normalizeTime = (post) => {
+      if (post?.createdAt) {
+        if (typeof post.createdAt === 'number') return post.createdAt;
+        const parsed = Date.parse(post.createdAt);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      if (typeof post?.id === 'string' && post.id.startsWith('post-')) {
+        const num = parseInt(post.id.replace('post-', ''), 10);
+        if (!Number.isNaN(num)) return num;
+      }
+      return 0;
+    };
+    const ta = normalizeTime(a);
+    const tb = normalizeTime(b);
+    return tb - ta;
+  };
+  const feedPosts = [...remotePosts, ...posts].sort(sortByTime);
 
   // No mock reels — real uploads will populate this
   const reels = [];
@@ -192,16 +210,19 @@ const MobileApp = () => {
         </div>
 
         <div className="pb-24">
-          {feedPosts.map((post) => {
+          {feedPosts.map((post, index) => {
             const isLiked = likedPosts.has(post.id);
             const isSaved = savedPosts.has(post.id);
             return (
               <motion.div
                 key={post.id}
-                className="mb-4"
+                className="mb-4 px-3"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.05 }}
               >
+                <div className="p-[1px] rounded-3xl bg-gradient-to-br from-indigo-500/40 via-purple-500/30 to-pink-500/40 shadow-[0_12px_35px_rgba(15,23,42,0.7)]">
+                  <div className="rounded-[1.4rem]" style={{ background: theme.bgSecondary, border: `1px solid ${theme.border}` }}>
                 <div className="px-4 py-2 flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <Link to={post.user?.username ? `/user/${post.user.username}` : '#'} className="flex items-center gap-3">
@@ -253,7 +274,9 @@ const MobileApp = () => {
                   </div>
                   <p className="font-semibold text-sm mb-1" style={{ color: theme.text }}>{(isLiked ? post.likes + 1 : post.likes).toLocaleString()} likes</p>
                   <p className="text-sm" style={{ color: theme.text }}><span className="font-semibold">{post.user.username}</span> {post.content}</p>
-                  <button className="text-sm mt-1" style={{ color: theme.textMuted }}>View all {post.comments.toLocaleString()} comments</button>
+                  <button className="text-sm mt-1" style={{ color: theme.textMuted }}>View all {(post.comments ?? 0).toLocaleString()} comments</button>
+                </div>
+                  </div>
                 </div>
               </motion.div>
             );

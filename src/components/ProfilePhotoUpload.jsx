@@ -1,5 +1,5 @@
 /**
- * Profile photo upload - like Base44. Users can upload their own avatar.
+ * Profile photo upload. Users can upload their own avatar.
  * Uses uploadFile (Vercel Blob or backend) and updates syncStore.
  */
 import { useRef, useState } from 'react';

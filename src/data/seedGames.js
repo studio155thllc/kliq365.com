@@ -1,6 +1,5 @@
 /**
- * KLIQ365 games - imported from Base44.
- * Run: node scripts/importGamesFromBase44.js (with BASE44_ACCESS_TOKEN or --file=)
+ * KLIQ365 games - imported from legacy game seed data.
  */
 export const seedGames = [
   {

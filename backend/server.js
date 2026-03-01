@@ -1,4 +1,4 @@
-// Simple Express Backend - Replaces Base44
+// Simple Express Backend for KLIQ365
 // Run with: npm run backend (from project root) or npm start (from backend/)
 const express = require('express');
 const cors = require('cors');
@@ -7,6 +7,7 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const prisma = require('./prismaClient');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -33,6 +34,7 @@ const storage = multer.diskStorage({
 const upload = multer({ storage });
 
 const db = {
+  // In-memory fallback store for entities not yet migrated to Postgres.
   users: [],
   posts: [],
   comments: [],
@@ -54,14 +56,23 @@ const db = {
   jobPostingDrafts: [],
 };
 
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return res.status(401).json({ message: 'No token provided' });
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
     req.userId = decoded.userId;
-    req.user = db.users.find(u => u.id === decoded.userId);
-    if (!req.user) return res.status(401).json({ message: 'User not found' });
+
+    let user = null;
+    if (prisma) {
+      user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    } else {
+      user = db.users.find(u => u.id === decoded.userId);
+    }
+
+    if (!user) return res.status(401).json({ message: 'User not found' });
+
+    req.user = user;
     next();
   } catch {
     return res.status(401).json({ message: 'Invalid token' });
@@ -71,22 +82,55 @@ const authMiddleware = (req, res, next) => {
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { email, password, name, username } = req.body;
-    if (db.users.find(u => u.email === email)) {
+
+    // Check for existing user
+    if (prisma) {
+      const existing = await prisma.user.findUnique({ where: { email } });
+      if (existing) {
+        return res.status(400).json({ message: 'User already exists' });
+      }
+    } else if (db.users.find(u => u.email === email)) {
       return res.status(400).json({ message: 'User already exists' });
     }
+
     const hashedPassword = await bcrypt.hash(password, 10);
-    const user = {
-      id: Date.now().toString(),
-      email,
-      password: hashedPassword,
-      name: name || email.split('@')[0],
-      username: username || email.split('@')[0],
-      full_name: name || email.split('@')[0],
-      bio: '',
-      avatar: '',
-      created_at: new Date().toISOString(),
-    };
-    db.users.push(user);
+    const baseName = name || email.split('@')[0];
+    const baseUsername = username || email.split('@')[0];
+
+    let user;
+    if (prisma) {
+      user = await prisma.user.create({
+        data: {
+          email,
+          password: hashedPassword,
+          name: baseName,
+          username: baseUsername,
+          full_name: baseName,
+          bio: '',
+          avatar: '',
+          role: 'user',
+          verified: false,
+        },
+      });
+    } else {
+      user = {
+        id: Date.now().toString(),
+        email,
+        password: hashedPassword,
+        name: baseName,
+        username: baseUsername,
+        full_name: baseName,
+        bio: '',
+        avatar: '',
+        created_at: new Date().toISOString(),
+      };
+    }
+
+    // Mirror into in-memory db for features still using it
+    if (!db.users.find(u => u.email === user.email)) {
+      db.users.push({ ...user });
+    }
+
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
     const { password: _, ...out } = user;
     res.json({ token, user: out });
@@ -98,7 +142,14 @@ app.post('/api/auth/register', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    const user = db.users.find(u => u.email === email);
+
+    let user;
+    if (prisma) {
+      user = await prisma.user.findUnique({ where: { email } });
+    } else {
+      user = db.users.find(u => u.email === email);
+    }
+
     if (!user || !(await bcrypt.compare(password, user.password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
@@ -184,71 +235,128 @@ app.post('/api/upload', authMiddleware, upload.single('file'), (req, res) => {
 
 app.get('/api/users', (req, res) => {
   // Public: list all users (profiles only, no passwords)
-  const users = db.users.map(({ password, ...u }) => u);
-  res.json(users);
+  if (prisma) {
+    prisma.user.findMany()
+      .then((users) => {
+        const safe = users.map(({ password, ...u }) => u);
+        res.json(safe);
+      })
+      .catch((err) => {
+        console.error('Failed to list users from database:', err.message);
+        const fallback = db.users.map(({ password, ...u }) => u);
+        res.json(fallback);
+      });
+  } else {
+    const users = db.users.map(({ password, ...u }) => u);
+    res.json(users);
+  }
 });
 
 app.post('/api/functions/invoke', authMiddleware, (req, res) => {
   const { function: fnName, params = {} } = req.body;
+
+  // Restrict sensitive functions to admins only
+  if (fnName === 'exportUsers' && req.user?.role !== 'admin') {
+    return res.status(403).json({ message: 'Forbidden' });
+  }
+
   const fns = {
     getRecommendedContent: () => db.posts.slice(0, params.limit || 10),
     processVideoUpload: () => ({ success: true, videoId: Date.now().toString() }),
     analyzePostContent: () => ({ success: true, analysis: { sentiment: 'positive' } }),
+    exportUsers: () => {
+      // Admin export of core platform data – exclude passwords
+      const users = db.users.map(({ password, ...u }) => u);
+      const posts = db.posts;
+      const stories = db.stories || [];
+      const groups = db.groups;
+      const jobs = db.jobs;
+      const adCampaigns = db.adCampaigns;
+      const chessGames = db.chessGames;
+      const chessInvites = db.chessInvites;
+      const chessMessages = db.chessMessages;
+
+      return {
+        meta: {
+          exportedAt: new Date().toISOString(),
+          counts: {
+            users: users.length,
+            posts: posts.length,
+            stories: stories.length,
+            groups: groups.length,
+            jobs: jobs.length,
+            adCampaigns: adCampaigns.length,
+            chessGames: chessGames.length,
+            chessInvites: chessInvites.length,
+            chessMessages: chessMessages.length,
+          },
+        },
+        users,
+        posts,
+        stories,
+        groups,
+        jobs,
+        adCampaigns,
+        chessGames,
+        chessInvites,
+        chessMessages,
+      };
+    },
   };
   if (fns[fnName]) res.json(fns[fnName](params));
   else res.status(404).json({ message: 'Function not found' });
 });
 
-// Seed chess games/invites from Base44 import (if seed files exist)
+// Seed chess games/invites from seed files (if they exist)
 function seedChessDataIfFilesExist() {
   try {
     const gamesPath = path.join(__dirname, 'seedChessGames.json');
     if (fs.existsSync(gamesPath) && db.chessGames.length === 0) {
       const seed = JSON.parse(fs.readFileSync(gamesPath, 'utf8'));
       db.chessGames.push(...seed);
-      console.log(`✅ Seeded ${seed.length} chess games from Base44`);
+      console.log(`✅ Seeded ${seed.length} chess games from seed data`);
     }
     const invitesPath = path.join(__dirname, 'seedChessInvites.json');
     if (fs.existsSync(invitesPath) && db.chessInvites.length === 0) {
       const seed = JSON.parse(fs.readFileSync(invitesPath, 'utf8'));
       db.chessInvites.push(...seed);
-      console.log(`✅ Seeded ${seed.length} chess invites from Base44`);
+      console.log(`✅ Seeded ${seed.length} chess invites from seed data`);
     }
     const messagesPath = path.join(__dirname, 'seedChessMessages.json');
     if (fs.existsSync(messagesPath) && db.chessMessages.length === 0) {
       const seed = JSON.parse(fs.readFileSync(messagesPath, 'utf8'));
       db.chessMessages.push(...seed);
-      console.log(`✅ Seeded ${seed.length} chess messages from Base44`);
+      console.log(`✅ Seeded ${seed.length} chess messages from seed data`);
     }
     const adCampaignsPath = path.join(__dirname, 'seedAdCampaigns.json');
     if (fs.existsSync(adCampaignsPath) && db.adCampaigns.length === 0) {
       const seed = JSON.parse(fs.readFileSync(adCampaignsPath, 'utf8'));
       db.adCampaigns.push(...seed);
-      console.log(`✅ Seeded ${seed.length} ad campaigns from Base44`);
+      console.log(`✅ Seeded ${seed.length} ad campaigns from seed data`);
     }
     const jobListingsPath = path.join(__dirname, 'seedJobListings.json');
     if (fs.existsSync(jobListingsPath) && db.jobs.length === 0) {
       const seed = JSON.parse(fs.readFileSync(jobListingsPath, 'utf8'));
       db.jobs.push(...seed);
-      console.log(`✅ Seeded ${seed.length} job listings from Base44`);
+      console.log(`✅ Seeded ${seed.length} job listings from seed data`);
     }
     const jobTemplatesPath = path.join(__dirname, 'seedJobTemplates.json');
     if (fs.existsSync(jobTemplatesPath) && db.jobTemplates.length === 0) {
       const seed = JSON.parse(fs.readFileSync(jobTemplatesPath, 'utf8'));
       db.jobTemplates.push(...seed);
-      console.log(`✅ Seeded ${seed.length} job templates from Base44`);
+      console.log(`✅ Seeded ${seed.length} job templates from seed data`);
     }
     const jobPostingDraftsPath = path.join(__dirname, 'seedJobPostingDrafts.json');
     if (fs.existsSync(jobPostingDraftsPath) && db.jobPostingDrafts.length === 0) {
       const seed = JSON.parse(fs.readFileSync(jobPostingDraftsPath, 'utf8'));
       db.jobPostingDrafts.push(...seed);
-      console.log(`✅ Seeded ${seed.length} job posting drafts from Base44`);
+      console.log(`✅ Seeded ${seed.length} job posting drafts from seed data`);
     }
     const groupsPath = path.join(__dirname, 'seedGroups.json');
     if (fs.existsSync(groupsPath) && db.groups.length === 0) {
       const seed = JSON.parse(fs.readFileSync(groupsPath, 'utf8'));
       db.groups.push(...seed);
-      console.log(`✅ Seeded ${seed.length} groups from Base44`);
+      console.log(`✅ Seeded ${seed.length} groups from seed data`);
     }
   } catch (_) {}
 }
@@ -256,7 +364,12 @@ function seedChessDataIfFilesExist() {
 // Seed users from KLIQ365 community (on startup, if db is empty)
 const DEFAULT_SEED_PASSWORD = 'Kliq365!';
 async function seedUsersIfEmpty() {
-  if (db.users.length > 0) return;
+  if (prisma) {
+    const count = await prisma.user.count().catch(() => 0);
+    if (count > 0) return;
+  } else if (db.users.length > 0) {
+    return;
+  }
   try {
     const seedPath = path.join(__dirname, 'seedUsers.json');
     if (!fs.existsSync(seedPath)) return;
@@ -264,8 +377,7 @@ async function seedUsersIfEmpty() {
     const hashed = await bcrypt.hash(DEFAULT_SEED_PASSWORD, 10);
     for (const u of seed) {
       const email = u.email || `${u.username}@kliq365.local`;
-      if (db.users.some((x) => x.email === email || x.id === u.id)) continue;
-      db.users.push({
+      const baseUser = {
         id: u.id,
         email,
         password: hashed,
@@ -273,11 +385,33 @@ async function seedUsersIfEmpty() {
         username: u.username,
         full_name: u.displayName || u.name,
         avatar: u.avatar || '',
-        coverPhotoUrl: u.coverPhotoUrl || '',
         role: u.role || 'user',
         verified: !!u.verified,
         created_at: new Date().toISOString(),
-      });
+      };
+
+      if (prisma) {
+        // Upsert into Postgres
+        // eslint-disable-next-line no-await-in-loop
+        await prisma.user.upsert({
+          where: { email },
+          create: {
+            email: baseUser.email,
+            password: baseUser.password,
+            name: baseUser.name,
+            username: baseUser.username,
+            full_name: baseUser.full_name,
+            avatar: baseUser.avatar,
+            role: baseUser.role,
+            verified: baseUser.verified,
+          },
+          update: {},
+        });
+      }
+
+      if (!db.users.some((x) => x.email === email || x.id === u.id)) {
+        db.users.push(baseUser);
+      }
     }
     console.log(`✅ Seeded ${db.users.length} users from KLIQ365 community (default password: ${DEFAULT_SEED_PASSWORD})`);
   } catch (err) {

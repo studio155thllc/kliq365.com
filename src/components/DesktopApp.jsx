@@ -69,13 +69,15 @@ const DesktopApp = () => {
   const user = useSyncStore((state) => state.user);
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const storePosts = useSyncStore((state) => state.posts);
-  const base44Posts = useSyncStore((state) => state.base44Posts) || [];
+  const remotePosts = useSyncStore((state) => state.remotePosts) || [];
   const profileShowcase = useSyncStore((state) => state.profileShowcase);
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const likedPosts = new Set(likedPostIds);
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const addPost = useSyncStore((state) => state.addPost);
   const updatePost = useSyncStore((state) => state.updatePost);
+  const addComment = useSyncStore((state) => state.addComment);
+  const postComments = useSyncStore((state) => state.postComments) || {};
   const pinPost = useSyncStore((state) => state.pinPost);
   const unpinPost = useSyncStore((state) => state.unpinPost);
   const updateUser = useSyncStore((state) => state.updateUser);
@@ -106,8 +108,25 @@ const DesktopApp = () => {
   // Stories from seed users (KLIQ365 community)
   const stories = getUsersAsStories(user?.avatar);
 
-  // Real posts only — no sample/demo content
-  const postsRaw = [...base44Posts, ...storePosts];
+  // Real posts only — no sample/demo content; sort newest first (Facebook-style)
+  const sortByTime = (a, b) => {
+    const normalizeTime = (post) => {
+      if (post?.createdAt) {
+        if (typeof post.createdAt === 'number') return post.createdAt;
+        const parsed = Date.parse(post.createdAt);
+        if (!Number.isNaN(parsed)) return parsed;
+      }
+      if (typeof post?.id === 'string' && post.id.startsWith('post-')) {
+        const num = parseInt(post.id.replace('post-', ''), 10);
+        if (!Number.isNaN(num)) return num;
+      }
+      return 0;
+    };
+    const ta = normalizeTime(a);
+    const tb = normalizeTime(b);
+    return tb - ta;
+  };
+  const postsRaw = [...remotePosts, ...storePosts].sort(sortByTime);
   const posts = feedMode === 'following'
     ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
     : postsRaw;
@@ -220,22 +239,26 @@ const DesktopApp = () => {
     );
   };
 
-  // Enhanced Post Card Component
+  // Enhanced Post Card Component (Facebook-style: like, comment, share)
   const PostCard = ({ post, index }) => {
     const [showComments, setShowComments] = useState(false);
+    const [commentText, setCommentText] = useState('');
     const [isMuted, setIsMuted] = useState(true);
     const isLiked = likedPosts.has(post.id);
     const isSaved = savedPosts.has(post.id);
     const isPinned = profileShowcase?.pinned_posts?.includes(post.id);
     const isOwnPost = post.user?.username === user?.username;
+    const comments = postComments[post.id] || [];
 
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.1 }}
-        className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} overflow-hidden hover:shadow-2xl hover:shadow-indigo-500/10 transition-all duration-300`}
+        transition={{ delay: index * 0.06 }}
+        className="relative"
       >
+        <div className="p-[1px] rounded-[30px] bg-gradient-to-br from-indigo-600/40 via-purple-500/30 to-cyan-400/40 shadow-[0_18px_45px_rgba(15,23,42,0.65)] hover:shadow-[0_24px_65px_rgba(30,64,175,0.85)] transition-all duration-500">
+          <div className={`${theme.bgCard} backdrop-blur-2xl rounded-[26px] border ${theme.border} overflow-hidden`}>
         {/* Post Header */}
         <div className="p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -304,7 +327,9 @@ const DesktopApp = () => {
 
         {/* Post Content */}
         <div className="px-4 pb-3">
-          <p className={`${theme.text} text-[15px] leading-relaxed`}>{post.content}</p>
+          <p className={`${theme.text} text-[15px] leading-relaxed`}>
+            {post.content}
+          </p>
         </div>
 
         {/* Post Media */}
@@ -376,9 +401,19 @@ const DesktopApp = () => {
                 <MessageCircle className={`w-6 h-6 ${theme.textSecondary}`} />
               </motion.button>
               <motion.button
+                onClick={() => {
+                  const base = typeof window !== 'undefined' ? window.location.origin : 'https://kliq365.com';
+                  const url = `${base}/?post=${encodeURIComponent(String(post.id))}`;
+                  if (navigator.share) {
+                    navigator.share({ title: 'Post on Kliq365', url, text: post.content?.slice(0, 100) }).catch(() => { navigator.clipboard?.writeText(url); });
+                  } else {
+                    navigator.clipboard?.writeText(url);
+                  }
+                }}
                 className={`p-2.5 rounded-full ${theme.hover} transition-colors`}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
+                title="Share post"
               >
                 <Send className={`w-6 h-6 ${theme.textSecondary}`} />
               </motion.button>
@@ -459,8 +494,67 @@ const DesktopApp = () => {
               onClick={() => setShowComments(!showComments)}
               className={`text-sm ${theme.textMuted} hover:${theme.textSecondary} transition-colors`}
             >
-              View all {post.comments.toLocaleString()} comments
+              View all {(post.comments ?? 0).toLocaleString()} comments
             </button>
+            {/* Comments section (Facebook-style) */}
+            {showComments && (
+              <div className={`mt-4 pt-4 border-t ${theme.border}`}>
+                {comments.length > 0 && (
+                  <div className="space-y-3 mb-4 max-h-48 overflow-y-auto">
+                    {comments.map((c) => (
+                      <div key={c.id} className="flex gap-3">
+                        <img src={c.user?.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                        <div className={`flex-1 min-w-0 rounded-2xl px-3 py-2 ${darkMode ? 'bg-white/5' : 'bg-gray-100'}`}>
+                          <p className={`text-sm font-semibold ${theme.text}`}>{c.user?.name}</p>
+                          <p className={`text-sm ${theme.text}`}>{c.text}</p>
+                          <p className={`text-xs mt-1 ${theme.textMuted}`}>{c.timestamp}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <img src={user?.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                  <input
+                    type="text"
+                    placeholder="Write a comment..."
+                    value={commentText}
+                    onChange={(e) => setCommentText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && commentText.trim()) {
+                        addComment(post.id, {
+                          id: `c-${Date.now()}`,
+                          user: { name: user?.name ?? '', username: user?.username ?? '', avatar: user?.avatar },
+                          text: commentText.trim(),
+                          timestamp: 'Just now',
+                        });
+                        setCommentText('');
+                      }
+                    }}
+                    className={`flex-1 px-3 py-2 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 ${darkMode ? 'bg-white/5 text-white placeholder-gray-400' : 'bg-gray-100 text-gray-900 placeholder-gray-500'}`}
+                  />
+                  <motion.button
+                    onClick={() => {
+                      if (commentText.trim()) {
+                        addComment(post.id, {
+                          id: `c-${Date.now()}`,
+                          user: { name: user?.name ?? '', username: user?.username ?? '', avatar: user?.avatar },
+                          text: commentText.trim(),
+                          timestamp: 'Just now',
+                        });
+                        setCommentText('');
+                      }
+                    }}
+                    disabled={!commentText.trim()}
+                    className={`px-4 py-2 rounded-xl font-semibold text-sm ${commentText.trim() ? 'bg-indigo-500 text-white' : theme.textMuted + ' opacity-50'}`}
+                  >
+                    Comment
+                  </motion.button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
           </div>
         </div>
       </motion.div>
@@ -1896,8 +1990,10 @@ const DesktopApp = () => {
             <motion.button
               onClick={() => {
                 if (createPostContent.trim()) {
+                  const now = Date.now();
                   addPost({
-                    id: `post-${Date.now()}`,
+                    id: `post-${now}`,
+                    createdAt: now,
                     user: { name: user?.name ?? '', username: user?.username ?? 'user', avatar: user?.avatar, verified: user?.verified },
                     content: createPostContent.trim(),
                     media: [],

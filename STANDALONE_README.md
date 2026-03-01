@@ -34,12 +34,11 @@ Visit http://localhost:5173
 
 - **[STANDALONE_GUIDE.md](./STANDALONE_GUIDE.md)** - Complete setup guide
 - **[START_HERE.md](./START_HERE.md)** - Get started in 3 steps
-- **[MIGRATION_FROM_BASE44.md](./MIGRATION_FROM_BASE44.md)** - What changed
 
 ## 🎯 What Makes This Special?
 
-✅ **No Base44** - Completely standalone
-✅ **No Vendor Lock-in** - Use any backend you want
+✅ **No external vendor** - Completely standalone  
+✅ **No Vendor Lock-in** - Use any backend you want  
 ✅ **Production Ready** - 90+ pages, 200+ components
 ✅ **Fully Customizable** - Your code, your rules
 ✅ **Modern Stack** - React, Tailwind, Express
@@ -79,4 +78,4 @@ Open source - customize and use however you want!
 
 ---
 
-**Made with ❤️ - No Base44, No Dependencies, No Limits!**
+**Made with ❤️ – No vendor lock‑in, no limits!**
