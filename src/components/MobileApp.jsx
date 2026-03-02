@@ -36,6 +36,9 @@ const MobileApp = () => {
   const navigate = useNavigate();
   const activeTab = pathToPage(location.pathname);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
+  const chatUsername = location.pathname.startsWith('/messages/')
+    ? location.pathname.replace(/^\/messages\//, '').split('/')[0]
+    : null;
   const [darkMode] = useState(true);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showMessages, setShowMessages] = useState(false);
@@ -864,28 +867,135 @@ const MobileApp = () => {
             <p className="text-xs" style={{ color: theme.textMuted }}>Add friends to start chatting!</p>
           </div>
         ) : messages.map((msg) => (
-          <Link key={msg.id} to={msg.username ? `/user/${msg.username}` : '#'} className="block">
-          <motion.div
-            className="px-4 py-3 flex items-center gap-3"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            <div className="relative">
-              <img src={msg.avatar} alt="" className="w-14 h-14 rounded-full" />
-              {msg.online && <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2" style={{ background: '#10b981', borderColor: theme.bg }} />}
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between"><span className="font-semibold text-sm" style={{ color: theme.text }}>{msg.user}</span><span className="text-xs" style={{ color: theme.textMuted }}>{msg.time}</span></div>
-              <p className="text-sm truncate" style={{ color: msg.unread ? theme.text : theme.textMuted }}>{msg.lastMessage}</p>
-            </div>
-            {msg.unread > 0 && <div className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>{msg.unread}</div>}
-          </motion.div>
+          <Link key={msg.id} to={msg.username ? `/messages/${msg.username}` : '#'} className="block">
+            <motion.div
+              className="px-4 py-3 flex items-center gap-3"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              whileTap={{ scale: 0.98 }}
+            >
+              <div className="relative">
+                <img src={msg.avatar} alt="" className="w-14 h-14 rounded-full" />
+                {msg.online && <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2" style={{ background: '#10b981', borderColor: theme.bg }} />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-sm" style={{ color: theme.text }}>{msg.user}</span>
+                  <span className="text-xs" style={{ color: theme.textMuted }}>{msg.time}</span>
+                </div>
+                <p className="text-sm truncate" style={{ color: msg.unread ? theme.text : theme.textMuted }}>{msg.lastMessage}</p>
+              </div>
+              {msg.unread > 0 && (
+                <div
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold text-white"
+                  style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                >
+                  {msg.unread}
+                </div>
+              )}
+            </motion.div>
           </Link>
         ))}
       </div>
     </div>
   );
+
+  const ChatThreadScreen = () => {
+    const [draft, setDraft] = useState('');
+    const [localMessages, setLocalMessages] = useState([]);
+
+    if (!chatUsername) {
+      return (
+        <div className="h-full flex items-center justify-center px-4" style={{ background: theme.bg }}>
+          <p className="text-sm text-center" style={{ color: theme.textMuted }}>No conversation selected.</p>
+        </div>
+      );
+    }
+
+    const thread = messages.find((m) => m.username === chatUsername) || null;
+    const displayName = thread?.user || `@${chatUsername}`;
+    const avatar = thread?.avatar || '/kliq365_logo.png';
+
+    const handleSend = () => {
+      if (!draft.trim()) return;
+      const next = {
+        id: Date.now(),
+        fromSelf: true,
+        text: draft.trim(),
+        ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      };
+      setLocalMessages((prev) => [...prev, next]);
+      setDraft('');
+    };
+
+    return (
+      <div className="h-full flex flex-col" style={{ background: theme.bg }}>
+        <StatusBar />
+        <div className="px-4 py-3 flex items-center justify-between border-b" style={{ borderColor: theme.border }}>
+          <div className="flex items-center gap-3">
+            <button onClick={() => navigate('/messages')} className="p-1">
+              <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
+            </button>
+            <div className="flex items-center gap-2">
+              <div className="w-9 h-9 rounded-full overflow-hidden">
+                <img src={avatar} alt={displayName} className="w-full h-full object-cover" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold" style={{ color: theme.text }}>{displayName}</p>
+                <p className="text-[11px]" style={{ color: theme.textMuted }}>Tap to view profile</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto px-4 py-3 scrollbar-hide" style={{ background: theme.bgSecondary }}>
+          {localMessages.length === 0 ? (
+            <div className="h-full flex items-center justify-center">
+              <p className="text-sm text-center" style={{ color: theme.textMuted }}>
+                Start a private conversation with {displayName}.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {localMessages.map((m) => (
+                <div key={m.id} className="flex justify-end">
+                  <div
+                    className="max-w-[75%] rounded-2xl px-3 py-2 text-sm"
+                    style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff' }}
+                  >
+                    <p>{m.text}</p>
+                    <p className="text-[10px] mt-0.5 text-white/70 text-right">{m.ts}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="px-3 py-2 border-t" style={{ borderColor: theme.border, background: theme.bgSecondary }}>
+          <div className="flex items-center gap-2">
+            <button className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
+              <PlusSquare className="w-5 h-5" style={{ color: theme.textMuted }} />
+            </button>
+            <input
+              type="text"
+              placeholder="Message..."
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="flex-1 py-2 px-3 rounded-full text-sm outline-none"
+              style={{ background: 'rgba(255,255,255,0.06)', color: theme.text, border: `1px solid ${theme.border}` }}
+            />
+            <button
+              onClick={handleSend}
+              disabled={!draft.trim()}
+              className="p-2 rounded-full disabled:opacity-40"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            >
+              <Send className="w-5 h-5 text-white" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  };
 
   const allGroupsForMobile = [...storeGroups.map((g) => ({ ...g, slug: g.slug || g.name?.toLowerCase().replace(/\s+/g, '-') })), ...seedGroups];
   const filteredGroups = groupsFilter === 'all' ? allGroupsForMobile
@@ -1077,7 +1187,7 @@ const MobileApp = () => {
       case 'discover': return <DiscoverScreen />;
       case 'reels': return <ReelsScreen />;
       case 'profile': return <ProfileScreen />;
-      case 'messages': return <MessagesScreen />;
+      case 'messages': return chatUsername ? <ChatThreadScreen /> : <MessagesScreen />;
       case 'notifications': return <NotificationsScreen />;
       case 'groups': return <GroupsScreen />;
       default: return <HomeScreen />;
