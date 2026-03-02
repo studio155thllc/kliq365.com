@@ -14,10 +14,21 @@ Allow: /reels
 Allow: /live
 Allow: /kliqtube
 Allow: /studio
+Allow: /collections
+Allow: /kliq-pro
+Allow: /dating
+Allow: /games
 Allow: /privacy
+Allow: /consumer-health-privacy
 Allow: /terms
 Allow: /community
 Allow: /help
+Allow: /careers
+Allow: /advertising
+Allow: /ad-choices
+Allow: /cookies
+Allow: /copyright
+Allow: /more
 
 # Disallow private/authenticated areas
 Disallow: /admin/
