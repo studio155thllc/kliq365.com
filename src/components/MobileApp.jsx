@@ -65,6 +65,11 @@ const MobileApp = () => {
   const addPost = useSyncStore((state) => state.addPost);
   const updatePost = useSyncStore((state) => state.updatePost);
   const notifications = useSyncStore((state) => state.notifications) || [];
+  const settings = useSyncStore((state) => state.settings) || {};
+  const updateSettings = useSyncStore((state) => state.updateSettings);
+  const sessionStats = useSyncStore((state) => state.sessionStats) || { startedAt: Date.now(), mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
+  const setSessionMode = useSyncStore((state) => state.setSessionMode);
+  const incrementPostsCreatedThisSession = useSyncStore((state) => state.incrementPostsCreatedThisSession);
 
   const getUserByUsername = (username) =>
     realUsers.find((u) => (u.username || '').toLowerCase() === (username || '').toLowerCase()) ||
@@ -72,6 +77,7 @@ const MobileApp = () => {
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
   const likedPosts = new Set(likedPostIds);
   const notificationsUnread = notifications.filter((n) => !n.read).length;
+  const sessionMode = settings.sessionMode || 'explore'; // explore | deep | create
 
   const theme = darkMode ? {
     bg: '#0a0a0f',
@@ -111,7 +117,20 @@ const MobileApp = () => {
     const tb = normalizeTime(b);
     return tb - ta;
   };
-  const feedPosts = [...remotePosts, ...posts].sort(sortByTime);
+  const feedBase = [...remotePosts, ...posts].sort(sortByTime);
+
+  // Session modes:
+  // - explore: full blended feed (default)
+  // - deep: only people you follow
+  // - create: light feed (first few posts) so creation stays front-and-center
+  let feedPosts = feedBase;
+  if (sessionMode === 'deep') {
+    feedPosts = feedBase.filter(
+      (p) => p.user?.username && followingUsernames.includes(p.user.username),
+    );
+  } else if (sessionMode === 'create') {
+    feedPosts = feedBase.slice(0, 5);
+  }
 
   // No mock reels — real uploads will populate this
   const reels = [];
@@ -184,6 +203,47 @@ const MobileApp = () => {
             )}
           </Link>
         </div>
+      </div>
+
+      {/* Session mode switcher: Explore / Deep Focus / Create */}
+      <div className="px-4 pt-2 pb-1 sticky top-[52px] z-10" style={{ background: `${theme.bg}e6`, backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}>
+        <div className="inline-flex items-center justify-between w-full gap-1 rounded-2xl px-1.5 py-1.5 border border-white/10 bg-black/20">
+          {[
+            { id: 'explore', label: 'Explore', desc: 'Full feed' },
+            { id: 'deep', label: 'Deep Focus', desc: 'Following only' },
+            { id: 'create', label: 'Create Only', desc: 'Light feed' },
+          ].map((mode) => {
+            const isActive = sessionMode === mode.id;
+            return (
+              <button
+                key={mode.id}
+                type="button"
+                onClick={() => setSessionMode?.(mode.id)}
+                className={`flex-1 px-2 py-1 rounded-xl text-[11px] font-semibold transition-all ${
+                  isActive ? 'bg-white text-black shadow-sm' : 'text-[rgba(209,213,219,0.85)]'
+                }`}
+              >
+                <span>{mode.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {/* Time well spent — session stats */}
+        {(() => {
+          const mb = sessionStats.minutesByMode || { explore: 0, deep: 0, create: 0 };
+          const currentMin = (Date.now() - (sessionStats.startedAt || Date.now())) / 60000;
+          const exploreMin = (mb.explore || 0) + (sessionMode === 'explore' ? currentMin : 0);
+          const deepMin = (mb.deep || 0) + (sessionMode === 'deep' ? currentMin : 0);
+          const createMin = (mb.create || 0) + (sessionMode === 'create' ? currentMin : 0);
+          const total = exploreMin + deepMin + createMin;
+          const postsCount = sessionStats.postsCreatedThisSession || 0;
+          return (
+            <p className="text-[10px] text-center pt-1" style={{ color: theme.textMuted }}>
+              Time well spent — Explore {Math.round(exploreMin)}m · Deep {Math.round(deepMin)}m · Create {Math.round(createMin)}m
+              {postsCount > 0 && ` · ${postsCount} post${postsCount !== 1 ? 's' : ''}`}
+            </p>
+          );
+        })()}
       </div>
 
       <div className="flex-1 overflow-y-auto scrollbar-hide">
@@ -320,6 +380,8 @@ const MobileApp = () => {
               <Link to="/consumer-health-privacy" className="hover:underline" style={{ color: theme.textMuted }}>Consumer Health Privacy</Link>
               <span>·</span>
               <Link to="/terms" className="hover:underline" style={{ color: theme.textMuted }}>Terms</Link>
+              <span>·</span>
+              <Link to="/copyright" className="hover:underline" style={{ color: theme.textMuted }}>Copyright</Link>
               <span>·</span>
               <Link to="/community" className="hover:underline" style={{ color: theme.textMuted }}>Community</Link>
               <span>·</span>
@@ -1092,6 +1154,7 @@ const MobileApp = () => {
                       views: 0,
                       timestamp: 'Just now',
                     });
+                    incrementPostsCreatedThisSession?.();
                     setCreatePostContent('');
                     setShowCreatePost(false);
                   }}

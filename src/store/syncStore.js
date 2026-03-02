@@ -53,10 +53,20 @@ export const useSyncStore = create(
         notifications: true,
         sound: true,
         language: 'en',
+        // Session mode controls how the app behaves: explore | deep | create
+        sessionMode: 'explore',
       },
 
       // Liked post IDs (persists across refresh - for sample posts & store posts)
       likedPostIds: [],
+
+      // Session stats (not persisted – fresh per load). "Time well spent" metrics.
+      sessionStats: {
+        startedAt: typeof Date.now === 'function' ? Date.now() : 0,
+        mode: 'explore',
+        minutesByMode: { explore: 0, deep: 0, create: 0 },
+        postsCreatedThisSession: 0,
+      },
 
       // Comments per post: { [postId]: [{ id, user: { name, username, avatar }, text, timestamp, createdAt }] }
       postComments: {},
@@ -231,6 +241,36 @@ export const useSyncStore = create(
         settings: { ...state.settings, ...newSettings }
       })),
 
+      setSessionMode: (mode) => set((state) => {
+        const now = Date.now();
+        const prev = state.sessionStats || { startedAt: now, mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
+        const elapsedMin = (now - (prev.startedAt || now)) / 60000;
+        const currentMode = state.settings?.sessionMode || prev.mode || 'explore';
+        const minutesByMode = { ...(prev.minutesByMode || { explore: 0, deep: 0, create: 0 }) };
+        if (currentMode && typeof minutesByMode[currentMode] === 'number') {
+          minutesByMode[currentMode] = (minutesByMode[currentMode] || 0) + elapsedMin;
+        }
+        return {
+          settings: { ...state.settings, sessionMode: mode },
+          sessionStats: { ...prev, startedAt: now, mode, minutesByMode },
+        };
+      }),
+      recordSessionMinutes: () => set((state) => {
+        const now = Date.now();
+        const prev = state.sessionStats || { startedAt: now, mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
+        const currentMode = state.settings?.sessionMode || prev.mode || 'explore';
+        const elapsedMin = (now - (prev.startedAt || now)) / 60000;
+        const minutesByMode = { ...(prev.minutesByMode || { explore: 0, deep: 0, create: 0 }) };
+        if (currentMode && typeof minutesByMode[currentMode] === 'number') {
+          minutesByMode[currentMode] = (minutesByMode[currentMode] || 0) + elapsedMin;
+        }
+        return { sessionStats: { ...prev, startedAt: now, minutesByMode } };
+      }),
+      incrementPostsCreatedThisSession: () => set((state) => {
+        const prev = state.sessionStats || { startedAt: Date.now(), mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
+        return { sessionStats: { ...prev, postsCreatedThisSession: (prev.postsCreatedThisSession || 0) + 1 } };
+      }),
+
       // ProfileShowcase actions
       updateProfileShowcase: (updates) => set((state) => ({
         profileShowcase: { ...state.profileShowcase, ...updates }
@@ -290,8 +330,8 @@ export const useSyncStore = create(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
-        const { remotePosts, ...rest } = state;
-        return rest; // Don't persist remote posts – fetch on sync
+        const { remotePosts, sessionStats, ...rest } = state;
+        return rest; // Don't persist remote posts or session stats
       },
       migrate: (persistedState, version) => {
         if (!persistedState) return undefined;

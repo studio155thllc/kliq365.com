@@ -6,6 +6,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { migrateDataToDb } from './data/migrateToDb';
 import ErrorBoundary from './components/ErrorBoundary';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
 import App from './App';
 import './index.css';
 
@@ -133,9 +134,12 @@ requestAnimationFrame(() => {
     <ErrorBoundary>
       <HelmetProvider>
         <BrowserRouter>
-          <App />
-          <Analytics />
-          <SpeedInsights />
+          <>
+            <App />
+            <CookieConsentBanner />
+            <Analytics />
+            <SpeedInsights />
+          </>
         </BrowserRouter>
       </HelmetProvider>
     </ErrorBoundary>

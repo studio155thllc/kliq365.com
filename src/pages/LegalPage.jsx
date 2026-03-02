@@ -139,9 +139,48 @@ const PAGES = {
     title: 'Cookies',
     content: 'KLIQ365 uses cookies and similar technologies to improve your experience, analyze traffic, and personalize content. You can manage cookie preferences in your browser or in our Settings.',
   },
+  copyright: {
+    title: 'Copyright & DMCA Policy',
+    content: `
+      <p>KLIQ365 respects the intellectual property rights of others and expects our users to do the same. We respond to notices of alleged copyright infringement under the U.S. Digital Millennium Copyright Act (DMCA) and similar laws.</p>
+
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Filing a DMCA Takedown Notice</h2>
+      <p>If you believe that content on KLIQ365 infringes your copyright, please send a written notice to our designated agent. Your notice must include:</p>
+      <ul class="list-disc pl-6 mt-2 space-y-1">
+        <li>Identification of the copyrighted work you claim has been infringed</li>
+        <li>Identification of the material that you claim is infringing and where it is located on our service (e.g. URL or description)</li>
+        <li>Your contact information (name, address, telephone number, email)</li>
+        <li>A statement that you have a good-faith belief that use of the material is not authorized by the copyright owner</li>
+        <li>A statement, under penalty of perjury, that the information in the notice is accurate and that you are authorized to act on behalf of the copyright owner</li>
+        <li>Your physical or electronic signature</li>
+      </ul>
+      <p class="mt-4"><strong>Designated agent for DMCA notices:</strong></p>
+      <p>KLIQ365 Copyright Agent<br />
+      Email: <a href="mailto:dmca@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">dmca@kliq365.com</a><br />
+      Subject line: DMCA Takedown Notice</p>
+      <p class="mt-2">We may forward the notice and your contact information to the user who posted the content. We reserve the right to remove content and to terminate accounts of repeat infringers.</p>
+
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Counter-Notice</h2>
+      <p>If you believe your content was removed in error, you may send a counter-notice to our designated agent. It must include:</p>
+      <ul class="list-disc pl-6 mt-2 space-y-1">
+        <li>Identification of the material that was removed and where it appeared before removal</li>
+        <li>Your name, address, telephone number, and email</li>
+        <li>A statement under penalty of perjury that you have a good-faith belief the material was removed due to mistake or misidentification</li>
+        <li>Consent to the jurisdiction of the federal court in your district (or if outside the U.S., any judicial district in which we may be found)</li>
+        <li>Your physical or electronic signature</li>
+      </ul>
+      <p class="mt-4">If we receive a valid counter-notice, we may restore the content unless the original claimant files a court action. We may provide copies of notices and counter-notices to third parties.</p>
+
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Repeat Infringement</h2>
+      <p>We may terminate accounts of users who are determined to be repeat infringers. We also reserve the right to remove content and take other action without prior notice when we believe in good faith that it is necessary to prevent or stop infringement.</p>
+
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Contact</h2>
+      <p>For copyright questions (other than DMCA notices), contact <a href="mailto:legal@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">legal@kliq365.com</a>.</p>
+    `,
+  },
   more: {
     title: 'More',
-    content: 'Explore additional resources: <a href="/privacy" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Privacy</a>, <a href="/terms" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Terms</a>, <a href="/community" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Community Standards</a>, <a href="/help" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Help</a>, <a href="/careers" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Careers</a>.',
+    content: 'Explore additional resources: <a href="/privacy" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Privacy</a>, <a href="/terms" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Terms</a>, <a href="/community" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Community Standards</a>, <a href="/copyright" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Copyright/DMCA</a>, <a href="/help" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Help</a>, <a href="/careers" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Careers</a>.',
   },
 };
 

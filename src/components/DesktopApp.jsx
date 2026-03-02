@@ -61,6 +61,7 @@ const DesktopApp = () => {
   const [collectionsSave, setCollectionsSave] = useState({}); // { postId: 'videos'|'music'|'art'|'photography' }
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
+  const [showSessionStats, setShowSessionStats] = useState(false);
 
   useEffect(() => {
     setShowFullScreenProfile(location.pathname === '/profile');
@@ -85,6 +86,10 @@ const DesktopApp = () => {
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
   const realUsers = useSyncStore((state) => state.realUsers) || [];
+  const settings = useSyncStore((state) => state.settings) || {};
+  const setSessionMode = useSyncStore((state) => state.setSessionMode);
+  const sessionStats = useSyncStore((state) => state.sessionStats) || { startedAt: Date.now(), mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
+  const incrementPostsCreatedThisSession = useSyncStore((state) => state.incrementPostsCreatedThisSession);
 
   const getUserByUsername = (username) =>
     realUsers.find((u) => u.username === username) ||
@@ -127,9 +132,14 @@ const DesktopApp = () => {
     return tb - ta;
   };
   const postsRaw = [...remotePosts, ...storePosts].sort(sortByTime);
-  const posts = feedMode === 'following'
+  const sessionMode = settings.sessionMode || 'explore';
+  const posts = sessionMode === 'deep'
     ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
-    : postsRaw;
+    : sessionMode === 'create'
+      ? postsRaw.slice(0, 5)
+      : feedMode === 'following'
+        ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
+        : postsRaw;
 
   const liveStreams = [
     { id: 1, user: 'gaming_pro', title: '🔴 LIVE: Epic Battle Royale!', viewers: 15420, avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150', category: 'Gaming', thumbnail: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=600' },
@@ -1202,6 +1212,8 @@ const DesktopApp = () => {
                   <span className={theme.textMuted}>·</span>
                   <Link to="/terms" className={`hover:underline ${theme.textMuted}`}>Terms</Link>
                   <span className={theme.textMuted}>·</span>
+                  <Link to="/copyright" className={`hover:underline ${theme.textMuted}`}>Copyright</Link>
+                  <span className={theme.textMuted}>·</span>
                   <Link to="/advertising" className={`hover:underline ${theme.textMuted}`}>Advertising</Link>
                   <span className={theme.textMuted}>·</span>
                   <Link to="/ad-choices" className={`hover:underline ${theme.textMuted}`}>Ad Choices</Link>
@@ -1710,34 +1722,68 @@ const DesktopApp = () => {
               </div>
             </motion.section>
 
-            {/* Feed Toggle - Chronological (Recent vs Following) */}
+            {/* Session mode: Explore / Deep Focus / Create */}
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className={`flex gap-2 p-1 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} mb-6 w-fit`}
+              className={`flex flex-wrap items-center gap-2 mb-4 p-1 rounded-2xl ${darkMode ? 'bg-white/5' : 'bg-gray-100'} w-fit`}
             >
               {[
-                { id: 'recent', label: 'Recent', icon: Clock },
-                { id: 'following', label: 'Following', icon: Users },
+                { id: 'explore', label: 'Explore', desc: 'Full feed' },
+                { id: 'deep', label: 'Deep Focus', desc: 'Following only' },
+                { id: 'create', label: 'Create Only', desc: 'Light feed' },
               ].map((m) => (
                 <button
                   key={m.id}
-                  onClick={() => setFeedMode(m.id)}
-                  className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                    feedMode === m.id
+                  onClick={() => setSessionMode?.(m.id)}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+                    sessionMode === m.id
                       ? 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-lg shadow-indigo-500/25'
                       : `${theme.textMuted} hover:${theme.textSecondary}`
                   }`}
                 >
-                  <m.icon className="w-4 h-4" />
                   {m.label}
                 </button>
               ))}
-              <span className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-bold ml-2 flex items-center gap-1 self-center">
+              {sessionMode === 'explore' && (
+                <>
+                  <span className="w-px h-6 bg-white/20 mx-1" aria-hidden />
+                  {[
+                    { id: 'recent', label: 'Recent', icon: Clock },
+                    { id: 'following', label: 'Following', icon: Users },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      onClick={() => setFeedMode(m.id)}
+                      className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                        feedMode === m.id ? 'bg-white/15 text-white' : `${theme.textMuted} hover:${theme.textSecondary}`
+                      }`}
+                    >
+                      <m.icon className="w-3.5 h-3.5" />
+                      {m.label}
+                    </button>
+                  ))}
+                </>
+              )}
+              <button
+                onClick={() => setShowSessionStats(true)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium ml-auto ${theme.textMuted} hover:${theme.textSecondary} transition-colors`}
+                title="Time well spent"
+              >
+                <Clock className="w-3.5 h-3.5" />
+                Session
+              </button>
+              <span className="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-bold flex items-center gap-1 self-center">
                 <Shield className="w-3.5 h-3.5" />
                 Ad-Free
               </span>
             </motion.div>
+
+            {sessionMode !== 'explore' && (
+              <p className={`text-sm ${theme.textMuted} mb-4`}>
+                {sessionMode === 'deep' ? 'Showing only people you follow.' : 'Showing a short feed so you can focus on creating.'}
+              </p>
+            )}
 
             {/* Create Post Box */}
             <motion.section
@@ -2003,6 +2049,7 @@ const DesktopApp = () => {
                     views: 0,
                     timestamp: 'Just now',
                   });
+                  incrementPostsCreatedThisSession?.();
                   setCreatePostContent('');
                   setShowCreatePost(false);
                 }
@@ -2017,6 +2064,64 @@ const DesktopApp = () => {
           </div>
         </div>
       )}
+
+      {/* Session stats drawer - Time well spent */}
+      <AnimatePresence>
+        {showSessionStats && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+            onClick={() => setShowSessionStats(false)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className={`${theme.bgCard} rounded-2xl w-full max-w-sm p-6 border ${theme.border} shadow-2xl`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <h2 className={`text-lg font-bold ${theme.text}`}>Time well spent</h2>
+                <button onClick={() => setShowSessionStats(false)} className={`p-2 rounded-full ${theme.hover}`}>
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              {(() => {
+                const mb = sessionStats.minutesByMode || { explore: 0, deep: 0, create: 0 };
+                const currentMin = (Date.now() - (sessionStats.startedAt || Date.now())) / 60000;
+                const mode = settings.sessionMode || sessionStats.mode || 'explore';
+                const exploreMin = (mb.explore || 0) + (mode === 'explore' ? currentMin : 0);
+                const deepMin = (mb.deep || 0) + (mode === 'deep' ? currentMin : 0);
+                const createMin = (mb.create || 0) + (mode === 'create' ? currentMin : 0);
+                const totalMin = exploreMin + deepMin + createMin;
+                const postsCount = sessionStats.postsCreatedThisSession || 0;
+                return (
+                  <div className={`space-y-3 text-sm ${theme.textSecondary}`}>
+                    <div className="flex justify-between">
+                      <span>Explore</span>
+                      <span className={theme.text}>{Math.round(exploreMin)} min</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Deep Focus</span>
+                      <span className={theme.text}>{Math.round(deepMin)} min</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Create Only</span>
+                      <span className={theme.text}>{Math.round(createMin)} min</span>
+                    </div>
+                    <div className={`pt-3 border-t ${theme.border} flex justify-between font-medium ${theme.text}`}>
+                      <span>Total this session</span>
+                      <span>{Math.round(totalMin)} min · {postsCount} post{postsCount !== 1 ? 's' : ''}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Create Group Modal */}
       <CreateGroupModal

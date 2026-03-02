@@ -128,7 +128,7 @@ function App() {
       </Suspense>
     );
   }
-  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/more'];
+  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/copyright', '/more'];
   if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
     return (
