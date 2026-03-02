@@ -1086,7 +1086,7 @@ const MobileApp = () => {
 
   return (
     <div
-      className="w-full min-h-[100dvh] max-w-[390px] mx-auto overflow-hidden relative md:min-h-[844px] md:h-[844px] md:rounded-[2.5rem] md:my-6 md:border-[8px] md:border-[#1a1a1a]"
+      className="w-full h-full min-h-[100dvh] overflow-hidden relative md:max-w-[430px] md:mx-auto md:min-h-[844px] md:h-[844px] md:rounded-[2.5rem] md:my-6 md:border-[8px] md:border-[#1a1a1a]"
       style={{
         boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
         paddingTop: 'env(safe-area-inset-top, 0px)',
