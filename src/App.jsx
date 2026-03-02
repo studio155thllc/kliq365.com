@@ -15,6 +15,7 @@ const ChessGame = lazy(() => import('./components/games/ChessGame'));
 const GamesHub = lazy(() => import('./pages/GamesHub'));
 const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
 const StudioPage = lazy(() => import('./pages/StudioPage'));
+const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const KliqProPage = lazy(() => import('./pages/KliqProPage'));
 const DatingPage = lazy(() => import('./pages/DatingPage'));
@@ -169,6 +170,13 @@ function App() {
     return (
       <Suspense key="studio" fallback={<PageFallback />}>
         <StudioPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/studio/music' && hasEntered) {
+    return (
+      <Suspense key="studio-music" fallback={<PageFallback />}>
+        <StudioMusicPage />
       </Suspense>
     );
   }

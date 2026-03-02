@@ -25,7 +25,7 @@ const STUDIO_SECTIONS = [
     title: 'Content & Upload',
     items: [
       { icon: Video, label: 'KliqTube Hub', path: '/kliqtube', desc: 'Upload and manage videos' },
-      { icon: Music, label: 'Music', path: '/music', desc: 'Audio collections' },
+      { icon: Music, label: 'Music', path: '/studio/music', desc: 'Audio collections' },
       { icon: Image, label: 'Art & Photography', path: '/collections', desc: 'Curate your work' },
       { icon: BookOpen, label: 'My Collections', path: '/collections', desc: 'Saved videos, music, art' },
     ],
