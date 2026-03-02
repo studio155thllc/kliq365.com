@@ -29,6 +29,10 @@ Allow: /ad-choices
 Allow: /cookies
 Allow: /copyright
 Allow: /more
+Allow: /appeals
+Allow: /accessibility
+Allow: /your-privacy-rights
+Allow: /law-enforcement
 
 # Disallow private/authenticated areas
 Disallow: /admin/

@@ -52,7 +52,7 @@ const STUDIO_SECTIONS = [
     title: 'Tools & Settings',
     items: [
       { icon: Shield, label: 'Privacy', path: '/privacy', desc: 'Data and privacy' },
-      { icon: Zap, label: 'Ad Center', path: '/ad-center', desc: 'Advertising tools' },
+      { icon: Zap, label: 'Ad Center', path: '/studio/ad-center', desc: 'Advertising tools' },
     ],
   },
 ];

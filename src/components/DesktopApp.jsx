@@ -1220,6 +1220,10 @@ const DesktopApp = () => {
                   <span className={theme.textMuted}>·</span>
                   <Link to="/cookies" className={`hover:underline ${theme.textMuted}`}>Cookies</Link>
                   <span className={theme.textMuted}>·</span>
+                  <Link to="/appeals" className={`hover:underline ${theme.textMuted}`}>Appeals</Link>
+                  <span className={theme.textMuted}>·</span>
+                  <Link to="/accessibility" className={`hover:underline ${theme.textMuted}`}>Accessibility</Link>
+                  <span className={theme.textMuted}>·</span>
                   <Link to="/more" className={`hover:underline ${theme.textMuted}`}>More</Link>
                 </div>
               </DropdownMenuContent>

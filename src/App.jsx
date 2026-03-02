@@ -16,12 +16,17 @@ const GamesHub = lazy(() => import('./pages/GamesHub'));
 const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
 const StudioPage = lazy(() => import('./pages/StudioPage'));
 const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
+const StudioSectionPage = lazy(() => import('./pages/StudioSectionPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const KliqProPage = lazy(() => import('./pages/KliqProPage'));
 const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 const Privacy = lazy(() => import('./pages/Privacy'));
+const AppealsPage = lazy(() => import('./pages/AppealsPage'));
+const AccessibilityPage = lazy(() => import('./pages/AccessibilityPage'));
+const PrivacyAddendumPage = lazy(() => import('./pages/PrivacyAddendumPage'));
+const LawEnforcementPage = lazy(() => import('./pages/LawEnforcementPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
@@ -129,6 +134,34 @@ function App() {
       </Suspense>
     );
   }
+  if (location.pathname === '/appeals') {
+    return (
+      <Suspense key="appeals" fallback={<PageFallback />}>
+        <AppealsPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/accessibility') {
+    return (
+      <Suspense key="accessibility" fallback={<PageFallback />}>
+        <AccessibilityPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/your-privacy-rights' || location.pathname === '/privacy-addendum') {
+    return (
+      <Suspense key="privacy-addendum" fallback={<PageFallback />}>
+        <PrivacyAddendumPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/law-enforcement') {
+    return (
+      <Suspense key="law-enforcement" fallback={<PageFallback />}>
+        <LawEnforcementPage />
+      </Suspense>
+    );
+  }
   const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/copyright', '/more'];
   if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
@@ -177,6 +210,13 @@ function App() {
     return (
       <Suspense key="studio-music" fallback={<PageFallback />}>
         <StudioMusicPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/studio/') && hasEntered) {
+    return (
+      <Suspense key={`studio-section-${location.pathname}`} fallback={<PageFallback />}>
+        <StudioSectionPage />
       </Suspense>
     );
   }

@@ -406,6 +406,8 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                   <Link to={createPageUrl('Privacy')} className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Privacy Policy</Link>
                   <Link to={createPageUrl('Terms')} className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Terms of Service</Link>
                   <Link to="/copyright" className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Copyright / DMCA</Link>
+                  <Link to="/appeals" className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Appeals</Link>
+                  <Link to="/accessibility" className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Accessibility</Link>
                   <Link to={createPageUrl('HelpCenter')} className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Contact Us</Link>
                   <Link to={createPageUrl('CommunityStandards')} className="hover:text-blue-600 dark:hover:text-blue-400 hover:underline">Community Standards</Link>
                 </div>
