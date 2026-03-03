@@ -1,0 +1,418 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1000001 /* KLIQ365App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000002 /* KLIQ365App.swift */; };
+		A1000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A1000004 /* Assets.xcassets */; };
+		A1000033 /* NetworkManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001A /* NetworkManager.swift */; };
+		A1000034 /* Endpoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001B /* Endpoint.swift */; };
+		A1000035 /* Endpoint+URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001C /* Endpoint+URL.swift */; };
+		A1000036 /* HTTPMethod.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001D /* HTTPMethod.swift */; };
+		A1000037 /* NetworkError.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001E /* NetworkError.swift */; };
+		A1000038 /* WebSocketManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100001F /* WebSocketManager.swift */; };
+		A1000039 /* DatabaseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000020 /* DatabaseManager.swift */; };
+		A100003A /* TokenManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000022 /* TokenManager.swift */; };
+		A100003B /* UserManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000023 /* UserManager.swift */; };
+		A100003C /* DependencyContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000024 /* DependencyContainer.swift */; };
+		A100003D /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000025 /* NotificationManager.swift */; };
+		A100003E /* AnalyticsManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000026 /* AnalyticsManager.swift */; };
+		A100003F /* Message.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000027 /* Message.swift */; };
+		A1000040 /* ProfileData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000028 /* ProfileData.swift */; };
+		A1000041 /* MessageRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000029 /* MessageRepository.swift */; };
+		A1000042 /* MessageEntity.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100002C /* MessageEntity.swift */; };
+		A1000043 /* MessagesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100002A /* MessagesView.swift */; };
+		A1000044 /* MessagesViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A100002B /* MessagesViewModel.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A1000000 /* KLIQ365-iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "KLIQ365-iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000002 /* KLIQ365App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KLIQ365App.swift; sourceTree = "<group>"; };
+		A1000004 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1000005 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A1000006 = {
+			isa = PBXGroup;
+			children = (
+				A1000007 /* KLIQ365-iOS */,
+				A1000008 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A1000007 /* KLIQ365-iOS */ = {
+			isa = PBXGroup;
+			children = (
+				A1000009 /* App */,
+				A1000010 /* Core */,
+				A1000011 /* Domain */,
+				A1000012 /* Presentation */,
+				A1000013 /* Resources */,
+			);
+			path = "KLIQ365-iOS";
+			sourceTree = "<group>";
+		};
+		A1000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1000000 /* KLIQ365-iOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		A1000009 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A1000002 /* KLIQ365App.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A1000010 /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				A1000014 /* Network */,
+				A1000015 /* Database */,
+				A1000016 /* Utils */,
+			);
+			path = Core;
+			sourceTree = "<group>";
+		};
+		A1000011 /* Domain */ = {
+			isa = PBXGroup;
+			children = (
+				A1000017 /* Models */,
+				A1000018 /* Repositories */,
+			);
+			path = Domain;
+			sourceTree = "<group>";
+		};
+		A1000012 /* Presentation */ = {
+			isa = PBXGroup;
+			children = (
+				A1000019 /* Messages */,
+			);
+			path = Presentation;
+			sourceTree = "<group>";
+		};
+		A1000013 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A1000004 /* Assets.xcassets */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		A1000014 /* Network */ = {
+			isa = PBXGroup;
+			children = (
+				A100001A /* NetworkManager.swift */,
+				A100001B /* Endpoint.swift */,
+				A100001C /* Endpoint+URL.swift */,
+				A100001D /* HTTPMethod.swift */,
+				A100001E /* NetworkError.swift */,
+				A100001F /* WebSocketManager.swift */,
+			);
+			path = Network;
+			sourceTree = "<group>";
+		};
+		A1000015 /* Database */ = {
+			isa = PBXGroup;
+			children = (
+				A1000020 /* DatabaseManager.swift */,
+				A1000021 /* Models */,
+			);
+			path = Database;
+			sourceTree = "<group>";
+		};
+		A1000016 /* Utils */ = {
+			isa = PBXGroup;
+			children = (
+				A1000022 /* TokenManager.swift */,
+				A1000023 /* UserManager.swift */,
+				A1000024 /* DependencyContainer.swift */,
+				A1000025 /* NotificationManager.swift */,
+				A1000026 /* AnalyticsManager.swift */,
+			);
+			path = Utils;
+			sourceTree = "<group>";
+		};
+		A1000017 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A1000027 /* Message.swift */,
+				A1000028 /* ProfileData.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A1000018 /* Repositories */ = {
+			isa = PBXGroup;
+			children = (
+				A1000029 /* MessageRepository.swift */,
+			);
+			path = Repositories;
+			sourceTree = "<group>";
+		};
+		A1000019 /* Messages */ = {
+			isa = PBXGroup;
+			children = (
+				A100002A /* MessagesView.swift */,
+				A100002B /* MessagesViewModel.swift */,
+			);
+			path = Messages;
+			sourceTree = "<group>";
+		};
+		A1000021 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				A100002C /* MessageEntity.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		A100001A /* NetworkManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkManager.swift; sourceTree = "<group>"; };
+		A100001B /* Endpoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Endpoint.swift; sourceTree = "<group>"; };
+		A100001C /* Endpoint+URL.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Endpoint+URL.swift"; sourceTree = "<group>"; };
+		A100001D /* HTTPMethod.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPMethod.swift; sourceTree = "<group>"; };
+		A100001E /* NetworkError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkError.swift; sourceTree = "<group>"; };
+		A100001F /* WebSocketManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebSocketManager.swift; sourceTree = "<group>"; };
+		A1000020 /* DatabaseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DatabaseManager.swift; sourceTree = "<group>"; };
+		A1000022 /* TokenManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TokenManager.swift; sourceTree = "<group>"; };
+		A1000023 /* UserManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserManager.swift; sourceTree = "<group>"; };
+		A1000024 /* DependencyContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DependencyContainer.swift; sourceTree = "<group>"; };
+		A1000025 /* NotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
+		A1000026 /* AnalyticsManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnalyticsManager.swift; sourceTree = "<group>"; };
+		A1000027 /* Message.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Message.swift; sourceTree = "<group>"; };
+		A1000028 /* ProfileData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileData.swift; sourceTree = "<group>"; };
+		A1000029 /* MessageRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRepository.swift; sourceTree = "<group>"; };
+		A100002A /* MessagesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesView.swift; sourceTree = "<group>"; };
+		A100002B /* MessagesViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViewModel.swift; sourceTree = "<group>"; };
+		A100002C /* MessageEntity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageEntity.swift; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A100002D /* KLIQ365-iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100002E /* Build configuration list for PBXNativeTarget "KLIQ365-iOS" */;
+			buildPhases = (
+				A100002F /* Sources */,
+				A1000005 /* Frameworks */,
+				A1000030 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "KLIQ365-iOS";
+			productName = "KLIQ365-iOS";
+			productReference = A1000000 /* KLIQ365-iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1000031 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+				TargetAttributes = {
+					A100002D = {
+						CreatedOnToolsVersion = 15.0;
+					};
+				};
+			};
+			buildConfigurationList = A1000032 /* Build configuration list for PBXProject "KLIQ365-iOS" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A1000006;
+			productRefGroup = A1000008 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A100002D /* KLIQ365-iOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1000030 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000003 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A100002F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000001 /* KLIQ365App.swift in Sources */,
+				A1000033 /* NetworkManager.swift in Sources */,
+				A1000034 /* Endpoint.swift in Sources */,
+				A1000035 /* Endpoint+URL.swift in Sources */,
+				A1000036 /* HTTPMethod.swift in Sources */,
+				A1000037 /* NetworkError.swift in Sources */,
+				A1000038 /* WebSocketManager.swift in Sources */,
+				A1000039 /* DatabaseManager.swift in Sources */,
+				A100003A /* TokenManager.swift in Sources */,
+				A100003B /* UserManager.swift in Sources */,
+				A100003C /* DependencyContainer.swift in Sources */,
+				A100003D /* NotificationManager.swift in Sources */,
+				A100003E /* AnalyticsManager.swift in Sources */,
+				A100003F /* Message.swift in Sources */,
+				A1000040 /* ProfileData.swift in Sources */,
+				A1000041 /* MessageRepository.swift in Sources */,
+				A1000042 /* MessageEntity.swift in Sources */,
+				A1000043 /* MessagesView.swift in Sources */,
+				A1000044 /* MessagesViewModel.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A1000045 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1000046 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_OPTIMIZATION_LEVEL = s;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A1000047 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kliq365.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1000048 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kliq365.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A100002E /* Build configuration list for PBXNativeTarget "KLIQ365-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000047 /* Debug */,
+				A1000048 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000032 /* Build configuration list for PBXProject "KLIQ365-iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000045 /* Debug */,
+				A1000046 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A1000031 /* Project object */;
+}

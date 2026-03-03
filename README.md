@@ -138,6 +138,10 @@ The platform features real-time synchronization between desktop and mobile versi
 
 ```
 Kliq365-Enhanced/
+├── mobile/
+│   ├── KLIQ365-iOS/          # Native iOS app (Swift/SwiftUI)
+│   ├── kliq365-android/      # Native Android app (Kotlin/Compose)
+│   └── README.md
 ├── public/
 │   ├── kliq365_logo.png
 │   └── favicon.png
@@ -183,6 +187,14 @@ Toggle between dark and light mode using the theme switcher in the header.
 - [ ] Payment integration
 - [ ] Push notifications
 - [ ] Progressive Web App (PWA) support
+
+## 📚 Documentation
+
+- **[KLIQ365 Mobile App Development Framework](docs/KLIQ365_MOBILE_APP_FRAMEWORK.md)** — Blueprint for native iOS (Swift/SwiftUI) and Android (Kotlin/Jetpack Compose) apps: MVVM + Clean Architecture, networking, local DB, repositories, ViewModels, WebSocket, push notifications, testing, and deployment.
+- **[mobile/](mobile/README.md)** — Built native projects: open `mobile/KLIQ365-iOS` in Xcode or `mobile/kliq365-android` in Android Studio to run the framework implementation.
+- **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.
+- **[Compliance Zip Integration](docs/COMPLIANCE_ZIP_INTEGRATION.md)** — Summary of zip-based compliance assets vs. current implementation.
+- **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.
 
 ## 📄 License
 

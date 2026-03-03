@@ -189,6 +189,25 @@ app.get('/api/auth/me', authMiddleware, (req, res) => {
   res.json(out);
 });
 
+app.get('/api/users', (req, res) => {
+  // Public: list all users (profiles only, no passwords)
+  if (prisma) {
+    prisma.user.findMany()
+      .then((users) => {
+        const safe = users.map(({ password, ...u }) => u);
+        res.json(safe);
+      })
+      .catch((err) => {
+        console.error('Failed to list users from database:', err.message);
+        const fallback = db.users.map(({ password, ...u }) => u);
+        res.json(fallback);
+      });
+  } else {
+    const users = db.users.map(({ password, ...u }) => u);
+    res.json(users);
+  }
+});
+
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
   const key = entity === 'user' ? 'users' : entity + 's';
@@ -254,25 +273,6 @@ app.post('/api/upload', authMiddleware, upload.single('file'), (req, res) => {
   const base = req.protocol + '://' + req.get('host');
   const fileUrl = `${base}/uploads/${req.file.filename}`;
   res.json({ url: fileUrl, file_url: fileUrl });
-});
-
-app.get('/api/users', (req, res) => {
-  // Public: list all users (profiles only, no passwords)
-  if (prisma) {
-    prisma.user.findMany()
-      .then((users) => {
-        const safe = users.map(({ password, ...u }) => u);
-        res.json(safe);
-      })
-      .catch((err) => {
-        console.error('Failed to list users from database:', err.message);
-        const fallback = db.users.map(({ password, ...u }) => u);
-        res.json(fallback);
-      });
-  } else {
-    const users = db.users.map(({ password, ...u }) => u);
-    res.json(users);
-  }
 });
 
 app.post('/api/functions/invoke', authMiddleware, (req, res) => {
