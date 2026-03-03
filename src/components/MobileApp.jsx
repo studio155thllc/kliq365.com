@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
-  Wifi, Battery, Signal, Radio, Video, Gift, Eye, Share2, Volume2, VolumeX,
+  Video, Gift, Eye, Share2, Volume2, VolumeX,
   ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
@@ -167,16 +167,9 @@ const MobileApp = () => {
     setSavedPosts(newSaved);
   };
 
-  const StatusBar = ({ light = false }) => (
-    <div className={`flex items-center justify-between px-6 py-2 ${light ? 'text-white' : darkMode ? 'text-white' : 'text-gray-900'}`}>
-      <span className="text-sm font-semibold">9:41</span>
-      <div className="flex items-center gap-1.5">
-        <Signal className="w-4 h-4" />
-        <Wifi className="w-4 h-4" />
-        <Battery className="w-5 h-5" />
-      </div>
-    </div>
-  );
+  // On real devices the OS already shows time, signal, and battery,
+  // so the in-app status bar is disabled.
+  const StatusBar = () => null;
 
   const HomeScreen = () => (
     <div className="h-full flex flex-col font-[family-name:var(--theme-font)]" style={{ background: theme.bg, fontFamily: theme.font }}>
