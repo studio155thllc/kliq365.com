@@ -10,8 +10,8 @@ export default function GamesHub() {
   const games = [
     {
       id: 'chess',
-      name: 'Chess',
-      description: 'Play vs Stockfish AI or invite friends. Record game states.',
+      name: 'KLIQ365 Chess',
+      description: 'Play vs Stockfish AI or invite friends, powered by KLIQ365.',
       icon: '♔',
       path: '/games/chess',
       gradient: 'from-amber-600 to-amber-800',

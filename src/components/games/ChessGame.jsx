@@ -172,7 +172,7 @@ export default function ChessGame() {
           <span>Back to Games</span>
         </Link>
         <div className="flex items-center gap-3">
-          <h1 className="font-bold text-lg hidden sm:block">Chess</h1>
+          <h1 className="font-bold text-lg hidden sm:block">KLIQ365 Chess</h1>
           <motion.span
             className="px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-500/20 text-amber-400 border border-amber-500/30"
             animate={{ opacity: [1, 0.7, 1] }}
