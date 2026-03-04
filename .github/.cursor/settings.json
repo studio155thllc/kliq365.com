@@ -1,0 +1,19 @@
+{
+  "plugins": {
+    "vercel": {
+      "enabled": true
+    },
+    "linear": {
+      "enabled": true
+    },
+    "notion-workspace": {
+      "enabled": true
+    },
+    "supabase": {
+      "enabled": true
+    },
+    "cursor-team-kit": {
+      "enabled": true
+    }
+  }
+}
