@@ -7,7 +7,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     searchParams.get('filename') || `avatar-${Date.now()}.png`;
 
   const blob = await put(filename, request.body, {
-    access: 'public',
+    access: 'private',
   });
 
   return NextResponse.json(blob);
