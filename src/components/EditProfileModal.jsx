@@ -27,6 +27,8 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
   const [avatar, setAvatar] = useState('');
   const [coverPhoto, setCoverPhoto] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiAvatarLoading, setAiAvatarLoading] = useState(false);
+  const [aiCoverLoading, setAiCoverLoading] = useState(false);
   const [coverUploading, setCoverUploading] = useState(false);
   const coverInputRef = useRef(null);
 
@@ -56,6 +58,33 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
       setBio(bio || '✨ Creating content that inspires');
     } finally {
       setAiLoading(false);
+    }
+  };
+
+  const handleAIEnhanceImage = async (target) => {
+    const currentUrl = target === 'avatar'
+      ? (avatar || user?.avatar)
+      : (coverPhoto || user?.coverPhoto);
+    if (!currentUrl) return;
+
+    if (target === 'avatar') setAiAvatarLoading(true);
+    if (target === 'cover') setAiCoverLoading(true);
+    try {
+      const res = await fetch('/api/ai/enhance-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageUrl: currentUrl, type: target }),
+      });
+      const data = await res.json();
+      if (data?.url) {
+        if (target === 'avatar') setAvatar(data.url);
+        else setCoverPhoto(data.url);
+      }
+    } catch {
+      // fall back silently to current image
+    } finally {
+      if (target === 'avatar') setAiAvatarLoading(false);
+      if (target === 'cover') setAiCoverLoading(false);
     }
   };
 
@@ -142,12 +171,28 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
                   </div>
                 )}
                 <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                  {coverUploading ? (
+                  {coverUploading || aiCoverLoading ? (
                     <div className="w-8 h-8 border-2 border-white border-t-transparent rounded-full animate-spin" />
                   ) : (
-                    <Camera className="w-10 h-10 text-white" />
+                    <div className="flex flex-col items-center gap-1">
+                      <Camera className="w-8 h-8 text-white" />
+                      <span className="text-[10px] font-medium text-white/90">Change / Enhance</span>
+                    </div>
                   )}
                 </div>
+              </div>
+              <div className="mt-2 flex justify-end">
+                <motion.button
+                  type="button"
+                  onClick={() => handleAIEnhanceImage('cover')}
+                  disabled={aiCoverLoading || !coverPhoto}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 disabled:opacity-50"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {aiCoverLoading ? 'Enhancing…' : 'AI enhance cover'}
+                </motion.button>
               </div>
             </div>
 
@@ -165,6 +210,19 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
                     className="[&_button]:rounded-full [&_div]:rounded-full"
                   />
                 </div>
+              </div>
+              <div className="mt-3 flex justify-center">
+                <motion.button
+                  type="button"
+                  onClick={() => handleAIEnhanceImage('avatar')}
+                  disabled={aiAvatarLoading || !(avatar || user?.avatar)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-gradient-to-r from-indigo-500/20 to-purple-500/20 text-indigo-300 border border-indigo-500/40 disabled:opacity-50"
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  {aiAvatarLoading ? 'Enhancing…' : 'AI enhance avatar'}
+                </motion.button>
               </div>
             </div>
 

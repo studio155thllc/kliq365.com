@@ -50,7 +50,9 @@ export default async function handler(req, res) {
     fs.unlinkSync(file.filepath);
 
     const blob = await put(pathname, buffer, {
-      access: 'public',
+      // Let the Blob store's configured access mode (public or private) control visibility.
+      // Optionally override via BLOB_ACCESS env if needed.
+      access: process.env.BLOB_ACCESS || undefined,
       contentType: file.mimetype || undefined,
       addRandomSuffix: true,
     });
