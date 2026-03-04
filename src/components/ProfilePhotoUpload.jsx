@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { uploadFile } from '@/utils/upload';
+import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -67,7 +68,7 @@ export function ProfilePhotoUpload({ avatar, size = 'md', showButton = true, cla
       >
         <div className={`${sizes[size]} rounded-full bg-gray-200 dark:bg-gray-700 flex items-center justify-center overflow-hidden`}>
           {displayAvatar ? (
-            <img src={displayAvatar} alt="Profile" className="w-full h-full object-cover" />
+            <img src={blobDisplayUrl(displayAvatar)} alt="Profile" className="w-full h-full object-cover" />
           ) : (
             <Camera className="w-1/2 h-1/2 text-gray-400" />
           )}

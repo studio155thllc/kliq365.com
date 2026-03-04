@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     const buffer = fs.readFileSync(file.filepath);
     fs.unlinkSync(file.filepath);
 
-    // Server SDK only allows access: 'public'. Create a Public Blob store in Vercel (Storage) for profile/cover uploads.
+    // Use 'public' for a Public Blob store (direct <img> URLs). Use 'private' for a Private store (then use /api/serve-blob).
     const blob = await put(pathname, buffer, {
       access: 'public',
       contentType: file.mimetype || undefined,

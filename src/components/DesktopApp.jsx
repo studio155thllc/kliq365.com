@@ -23,6 +23,7 @@ import {
 import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
+import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
 
@@ -212,7 +213,7 @@ const DesktopApp = () => {
         <div className={`p-[2px] ${darkMode ? 'bg-[#0a0a0f]' : 'bg-[#f8fafc]'} rounded-full`}>
           <div className="relative">
             <img 
-              src={story.avatar} 
+              src={blobDisplayUrl(story.avatar)} 
               alt={story.username}
               className="w-16 h-16 md:w-[74px] md:h-[74px] rounded-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
@@ -276,7 +277,7 @@ const DesktopApp = () => {
               <div className="relative">
                 <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
                   <img 
-                    src={post.user.avatar} 
+                    src={blobDisplayUrl(post.user.avatar)} 
                     alt={post.user.name}
                     className="w-11 h-11 rounded-full object-cover border-2 border-[#14141f]"
                   />
@@ -513,7 +514,7 @@ const DesktopApp = () => {
                   <div className="space-y-3 mb-4 max-h-48 overflow-y-auto">
                     {comments.map((c) => (
                       <div key={c.id} className="flex gap-3">
-                        <img src={c.user?.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                        <img src={blobDisplayUrl(c.user?.avatar)} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
                         <div className={`flex-1 min-w-0 rounded-2xl px-3 py-2 ${darkMode ? 'bg-white/5' : 'bg-gray-100'}`}>
                           <p className={`text-sm font-semibold ${theme.text}`}>{c.user?.name}</p>
                           <p className={`text-sm ${theme.text}`}>{c.text}</p>
@@ -524,7 +525,7 @@ const DesktopApp = () => {
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <img src={user?.avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                  <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
                   <input
                     type="text"
                     placeholder="Write a comment..."
@@ -620,7 +621,7 @@ const DesktopApp = () => {
       <div className="absolute bottom-0 left-0 right-0 p-4">
         <div className="flex items-center gap-3">
           <Link to={stream.user ? `/user/${stream.user}` : '#'} className="relative block">
-            <img src={stream.avatar} alt="" className="w-10 h-10 rounded-full border-2 border-white/30" />
+            <img src={blobDisplayUrl(stream.avatar)} alt="" className="w-10 h-10 rounded-full border-2 border-white/30" />
             <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-[#14141f]" />
           </Link>
           <div className="flex-1 min-w-0">
@@ -1028,7 +1029,7 @@ const DesktopApp = () => {
                         className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
                       >
                         <img
-                          src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                          src={blobDisplayUrl(u.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
                           alt={u.name}
                           className="w-10 h-10 rounded-full object-cover"
                         />
@@ -1136,7 +1137,7 @@ const DesktopApp = () => {
                 >
                   <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
                     <img
-                      src={user.avatar}
+                      src={blobDisplayUrl(user.avatar)}
                       alt="Profile"
                       className="w-10 h-10 rounded-full border-2 border-[#0a0a0f] object-cover"
                     />
@@ -1156,7 +1157,7 @@ const DesktopApp = () => {
                     onClick={() => { setShowFullScreenProfile(true); navigate('/profile'); }}
                     className="flex items-center gap-3 py-2 rounded-lg hover:bg-white/5 transition-colors"
                   >
-                    <img src={user.avatar} alt="" className="w-12 h-12 rounded-full object-cover" />
+                    <img src={blobDisplayUrl(user.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
                     <span className={`font-semibold ${theme.text}`}>{user.name}</span>
                   </Link>
                   <Link
@@ -1259,7 +1260,7 @@ const DesktopApp = () => {
               >
                 {user.coverPhoto && (
                   <div className="h-24 w-full overflow-hidden">
-                    <img src={user.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+                    <img src={blobDisplayUrl(user.coverPhoto)} alt="Cover" className="w-full h-full object-cover" />
                   </div>
                 )}
                 <div className="flex flex-col items-center text-center p-8">
@@ -1347,7 +1348,7 @@ const DesktopApp = () => {
                     {getMessageThreadsFromFriends(user?.username, followingUsernames).map((thread) => (
                       <Link key={thread.id} to={thread.username ? `/user/${thread.username}` : '#'} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`}>
                         <div className="relative">
-                          <img src={thread.avatar} alt="" className="w-12 h-12 rounded-full object-cover" />
+                          <img src={blobDisplayUrl(thread.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
                           {thread.online && <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 ${theme.bgCard} bg-emerald-500`} />}
                         </div>
                         <div className="flex-1 min-w-0">
@@ -1432,7 +1433,7 @@ const DesktopApp = () => {
                           className="flex flex-col items-center gap-2 p-3 rounded-xl hover:bg-white/5 transition-colors"
                         >
                           <img
-                            src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                            src={blobDisplayUrl(u.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
                             alt={u.name}
                             className="w-16 h-16 rounded-full object-cover"
                           />
@@ -1466,7 +1467,7 @@ const DesktopApp = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     {realUsers.slice(0, 4).map((u, i) => (
                       <Link key={u.id || `featured-${u.username}-${i}`} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
-                        <img src={u.avatar || u.coverPhoto} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                        <img src={blobDisplayUrl(u.avatar || u.coverPhoto)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
                         <div className="absolute bottom-0 left-0 right-0 p-4">
                           <p className="font-bold text-white text-lg">{u.name}</p>
@@ -1486,7 +1487,7 @@ const DesktopApp = () => {
                       <p className="text-sm">Be the first — invite friends to join KLIQ365!</p>
                     </div>
                   ) : realUsers.slice(0, 12).map((u, i) => {
-                    const img = u.avatar || u.coverPhoto || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`;
+                    const img = blobDisplayUrl(u.avatar || u.coverPhoto) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`;
                     return (
                       <Link key={u.id || `user-${u.username}-${i}`} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
                         <img src={img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
@@ -1799,7 +1800,7 @@ const DesktopApp = () => {
               <div className="flex items-center gap-4">
                 <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
                   <img
-                    src={user.avatar}
+                    src={blobDisplayUrl(user.avatar)}
                     alt="Your avatar"
                     className="w-12 h-12 rounded-full border-2 border-[#14141f]"
                   />
@@ -1942,7 +1943,7 @@ const DesktopApp = () => {
                 <div key={u.id} className={`flex items-center justify-between py-3 group`}>
                   <Link to={u.username ? `/user/${u.username}` : '#'} className="flex items-center gap-3 flex-1 min-w-0">
                     <div className="relative">
-                      <img src={u.avatar} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                      <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
                       {u.verified && (
                         <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
                           <Check className="w-2.5 h-2.5 text-white" />
@@ -1980,7 +1981,7 @@ const DesktopApp = () => {
             <div className={`absolute top-0 left-0 right-0 z-10 flex items-center justify-between px-6 py-4 border-b backdrop-blur-xl ${theme.border}`} style={{ background: darkMode ? 'rgba(10,10,15,0.95)' : 'rgba(248,250,252,0.95)' }}>
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-indigo-500/50">
-                  <img src={activeStory.avatar} alt="" className="w-full h-full object-cover" />
+                  <img src={blobDisplayUrl(activeStory.avatar)} alt="" className="w-full h-full object-cover" />
                 </div>
                 <div>
                   <span className={`font-semibold ${theme.text}`}>@{activeStory.username}</span>
@@ -2003,7 +2004,7 @@ const DesktopApp = () => {
               onClick={() => { setShowStoryViewer(false); setActiveStory(null); }}
             >
               <div className="max-w-md aspect-[9/16] rounded-2xl overflow-hidden border-2 border-white/10 shadow-2xl cursor-pointer hover:scale-[1.01] transition-transform">
-                <img src={activeStory.avatar} alt={`${activeStory.username}'s story`} className="w-full h-full object-cover" />
+                <img src={blobDisplayUrl(activeStory.avatar)} alt={`${activeStory.username}'s story`} className="w-full h-full object-cover" />
               </div>
             </div>
           </motion.div>
@@ -2028,7 +2029,7 @@ const DesktopApp = () => {
             </div>
             <div className="flex items-start gap-3 mb-4">
               <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
-                <img src={user.avatar} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#14141f]" />
+                <img src={blobDisplayUrl(user.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#14141f]" />
               </div>
               <textarea
                 placeholder="What's on your mind?"
@@ -2193,7 +2194,7 @@ const DesktopApp = () => {
                   <div className="flex flex-col items-center text-center">
                     <div className="p-[3px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full mb-6">
                       <div className={`p-[2px] ${darkMode ? 'bg-[#0a0a0f]' : 'bg-white'} rounded-full`}>
-                        <img src={viewUser.avatar} alt="" className="w-40 h-40 rounded-full object-cover" />
+                        <img src={blobDisplayUrl(viewUser.avatar)} alt="" className="w-40 h-40 rounded-full object-cover" />
                       </div>
                     </div>
                     <h1 className={`text-3xl font-bold ${theme.text} mb-2`}>{viewUser.displayName || viewUser.name}</h1>
@@ -2248,7 +2249,7 @@ const DesktopApp = () => {
                 >
                   {user.coverPhoto && (
                     <div className="h-32 sm:h-40 w-full overflow-hidden">
-                      <img src={user.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+                      <img src={blobDisplayUrl(user.coverPhoto)} alt="Cover" className="w-full h-full object-cover" />
                     </div>
                   )}
                   <div className="flex flex-col items-center text-center p-8 md:p-12">

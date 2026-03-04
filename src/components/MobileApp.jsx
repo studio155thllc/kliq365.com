@@ -11,6 +11,7 @@ import { useSyncStore } from '../store/syncStore';
 import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
+import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 
 const pathToPage = (path) => {
   const p = (path || '').replace(/^\//, '');
@@ -264,7 +265,7 @@ const MobileApp = () => {
                 <div className="p-[2.5px] rounded-full" style={{ background: story.isLive ? 'linear-gradient(135deg, #ef4444, #ec4899, #8b5cf6)' : story.hasStory ? 'linear-gradient(135deg, #f59e0b, #ec4899, #8b5cf6)' : 'rgba(255,255,255,0.2)' }}>
                   <div className="p-[2px] rounded-full" style={{ background: theme.bg }}>
                     <div className="relative">
-                      <img src={story.avatar} alt="" className="w-16 h-16 rounded-full object-cover" />
+                      <img src={blobDisplayUrl(story.avatar)} alt="" className="w-16 h-16 rounded-full object-cover" />
                       {story.isOwn && (
                         <div className="absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full flex items-center justify-center border-2" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', borderColor: theme.bg }}>
                           <PlusSquare className="w-3.5 h-3.5 text-white" />
@@ -309,7 +310,7 @@ const MobileApp = () => {
                   <div className="flex items-center gap-3">
                     <Link to={post.user?.username ? `/user/${post.user.username}` : '#'} className="flex items-center gap-3">
                     <div className="p-[2px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899)' }}>
-                      <img src={post.user.avatar} alt="" className="w-9 h-9 rounded-full border-2" style={{ borderColor: theme.bg }} />
+                      <img src={blobDisplayUrl(post.user.avatar)} alt="" className="w-9 h-9 rounded-full border-2" style={{ borderColor: theme.bg }} />
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
@@ -489,7 +490,7 @@ const MobileApp = () => {
           <div className="flex items-center gap-3 mb-3">
             <Link to={reel.user?.username ? `/user/${reel.user.username}` : '#'} className="flex items-center gap-3">
             <div className="p-[2px] rounded-full" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
-              <img src={reel.user.avatar} alt="" className="w-10 h-10 rounded-full border-2 border-black" />
+              <img src={blobDisplayUrl(reel.user.avatar)} alt="" className="w-10 h-10 rounded-full border-2 border-black" />
             </div>
             <span className="text-white font-semibold">{reel.user.username}</span>
             {reel.user.verified && (
@@ -588,7 +589,7 @@ const MobileApp = () => {
                       className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/5 transition-colors"
                     >
                       <img
-                        src={u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
+                        src={blobDisplayUrl(u.avatar) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`}
                         alt={u.name}
                         className="w-10 h-10 rounded-full object-cover"
                       />
@@ -654,7 +655,7 @@ const MobileApp = () => {
             <div className="grid grid-cols-2 gap-1 mb-2">
               {discoverUsers.slice(0, 4).map((u, i) => (
                 <Link key={u.id} to={`/user/${u.username}`} className={`relative aspect-[4/3] overflow-hidden rounded-lg ${i < 2 ? '' : ''}`}>
-                  <img src={u.avatar || u.coverPhotoUrl} alt="" className="w-full h-full object-cover" />
+                  <img src={blobDisplayUrl(u.avatar || u.coverPhotoUrl)} alt="" className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent" />
                   <div className="absolute bottom-0 left-0 right-0 p-2">
                     <p className="font-bold text-white text-xs truncate">{u.displayName || u.name}</p>
@@ -675,7 +676,7 @@ const MobileApp = () => {
                   transition={{ delay: i * 0.02 }}
                   whileTap={{ scale: 0.95 }}
                 >
-                  <img src={u.avatar || u.coverPhotoUrl || `https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
+                  <img src={blobDisplayUrl(u.avatar || u.coverPhotoUrl) || `https://picsum.photos/400?random=${i}`} alt="" className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
                   <div className="absolute bottom-0 left-0 right-0 p-2">
                     <p className="font-semibold text-white text-[10px] truncate">{u.displayName || u.name}</p>
@@ -710,7 +711,7 @@ const MobileApp = () => {
       <div className="px-4">
         {user.coverPhoto && (
           <div className="h-24 w-full rounded-xl overflow-hidden mb-4 -mx-4">
-            <img src={user.coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+            <img src={blobDisplayUrl(user.coverPhoto)} alt="Cover" className="w-full h-full object-cover" />
           </div>
         )}
         <div className="flex items-center gap-6 mb-4">
@@ -820,7 +821,7 @@ const MobileApp = () => {
               animate={{ opacity: 1, x: 0 }}
             >
               <div className="relative">
-                <img src={notif.avatar || '/placeholder.png'} alt="" className="w-11 h-11 rounded-full" />
+                <img src={blobDisplayUrl(notif.avatar) || '/placeholder.png'} alt="" className="w-11 h-11 rounded-full" />
                 {notif.type === 'live' && <div className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded text-[8px] font-bold text-white" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>LIVE</div>}
               </div>
               <div className="flex-1 min-w-0">
@@ -868,7 +869,7 @@ const MobileApp = () => {
               whileTap={{ scale: 0.98 }}
             >
               <div className="relative">
-                <img src={msg.avatar} alt="" className="w-14 h-14 rounded-full" />
+                <img src={blobDisplayUrl(msg.avatar)} alt="" className="w-14 h-14 rounded-full" />
                 {msg.online && <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2" style={{ background: '#10b981', borderColor: theme.bg }} />}
               </div>
               <div className="flex-1 min-w-0">
@@ -1152,7 +1153,7 @@ const MobileApp = () => {
         </div>
         <div className="px-4 py-6 flex flex-col items-center">
           <div className="p-[3px] rounded-full mb-3" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6, #ec4899)' }}>
-            <img src={viewUser.avatar} alt="" className="w-24 h-24 rounded-full object-cover border-2" style={{ borderColor: theme.bg }} />
+            <img src={blobDisplayUrl(viewUser.avatar)} alt="" className="w-24 h-24 rounded-full object-cover border-2" style={{ borderColor: theme.bg }} />
           </div>
           <h1 className="text-xl font-bold" style={{ color: theme.text }}>{viewUser.displayName || viewUser.name}</h1>
           <p className="text-sm mb-4" style={{ color: theme.textMuted }}>@{viewUser.username}</p>
@@ -1235,7 +1236,7 @@ const MobileApp = () => {
               <div className="p-4">
                 <div className="flex items-start gap-3 mb-4">
                   <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0" style={{ background: theme.border }}>
-                    <img src={user?.avatar} alt="" className="w-full h-full object-cover" />
+                    <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-full h-full object-cover" />
                   </div>
                   <textarea
                     value={createPostContent}
@@ -1336,7 +1337,7 @@ const MobileApp = () => {
             <div className="absolute top-4 left-0 right-0 z-10 flex items-center justify-between px-4">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-full overflow-hidden border-2 border-white/30">
-                  <img src={activeStory.avatar} alt="" className="w-full h-full object-cover" />
+                  <img src={blobDisplayUrl(activeStory.avatar)} alt="" className="w-full h-full object-cover" />
                 </div>
                 <span className="font-semibold text-white text-sm">@{activeStory.username}</span>
                 {activeStory.isLive && (

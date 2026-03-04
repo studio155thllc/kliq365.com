@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Camera, Sparkles, MapPin, Globe } from 'lucide-react';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { uploadFile } from '@/utils/upload';
+import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 
 const modalTheme = (dark) => dark
   ? { bgCard: 'bg-[#14141f]/90', text: 'text-white', textMuted: 'text-gray-400', border: 'border-white/10', hover: 'hover:bg-white/5' }
@@ -164,7 +165,7 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
                   disabled={coverUploading}
                 />
                 {coverPhoto ? (
-                  <img src={coverPhoto} alt="Cover" className="w-full h-full object-cover" />
+                  <img src={blobDisplayUrl(coverPhoto)} alt="Cover" className="w-full h-full object-cover" />
                 ) : (
                   <div className={`w-full h-full flex items-center justify-center ${darkMode ? 'bg-white/5' : 'bg-gray-100'}`}>
                     <Camera className={`w-10 h-10 ${theme.textMuted}`} />
