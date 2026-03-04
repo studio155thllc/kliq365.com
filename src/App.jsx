@@ -241,7 +241,8 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname.startsWith('/games/chess') && hasEntered) {
+  // Allow chess to be played even before full app entry
+  if (location.pathname.startsWith('/games/chess')) {
     return (
       <Suspense key="chess" fallback={<PageFallback />}>
         <ChessGame />
