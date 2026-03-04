@@ -414,84 +414,31 @@ export default function Showcase({ onEnter }) {
               Start Creating
             </button>
           ) : (
-          <Link to={"/register"} style={{ textDecoration: 'none' }}>
-            <button
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                color: 'white',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              Start Creating
-            </button>
-          </Link>
-          )}
-          {onEnter ? (
-            <button
-              type="button"
-              onClick={onEnter}
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                color: '#0a0a0f',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(110,231,183,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              Download App
-            </button>
-          ) : (
-          <Link to="/" style={{ textDecoration: 'none' }}>
-            <button
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                color: '#0a0a0f',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(110,231,183,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              Download App
-            </button>
-          </Link>
+            <Link to="/register" style={{ textDecoration: 'none' }}>
+              <button
+                style={{
+                  padding: '1rem 2.5rem',
+                  fontSize: '1.1rem',
+                  borderRadius: '16px',
+                  fontWeight: 600,
+                  background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
+                  color: 'white',
+                  border: 'none',
+                  cursor: 'pointer',
+                  transition: 'all 0.3s',
+                }}
+                onMouseOver={(e) => {
+                  e.currentTarget.style.transform = 'scale(1.05)';
+                  e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
+                }}
+                onMouseOut={(e) => {
+                  e.currentTarget.style.transform = 'scale(1)';
+                  e.currentTarget.style.boxShadow = 'none';
+                }}
+              >
+                Start Creating
+              </button>
+            </Link>
           )}
         </div>
 
@@ -543,7 +490,7 @@ export default function Showcase({ onEnter }) {
         </div>
       </section>
 
-      {/* Phone Showcase - abbreviated for length; same structure as original */}
+      {/* Phone Showcase removed */}
       <section
         style={{ position: 'relative', zIndex: 1, padding: '6rem 2rem' }}
       >
@@ -561,221 +508,6 @@ export default function Showcase({ onEnter }) {
         >
           Seamlessly synced across all your devices.
         </p>
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <div
-            className="animate-float showcase-phone"
-            style={{
-              width: '375px',
-              height: '812px',
-              background: '#12121a',
-              borderRadius: '50px',
-              overflow: 'hidden',
-              border: '8px solid #1a1a1a',
-              boxShadow:
-                '0 50px 100px -20px rgba(0,0,0,0.8), 0 0 80px rgba(79,124,255,0.15)',
-              position: 'relative',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                top: '12px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                width: '120px',
-                height: '35px',
-                background: '#000',
-                borderRadius: '20px',
-                zIndex: 10,
-              }}
-            />
-            <div
-              style={{
-                width: '100%',
-                height: '100%',
-                background: '#0a0a0f',
-                overflowY: 'auto',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '8px 24px',
-                  color: 'white',
-                  fontSize: '14px',
-                  fontWeight: 600,
-                }}
-              >
-                <span>9:41</span>
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                  <svg width="16" height="16" fill="white" viewBox="0 0 24 24">
-                    <path d="M2 17l10-13 10 13z" />
-                  </svg>
-                  <svg width="16" height="16" fill="white" viewBox="0 0 24 24">
-                    <path d="M1 9l2 2c5-5 13-5 18 0l2-2C17 3 7 3 1 9zm8 8l3 3 3-3a4 4 0 00-6 0zm-4-4l2 2c3-3 7-3 10 0l2-2c-4-4-10-4-14 0z" />
-                  </svg>
-                  <svg width="20" height="20" fill="white" viewBox="0 0 24 24">
-                    <rect x="2" y="7" width="18" height="10" rx="2" />
-                  </svg>
-                </div>
-              </div>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '12px 16px',
-                  alignItems: 'center',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <img
-                    src={LOGO_URL}
-                    alt="KLIQ365"
-                    style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '50%',
-                      objectFit: 'cover',
-                    }}
-                  />
-                  <div style={{ fontSize: '17px', fontWeight: 800 }}>
-                    <span style={{ color: '#4f7cff' }}>KL</span>
-                    <span style={{ color: '#8b5cf6' }}>IQ</span>
-                    <span style={{ color: '#67e8f9' }}>365</span>
-                  </div>
-                </div>
-              </div>
-              <div
-                style={{
-                  padding: '12px 16px',
-                  display: 'flex',
-                  gap: '12px',
-                  overflowX: 'auto',
-                }}
-              >
-                {[
-                  {
-                    name: 'Add Story',
-                    img: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
-                    ring: 'rgba(255,255,255,0.2)',
-                    add: true,
-                    muted: true,
-                  },
-                  {
-                    name: 'sarah',
-                    img: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150',
-                    ring: 'linear-gradient(135deg, #ef4444, #ec4899)',
-                    live: true,
-                  },
-                  {
-                    name: 'mike',
-                    img: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150',
-                    ring: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #6ee7b7)',
-                  },
-                  {
-                    name: 'emma',
-                    img: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150',
-                    ring: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #6ee7b7)',
-                  },
-                ].map((story, i) => (
-                  <div
-                    key={i}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      gap: '6px',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: '2.5px',
-                        borderRadius: '50%',
-                        background: story.ring,
-                      }}
-                    >
-                      <div
-                        style={{
-                          padding: '2px',
-                          borderRadius: '50%',
-                          background: '#0a0a0f',
-                          position: 'relative',
-                        }}
-                      >
-                        <img
-                          src={story.img}
-                          alt=""
-                          style={{
-                            width: '64px',
-                            height: '64px',
-                            borderRadius: '50%',
-                            objectFit: 'cover',
-                            display: 'block',
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: '11px',
-                        color: story.muted ? '#6b7280' : 'white',
-                      }}
-                    >
-                      {story.name}
-                    </span>
-                  </div>
-                ))}
-              </div>
-              {/* Post */}
-              <div style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                <div style={{ padding: '8px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{ padding: '2px', borderRadius: '50%', background: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #6ee7b7)' }}>
-                      <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150" alt="" style={{ width: '36px', height: '36px', borderRadius: '50%', border: '2px solid #0a0a0f', display: 'block' }} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '14px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        sarah_creates
-                        <div style={{ width: '16px', height: '16px', borderRadius: '50%', background: 'linear-gradient(135deg, #4f7cff, #67e8f9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg>
-                        </div>
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#6b7280' }}>2h ago</div>
-                    </div>
-                  </div>
-                  <svg width="20" height="20" fill="none" stroke="#9ca3af" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /><circle cx="5" cy="12" r="1" /></svg>
-                </div>
-                <img src="https://images.unsplash.com/photo-1634017839464-5c339bbe3c86?w=800" alt="" style={{ width: '100%', aspectRatio: '1', objectFit: 'cover', display: 'block' }} />
-                <div style={{ padding: '12px 16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', gap: '16px' }}>
-                      <svg width="28" height="28" viewBox="0 0 24 24" fill="#ef4444" stroke="#ef4444" strokeWidth="2"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z" /></svg>
-                      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" /></svg>
-                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></svg>
-                    </div>
-                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><path d="M19 21l-7-5-7 5V5a2 2 0 012-2h10a2 2 0 012 2z" /></svg>
-                  </div>
-                  <div style={{ fontSize: '14px', fontWeight: 600, marginBottom: '4px' }}>12,847 likes</div>
-                  <div style={{ fontSize: '14px' }}><strong>sarah_creates</strong> Just launched my new collection! 🎨✨ #KLIQ365</div>
-                </div>
-              </div>
-              {/* Bottom Nav */}
-              <div style={{ position: 'sticky', bottom: 0, left: 0, right: 0, padding: '12px 24px', background: 'linear-gradient(to top, #0a0a0f, transparent)' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', background: 'rgba(10,10,15,0.95)', backdropFilter: 'blur(20px)', padding: '8px 0', borderRadius: '20px' }}>
-                  <div style={{ padding: '12px', borderRadius: '16px', background: 'rgba(79,124,255,0.15)' }}>
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="white" stroke="white" strokeWidth="2"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
-                  </div>
-                  <div style={{ padding: '12px' }}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg></div>
-                  <div style={{ padding: '12px', borderRadius: '16px', background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)' }}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2" /><line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" /></svg></div>
-                  <div style={{ padding: '12px' }}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2"><rect x="2" y="2" width="20" height="20" rx="2.18" /><line x1="7" y1="2" x2="7" y2="22" /><line x1="17" y1="2" x2="17" y2="22" /></svg></div>
-                  <div style={{ padding: '12px' }}><img src="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150" style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} alt="" /></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
       </section>
 
       {/* Mascot Section */}
