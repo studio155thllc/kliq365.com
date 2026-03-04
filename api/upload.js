@@ -51,7 +51,7 @@ export default async function handler(req, res) {
 
     // Use 'public' for a Public Blob store (direct <img> URLs). Use 'private' for a Private store (then use /api/serve-blob).
     const blob = await put(pathname, buffer, {
-      access: 'private',
+      access: 'public',
       contentType: file.mimetype || undefined,
       addRandomSuffix: true,
     });

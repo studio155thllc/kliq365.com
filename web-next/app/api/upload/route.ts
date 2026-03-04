@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   }
 
   const blob = await put(file.name, file, {
-    access: 'private',
+    access: 'public',
   });
 
   return Response.json(blob);
