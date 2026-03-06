@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 /**
- * Page availability test - verifies all routes return 200 from the dev server.
+ * Page availability test - verifies all routes return 200 from the frontend dev server.
  * Run: npm run dev (in one terminal), then node scripts/test-pages.js
  * Or against preview: npm run preview && node scripts/test-pages.js
+ *
+ * By default this targets the Vite dev server on port 3000. You can override
+ * the target by setting TEST_BASE, e.g. TEST_BASE=http://localhost:4173 for preview.
  */
-const BASE = process.env.TEST_BASE || 'http://localhost:3001';
+const BASE = process.env.TEST_BASE || 'http://localhost:3000';
 
 const ROUTES = [
   '/',
@@ -52,7 +55,9 @@ async function main() {
   }
 
   console.log(`\n${passed} passed, ${failed} failed\n`);
-  process.exit(failed > 0 ? 1 : 0);
+  // Let Node exit naturally to avoid Windows/libuv assertion issues.
+  // Use exitCode instead of forcing process.exit while async handles are closing.
+  process.exitCode = failed > 0 ? 1 : 0;
 }
 
 main();

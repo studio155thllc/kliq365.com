@@ -32,16 +32,19 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
 
 ## 🛠️ Tech Stack
 
+- **Next.js 14**: React framework (App Router) for SEO, performance, and Vercel deployment
 - **React 18**: Modern React with hooks
-- **Vite**: Lightning-fast build tool
 - **Tailwind CSS**: Utility-first CSS framework
 - **Framer Motion**: Production-ready motion library
 - **Zustand**: Lightweight state management with persistence
 - **Lucide React**: Beautiful icon library
+- **Vite** (optional): Legacy scripts `npm run dev:vite` / `npm run build:vite` for Capacitor mobile builds
 
 ## 📦 Installation & local development
 
-**Prerequisites:** Node.js 18+, npm
+**Prerequisites:** Node.js 18+ (LTS 20 recommended), npm
+
+**If `npm run build` fails with "Cannot find module '../server/lib/utils'",** remove and reinstall Next: `rm -rf node_modules/next` (or delete the `node_modules/next` folder on Windows), then run `npm install` again.
 
 1. **Clone the repository**
    ```bash
@@ -58,13 +61,13 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run.
+   Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run. (Runs Next.js. Use `npm run dev:vite` for the legacy Vite dev server.)
 
 4. **Build for production**
    ```bash
    npm run build
    ```
-   Output is in the `dist/` folder (used by Vercel).
+   Builds with Next.js; deploy to Vercel with `npm run deploy` or push to `main`.
 
 ## 🌐 Publish your changes
 
@@ -138,11 +141,12 @@ The platform features real-time synchronization between desktop and mobile versi
 
 ```
 Kliq365-Enhanced/
+├── app/                      # Next.js App Router (layout, pages, client wrapper)
 ├── mobile/
 │   ├── KLIQ365-iOS/          # Native iOS app (Swift/SwiftUI)
 │   ├── kliq365-android/      # Native Android app (Kotlin/Compose)
 │   └── README.md
-├── web-next/                 # Experimental Next.js frontend (App Router)
+├── web-next/                 # Standalone Next.js experiment (optional)
 ├── public/
 │   ├── kliq365_logo.png
 │   └── favicon.png
@@ -153,10 +157,11 @@ Kliq365-Enhanced/
 │   ├── store/
 │   │   └── syncStore.js
 │   ├── App.jsx
-│   ├── main.jsx
+│   ├── main.jsx              # Legacy Vite entry (use app/ for Next.js)
 │   └── index.css
-├── index.html
+├── index.html                # Legacy Vite; Next.js uses app/layout.jsx
 ├── package.json
+├── next.config.mjs
 ├── vite.config.js
 ├── tailwind.config.js
 └── README.md
@@ -193,7 +198,7 @@ Toggle between dark and light mode using the theme switcher in the header.
 
 - **[KLIQ365 Mobile App Development Framework](docs/KLIQ365_MOBILE_APP_FRAMEWORK.md)** — Blueprint for native iOS (Swift/SwiftUI) and Android (Kotlin/Jetpack Compose) apps: MVVM + Clean Architecture, networking, local DB, repositories, ViewModels, WebSocket, push notifications, testing, and deployment.
 - **[mobile/](mobile/README.md)** — Built native projects: open `mobile/KLIQ365-iOS` in Xcode or `mobile/kliq365-android` in Android Studio to run the framework implementation.
-- **Next.js frontend (`web-next/`)** — Minimal Next.js (App Router) app scaffolded for future migration of the Vite frontend.
+- **Next.js** — The main web app now runs on Next.js 14 (App Router). `npm run dev` / `npm run build` use Next.js. Legacy Vite: `npm run dev:vite` / `npm run build:vite`. The `web-next/` folder is an optional standalone experiment.
 - **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.
 - **[Compliance Zip Integration](docs/COMPLIANCE_ZIP_INTEGRATION.md)** — Summary of zip-based compliance assets vs. current implementation.
 - **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.

@@ -1,0 +1,2 @@
+/* Pull in the main app styles from src */
+@import '../src/index.css';
