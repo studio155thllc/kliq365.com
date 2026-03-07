@@ -50,7 +50,7 @@ const getAppParams = () => {
 	return {
 		appId: getAppParamValue("app_id"),
 		token: getAppParamValue("access_token", { removeFromUrl: true }),
-		fromUrl: getAppParamValue("from_url", { defaultValue: window.location.href }),
+		fromUrl: getAppParamValue("from_url", { defaultValue: typeof window !== 'undefined' ? window.location.href : '' }),
 		functionsVersion: getAppParamValue("functions_version"),
 		appBaseUrl: getAppParamValue("app_base_url"),
 	}
