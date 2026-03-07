@@ -1,10 +1,29 @@
 /**
  * Accessibility statement - compliance page (from zip policy pack).
+ * Renders only after mount so Link/PolicyPageLayout (and any window-dependent code) run only on the client.
  */
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PolicyPageLayout } from '@/components/PolicyPageLayout';
 
 export default function AccessibilityPage() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center"
+        style={{ background: '#0a0a0f', color: 'white' }}
+      >
+        <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <PolicyPageLayout title="Accessibility">
       <section>
