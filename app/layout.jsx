@@ -1,5 +1,12 @@
 import './globals.css';
 
+/** Disable static pre-rendering so the SPA (BrowserRouter, QueryClient, etc.) only runs on the client. */
+export const dynamic = 'force-dynamic';
+
+export const viewport = {
+  themeColor: '#6366f1',
+};
+
 export const metadata = {
   title: 'Kliq365 - The World\'s Most Advanced Social Platform | kliq365.com',
   description: 'Connect, create, and share like never before. The ultimate social platform combining the best of Instagram, TikTok, Facebook, Snapchat, and Bigo Live. Join Kliq365 today!',
@@ -24,7 +31,6 @@ export const metadata = {
     icon: '/favicon.png',
     apple: '/kliq365_logo.png',
   },
-  themeColor: '#6366f1',
 };
 
 export default function RootLayout({ children }) {
