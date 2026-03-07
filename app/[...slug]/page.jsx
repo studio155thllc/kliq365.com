@@ -1,8 +1,8 @@
 'use client';
 
-import ClientAppWrapper from '../ClientAppWrapper';
+import ClientOnlyApp from '../ClientOnlyApp';
 
 export default function CatchAllPage() {
-  return <ClientAppWrapper />;
+  return <ClientOnlyApp />;
 }
 

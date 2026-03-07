@@ -1,7 +1,7 @@
 'use client';
 
-import ClientAppWrapper from './ClientAppWrapper';
+import ClientOnlyApp from './ClientOnlyApp';
 
 export default function RootPage() {
-  return <ClientAppWrapper />;
+  return <ClientOnlyApp />;
 }
