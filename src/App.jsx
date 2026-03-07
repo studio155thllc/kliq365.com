@@ -24,12 +24,27 @@ const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'))
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const AppealsPage = lazy(() => import('./pages/AppealsPage'));
-const AccessibilityPage = lazy(() => import('./pages/AccessibilityPage'));
 const PrivacyAddendumPage = lazy(() => import('./pages/PrivacyAddendumPage'));
 const LawEnforcementPage = lazy(() => import('./pages/LawEnforcementPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
+
+/** Load AccessibilityPage only on the client so Next.js SSR never runs its bundle (avoids "window is not defined"). */
+function AccessibilityRoute() {
+  const [Page, setPage] = useState(null);
+  useEffect(() => {
+    import('./pages/AccessibilityPage').then((m) => setPage(() => m.default));
+  }, []);
+  if (!Page) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f]">
+        <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  return <Page />;
+}
 
 function App() {
   const location = useLocation();
@@ -144,7 +159,7 @@ function App() {
   if (location.pathname === '/accessibility') {
     return (
       <Suspense key="accessibility" fallback={<PageFallback />}>
-        <AccessibilityPage />
+        <AccessibilityRoute />
       </Suspense>
     );
   }
