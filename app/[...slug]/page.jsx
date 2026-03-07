@@ -1,9 +1,7 @@
-import nextDynamic from 'next/dynamic';
+import dynamic from 'next/dynamic';
 
 /** Never run the SPA on the server — avoids Router/QueryClient/Helmet during prerender. */
-const ClientOnlyApp = nextDynamic(() => import('../ClientOnlyApp'), { ssr: false });
-
-export const dynamic = 'force-dynamic';
+const ClientOnlyApp = dynamic(() => import('../ClientOnlyApp'), { ssr: false });
 
 export default function CatchAllPage() {
   return <ClientOnlyApp />;
