@@ -7,11 +7,20 @@ const bcrypt = require('bcryptjs');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const prisma = require('./prismaClient');
+const mongo = require('./db/mongo');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-change-this-in-production';
+const isProduction = process.env.NODE_ENV === 'production';
+const DEFAULT_JWT_SECRET = 'your-secret-key-change-this-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
+
+if (isProduction && JWT_SECRET === DEFAULT_JWT_SECRET) {
+  console.error('❌ Production requires a strong JWT_SECRET. Set JWT_SECRET in the environment and restart.');
+  process.exit(1);
+}
 
 // Create uploads directory
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -64,7 +73,10 @@ const authMiddleware = async (req, res, next) => {
     req.userId = decoded.userId;
 
     let user = null;
-    if (prisma) {
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      user = await usersCol.findOne({ id: decoded.userId });
+    } else if (prisma) {
       user = await prisma.user.findUnique({ where: { id: decoded.userId } });
     } else {
       user = db.users.find(u => u.id === decoded.userId);
@@ -88,18 +100,22 @@ app.post('/api/auth/register', async (req, res) => {
 
     const { email, password, name, username } = req.body;
 
-    // Check for existing user (email and username) to return clear errors
-    if (prisma) {
-      const existingByEmail = await prisma.user.findUnique({ where: { email } });
-      if (existingByEmail) {
-        return res.status(400).json({ message: 'User already exists' });
+    const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
+    const usersCol = await mongo.getCollection('users');
+
+    if (usersCol) {
+      const existingByEmail = await usersCol.findOne({ email });
+      if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
+      if (normUsername) {
+        const existingByUsername = await usersCol.findOne({ username: normUsername });
+        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
       }
-      const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
+    } else if (prisma) {
+      const existingByEmail = await prisma.user.findUnique({ where: { email } });
+      if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
       if (normUsername) {
         const existingByUsername = await prisma.user.findUnique({ where: { username: normUsername } });
-        if (existingByUsername) {
-          return res.status(400).json({ message: 'Username already taken' });
-        }
+        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
       }
     } else if (db.users.find(u => u.email === email)) {
       return res.status(400).json({ message: 'User already exists' });
@@ -110,7 +126,24 @@ app.post('/api/auth/register', async (req, res) => {
     const baseUsername = (username || email.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email.split('@')[0];
 
     let user;
-    if (prisma) {
+    if (usersCol) {
+      const id = crypto.randomUUID();
+      user = {
+        id,
+        email,
+        password: hashedPassword,
+        name: baseName,
+        username: baseUsername,
+        full_name: baseName,
+        avatar: null,
+        bio: null,
+        role: 'user',
+        verified: false,
+        created_at: new Date().toISOString(),
+      };
+      await usersCol.insertOne(user);
+      if (!db.users.find(u => u.email === email)) db.users.push({ ...user });
+    } else if (prisma) {
       try {
         user = await prisma.user.create({
           data: {
@@ -167,7 +200,10 @@ app.post('/api/auth/login', async (req, res) => {
     const { email, password } = req.body;
 
     let user;
-    if (prisma) {
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      user = await usersCol.findOne({ email });
+    } else if (prisma) {
       user = await prisma.user.findUnique({ where: { email } });
     } else {
       user = db.users.find(u => u.email === email);
@@ -189,22 +225,79 @@ app.get('/api/auth/me', authMiddleware, (req, res) => {
   res.json(out);
 });
 
-app.get('/api/users', (req, res) => {
-  // Public: list all users (profiles only, no passwords)
-  if (prisma) {
-    prisma.user.findMany()
-      .then((users) => {
-        const safe = users.map(({ password, ...u }) => u);
-        res.json(safe);
-      })
-      .catch((err) => {
-        console.error('Failed to list users from database:', err.message);
-        const fallback = db.users.map(({ password, ...u }) => u);
-        res.json(fallback);
+// Update current user profile (avatar, name, bio, etc.). All authenticated accounts can change/add profile pics.
+const ALLOWED_PROFILE_FIELDS = ['avatar', 'name', 'username', 'bio', 'location', 'website', 'coverPhoto'];
+const PRISMA_PROFILE_FIELDS = ['avatar', 'name', 'username', 'bio']; // subset that exists on Prisma User model
+app.patch('/api/auth/me', authMiddleware, async (req, res) => {
+  try {
+    const updates = {};
+    for (const key of ALLOWED_PROFILE_FIELDS) {
+      if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+    if (Object.keys(updates).length === 0) {
+      const { password, ...out } = req.user;
+      return res.json(out);
+    }
+    const userId = req.user.id;
+
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      const result = await usersCol.findOneAndUpdate(
+        { id: userId },
+        { $set: updates },
+        { returnDocument: 'after' }
+      );
+      const updated = result?.value ?? result;
+      if (!updated) return res.status(404).json({ message: 'User not found' });
+      const { password, ...out } = updated;
+      return res.json(out);
+    }
+    if (prisma) {
+      const prismaUpdates = {};
+      for (const key of PRISMA_PROFILE_FIELDS) {
+        if (updates[key] !== undefined) prismaUpdates[key] = updates[key];
+      }
+      if (Object.keys(prismaUpdates).length === 0) {
+        const { password, ...out } = req.user;
+        return res.json(out);
+      }
+      const updated = await prisma.user.update({
+        where: { id: userId },
+        data: prismaUpdates,
       });
-  } else {
+      const { password, ...out } = updated;
+      return res.json(out);
+    }
+    const idx = db.users.findIndex((u) => u.id === userId);
+    if (idx === -1) return res.status(404).json({ message: 'User not found' });
+    db.users[idx] = { ...db.users[idx], ...updates };
+    const { password, ...out } = db.users[idx];
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/users', async (req, res) => {
+  // Public: list all users (profiles only, no passwords)
+  try {
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      const users = await usersCol.find({}).toArray();
+      const safe = users.map(({ password, ...u }) => u);
+      return res.json(safe);
+    }
+    if (prisma) {
+      const users = await prisma.user.findMany();
+      const safe = users.map(({ password, ...u }) => u);
+      return res.json(safe);
+    }
     const users = db.users.map(({ password, ...u }) => u);
     res.json(users);
+  } catch (err) {
+    console.error('Failed to list users:', err.message);
+    const fallback = db.users.map(({ password, ...u }) => u);
+    res.json(fallback);
   }
 });
 
@@ -387,7 +480,11 @@ function seedChessDataIfFilesExist() {
 // Seed users from KLIQ365 community (on startup, if db is empty)
 const DEFAULT_SEED_PASSWORD = 'Kliq365!';
 async function seedUsersIfEmpty() {
-  if (prisma) {
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol) {
+    const count = await usersCol.countDocuments().catch(() => 0);
+    if (count > 0) return;
+  } else if (prisma) {
     const count = await prisma.user.count().catch(() => 0);
     if (count > 0) return;
   } else if (db.users.length > 0) {
@@ -413,9 +510,10 @@ async function seedUsersIfEmpty() {
         created_at: new Date().toISOString(),
       };
 
-      if (prisma) {
-        // Upsert into Postgres
-        // eslint-disable-next-line no-await-in-loop
+      if (usersCol) {
+        const exists = await usersCol.findOne({ email });
+        if (!exists) await usersCol.insertOne(baseUser);
+      } else if (prisma) {
         await prisma.user.upsert({
           where: { email },
           create: {
@@ -436,17 +534,23 @@ async function seedUsersIfEmpty() {
         db.users.push(baseUser);
       }
     }
-    console.log(`✅ Seeded ${db.users.length} users from KLIQ365 community (default password: ${DEFAULT_SEED_PASSWORD})`);
+    const total = usersCol ? await usersCol.countDocuments() : db.users.length;
+    console.log(`✅ Seeded ${total} users from KLIQ365 community (default password: ${DEFAULT_SEED_PASSWORD})`);
   } catch (err) {
     console.error('Seed failed:', err.message);
   }
 }
 
-seedUsersIfEmpty().then(() => {
+(async () => {
+  await mongo.connect();
+  if (isProduction && !process.env.MONGODB_URI) {
+    console.warn('⚠️ Production without MONGODB_URI: using in-memory user store. Data will not persist across restarts.');
+  }
+  await seedUsersIfEmpty();
   seedChessDataIfFilesExist();
   app.listen(PORT, () => {
-    console.log(`🚀 KLIQ365 backend running on http://localhost:${PORT}`);
+    console.log(`🚀 KLIQ365 backend running on http://localhost:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`);
     console.log(`📁 Uploads: ${uploadsDir}`);
     console.log(`👥 Users: ${db.users.length}`);
   });
-});
+})();

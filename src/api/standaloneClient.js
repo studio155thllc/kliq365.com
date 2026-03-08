@@ -28,7 +28,9 @@ function getHeaders(includeAuth = true) {
 }
 
 async function request(method, path, body) {
-  const url = `${API_URL.replace(/\/$/, '')}${path.startsWith('/') ? path : '/' + path}`;
+  const base = API_URL.replace(/\/$/, '');
+  const pathStr = path.startsWith('/') ? path.slice(1) : path;
+  const url = `${base}/${pathStr}`.replace(/([^:]\/)\/+/g, '$1');
   const opts = { method, headers: getHeaders() };
   if (body && method !== 'GET') opts.body = JSON.stringify(body);
   const res = await fetch(url, opts);
@@ -89,6 +91,7 @@ async function uploadFile({ file }) {
 const apiClient = {
   auth: {
     me: () => request('GET', '/auth/me'),
+    updateMe: (updates) => request('PATCH', '/auth/me', updates),
     register: (data) => request('POST', '/auth/register', data),
     login: (data) => request('POST', '/auth/login', data),
     getToken,

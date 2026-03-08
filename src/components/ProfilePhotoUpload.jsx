@@ -1,12 +1,14 @@
 /**
  * Profile photo upload. Users can upload their own avatar.
  * Uses uploadFile (Vercel Blob or backend) and updates syncStore.
+ * Persists avatar to backend for all accounts when API is configured.
  */
 import { useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { uploadFile } from '@/utils/upload';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
+import { apiClient } from '@/api/standaloneClient';
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -39,8 +41,19 @@ export function ProfilePhotoUpload({ avatar, size = 'md', showButton = true, cla
     setUploading(true);
     try {
       const url = await uploadFile(file);
-      if (isControlled) onChange(url);
-      else updateUser({ avatar: url });
+      if (isControlled) {
+        onChange(url);
+      } else {
+        updateUser({ avatar: url });
+        // Persist avatar to backend for all accounts when API is configured
+        if (import.meta.env?.VITE_API_URL && apiClient.auth.getToken()) {
+          try {
+            await apiClient.auth.updateMe({ avatar: url });
+          } catch {
+            // Local state already updated; backend persist is best-effort
+          }
+        }
+      }
     } catch (err) {
       setError(err?.message || 'Upload failed');
     } finally {

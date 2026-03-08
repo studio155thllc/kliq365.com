@@ -4,6 +4,7 @@ import { X, Camera, Sparkles, MapPin, Globe } from 'lucide-react';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { uploadFile } from '@/utils/upload';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
+import { apiClient } from '@/api/standaloneClient';
 
 const modalTheme = (dark) => dark
   ? { bgCard: 'bg-[#14141f]/90', text: 'text-white', textMuted: 'text-gray-400', border: 'border-white/10', hover: 'hover:bg-white/5' }
@@ -105,12 +106,12 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const trimmedName = name.trim();
     const trimmedUsername = username.trim().replace(/^@/, '');
     if (!trimmedName || !trimmedUsername) return;
 
-    updateUser({
+    const payload = {
       name: trimmedName,
       username: trimmedUsername,
       bio: bio.trim(),
@@ -118,7 +119,15 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
       website: website.trim().replace(/^https?:\/\//, ''),
       avatar: avatar || user?.avatar,
       coverPhoto: coverPhoto || user?.coverPhoto,
-    });
+    };
+    updateUser(payload);
+    if (import.meta.env?.VITE_API_URL && apiClient.auth.getToken()) {
+      try {
+        await apiClient.auth.updateMe(payload);
+      } catch {
+        // Local state already updated; backend persist is best-effort
+      }
+    }
     onClose();
   };
 
