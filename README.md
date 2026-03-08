@@ -32,19 +32,17 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
 
 ## 🛠️ Tech Stack
 
-- **Next.js 14**: React framework (App Router) for SEO, performance, and Vercel deployment
+- **Vite**: Default dev and production build (reliable deploy to Vercel)
 - **React 18**: Modern React with hooks
 - **Tailwind CSS**: Utility-first CSS framework
 - **Framer Motion**: Production-ready motion library
 - **Zustand**: Lightweight state management with persistence
 - **Lucide React**: Beautiful icon library
-- **Vite** (optional): Legacy scripts `npm run dev:vite` / `npm run build:vite` for Capacitor mobile builds
+- **Next.js 14** (optional): `npm run dev:next` / `npm run build:next`; use Vite for Capacitor mobile
 
 ## 📦 Installation & local development
 
 **Prerequisites:** Node.js 18+ (LTS 20 recommended), npm
-
-**If `npm run build` fails with "Cannot find module '../server/lib/utils'",** remove and reinstall Next: `rm -rf node_modules/next` (or delete the `node_modules/next` folder on Windows), then run `npm install` again.
 
 1. **Clone the repository**
    ```bash
@@ -61,13 +59,13 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    ```bash
    npm run dev
    ```
-   Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run. (Runs Next.js. Use `npm run dev:vite` for the legacy Vite dev server.)
+   Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run.
 
 4. **Build for production**
    ```bash
    npm run build
    ```
-   Builds with Next.js; deploy to Vercel with `npm run deploy` or push to `main`.
+   Builds with Vite into `dist/`; deploy to Vercel with `npm run deploy` or push to `main`.
 
 ## 🌐 Publish your changes
 
@@ -141,7 +139,7 @@ The platform features real-time synchronization between desktop and mobile versi
 
 ```
 Kliq365-Enhanced/
-├── app/                      # Next.js App Router (layout, pages, client wrapper)
+├── app/                      # Next.js App Router (optional; use dev:next / build:next)
 ├── mobile/
 │   ├── KLIQ365-iOS/          # Native iOS app (Swift/SwiftUI)
 │   ├── kliq365-android/      # Native Android app (Kotlin/Compose)
@@ -157,9 +155,9 @@ Kliq365-Enhanced/
 │   ├── store/
 │   │   └── syncStore.js
 │   ├── App.jsx
-│   ├── main.jsx              # Legacy Vite entry (use app/ for Next.js)
+│   ├── main.jsx              # Vite entry (used by dev:vite / build:vite)
 │   └── index.css
-├── index.html                # Legacy Vite; Next.js uses app/layout.jsx
+├── index.html                # Vite HTML (for mobile/Capacitor builds)
 ├── package.json
 ├── next.config.mjs
 ├── vite.config.js
@@ -198,7 +196,7 @@ Toggle between dark and light mode using the theme switcher in the header.
 
 - **[KLIQ365 Mobile App Development Framework](docs/KLIQ365_MOBILE_APP_FRAMEWORK.md)** — Blueprint for native iOS (Swift/SwiftUI) and Android (Kotlin/Jetpack Compose) apps: MVVM + Clean Architecture, networking, local DB, repositories, ViewModels, WebSocket, push notifications, testing, and deployment.
 - **[mobile/](mobile/README.md)** — Built native projects: open `mobile/KLIQ365-iOS` in Xcode or `mobile/kliq365-android` in Android Studio to run the framework implementation.
-- **Next.js** — The main web app now runs on Next.js 14 (App Router). `npm run dev` / `npm run build` use Next.js. Legacy Vite: `npm run dev:vite` / `npm run build:vite`. The `web-next/` folder is an optional standalone experiment.
+- **Vite (default)** — `npm run dev` / `npm run build` use Vite for reliable deploy. **Next.js** (optional): `npm run dev:next` / `npm run build:next`. Mobile: `npm run build:vite` for Capacitor.
 - **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.
 - **[Compliance Zip Integration](docs/COMPLIANCE_ZIP_INTEGRATION.md)** — Summary of zip-based compliance assets vs. current implementation.
 - **[Compliance Implementation Guide](docs/COMPLIANCE_IMPLEMENTATION_GUIDE.md)** — Policy pages and compliance integration.
