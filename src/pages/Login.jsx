@@ -104,25 +104,27 @@ export default function Login({ onLoginSuccess }) {
       const normalizedEmail = email.trim().toLowerCase();
       const updateUser = useSyncStore.getState().updateUser;
 
-      // 1. Try backend API (when VITE_API_URL is set)
-      const apiUrl = import.meta.env?.VITE_API_URL;
-      if (apiUrl) {
-        try {
-          const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
-          apiClient.auth.setToken(token);
-          updateUser(mapApiUserToSync(user));
-          onLoginSuccess?.();
-          navigate('/');
+      // 1. Always try backend API first (works with VITE_API_URL or same-origin /api)
+      let apiFailedWithAuthError = false;
+      try {
+        const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
+        apiClient.auth.setToken(token);
+        updateUser(mapApiUserToSync(user));
+        onLoginSuccess?.();
+        navigate('/');
+        return;
+      } catch (apiErr) {
+        // If server is reachable but credentials are wrong / user not found, remember that
+        if (apiErr?.status === 401 || apiErr?.status === 404) {
+          apiFailedWithAuthError = true;
+        } else {
+          // Network / server error – surface it and stop
+          setError(apiErr?.data?.message || apiErr.message || 'Unable to sign in. Please try again.');
           return;
-        } catch (apiErr) {
-          setError(apiErr?.data?.message || 'Invalid email or password.');
-          return;
-        } finally {
-          setLoading(false);
         }
       }
 
-      // 2. Fallback: persisted localStorage (users who registered on this device without backend)
+      // 2. Fallback: persisted localStorage (legacy users on this device)
       try {
         const raw = localStorage.getItem('kliq365-sync-storage');
         if (raw) {
@@ -152,7 +154,12 @@ export default function Login({ onLoginSuccess }) {
         }
       } catch (_) {}
 
-      setError('No account found with that email. Please register to create an account.');
+      // If backend said credentials were invalid, prefer that message; otherwise legacy fallback message
+      if (apiFailedWithAuthError) {
+        setError('Invalid email or password.');
+      } else {
+        setError('No account found with that email. Please register to create an account.');
+      }
     } catch (err) {
       setError(err?.message || 'Login failed. Please try again.');
     } finally {
