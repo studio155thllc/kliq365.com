@@ -96,7 +96,7 @@ export function DesktopLeftSidebar({
                 <span className={`font-semibold ${showFullScreenProfile ? theme.text : theme.textSecondary}`}>{item.label}</span>
               </motion.button>
             ) : (
-              <Link key={item.id} to={item.path}>
+              <Link key={item.id} to={item.path} className="block min-h-[44px] touch-manipulation">
                 <motion.div
                   className={`w-full flex items-center gap-4 px-4 py-3.5 rounded-2xl transition-all duration-300 ${
                     activeTab === item.id ? 'bg-gradient-to-r from-indigo-500/20 to-purple-500/20 border border-indigo-500/30' : theme.hover
@@ -133,7 +133,7 @@ export function DesktopLeftSidebar({
               <h3 className={`px-4 py-2 text-xs font-bold uppercase tracking-wider ${theme.textMuted}`}>{section.title}</h3>
               <div className="space-y-1">
                 {section.links.map((link, idx) => (
-                  <Link key={idx} to={link.path}>
+                  <Link key={idx} to={link.path} className="block min-h-[44px] touch-manipulation">
                     <motion.div
                       className={`w-full flex items-center gap-4 px-4 py-3 rounded-2xl ${theme.hover} transition-all group`}
                       whileHover={{ x: 4 }}

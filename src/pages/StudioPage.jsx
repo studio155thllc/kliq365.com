@@ -14,6 +14,7 @@ import {
   Users,
   TrendingUp,
   ChevronLeft,
+  Home,
   Shield,
   Zap,
   Heart,
@@ -68,9 +69,12 @@ export default function StudioPage() {
         <div className="max-w-5xl mx-auto px-4 py-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5 transition-colors">
+              <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer touch-manipulation" aria-label="Back">
                 <ChevronLeft className="w-6 h-6" />
               </button>
+              <Link to="/" className="p-2 rounded-xl hover:bg-white/5 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer touch-manipulation" aria-label="Home">
+                <Home className="w-6 h-6" />
+              </Link>
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500">
                   <Zap className="w-6 h-6 text-white" />

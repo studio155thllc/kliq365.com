@@ -414,30 +414,34 @@ export default function Showcase({ onEnter }) {
               Start Creating
             </button>
           ) : (
-            <Link to="/register" style={{ textDecoration: 'none' }}>
-              <button
-                style={{
-                  padding: '1rem 2.5rem',
-                  fontSize: '1.1rem',
-                  borderRadius: '16px',
-                  fontWeight: 600,
-                  background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                  color: 'white',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s',
-                }}
-                onMouseOver={(e) => {
-                  e.currentTarget.style.transform = 'scale(1.05)';
-                  e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
-                }}
-                onMouseOut={(e) => {
-                  e.currentTarget.style.transform = 'scale(1)';
-                  e.currentTarget.style.boxShadow = 'none';
-                }}
-              >
-                Start Creating
-              </button>
+            <Link
+              to="/register"
+              style={{
+                padding: '1rem 2.5rem',
+                fontSize: '1.1rem',
+                borderRadius: '16px',
+                fontWeight: 600,
+                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
+                color: 'white',
+                border: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.3s',
+                textDecoration: 'none',
+                display: 'inline-block',
+                minHeight: '44px',
+                lineHeight: '1.25',
+                boxSizing: 'border-box',
+              }}
+              onMouseOver={(e) => {
+                e.currentTarget.style.transform = 'scale(1.05)';
+                e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
+              }}
+              onMouseOut={(e) => {
+                e.currentTarget.style.transform = 'scale(1)';
+                e.currentTarget.style.boxShadow = 'none';
+              }}
+            >
+              Start Creating
             </Link>
           )}
         </div>
@@ -916,53 +920,65 @@ export default function Showcase({ onEnter }) {
               </>
             ) : (
               <>
-            <Link to="/" style={{ textDecoration: 'none' }}>
-              <button
-                style={{
-                  padding: '1rem 2.5rem',
-                  fontSize: '1.1rem',
-                  borderRadius: '16px',
-                  fontWeight: 600,
-                  background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                  color: 'white',
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                iOS App
-              </button>
+            <Link
+              to="/"
+              style={{
+                padding: '1rem 2.5rem',
+                fontSize: '1.1rem',
+                borderRadius: '16px',
+                fontWeight: 600,
+                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
+                color: 'white',
+                border: 'none',
+                cursor: 'pointer',
+                textDecoration: 'none',
+                display: 'inline-block',
+                minHeight: '44px',
+                lineHeight: '1.25',
+                boxSizing: 'border-box',
+              }}
+            >
+              iOS App
             </Link>
-            <Link to="/" style={{ textDecoration: 'none' }}>
-              <button
-                style={{
-                  padding: '1rem 2.5rem',
-                  fontSize: '1.1rem',
-                  borderRadius: '16px',
-                  fontWeight: 600,
-                  background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                  color: 'white',
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                Android App
-              </button>
+            <Link
+              to="/"
+              style={{
+                padding: '1rem 2.5rem',
+                fontSize: '1.1rem',
+                borderRadius: '16px',
+                fontWeight: 600,
+                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
+                color: 'white',
+                border: 'none',
+                cursor: 'pointer',
+                textDecoration: 'none',
+                display: 'inline-block',
+                minHeight: '44px',
+                lineHeight: '1.25',
+                boxSizing: 'border-box',
+              }}
+            >
+              Android App
             </Link>
-            <Link to={"/register"} style={{ textDecoration: 'none' }}>
-              <button
-                style={{
-                  padding: '1rem 2.5rem',
-                  fontSize: '1.1rem',
-                  borderRadius: '16px',
-                  fontWeight: 700,
-                  background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                  color: '#0a0a0f',
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                Web App
-              </button>
+            <Link
+              to="/register"
+              style={{
+                padding: '1rem 2.5rem',
+                fontSize: '1.1rem',
+                borderRadius: '16px',
+                fontWeight: 700,
+                background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
+                color: '#0a0a0f',
+                border: 'none',
+                cursor: 'pointer',
+                textDecoration: 'none',
+                display: 'inline-block',
+                minHeight: '44px',
+                lineHeight: '1.25',
+                boxSizing: 'border-box',
+              }}
+            >
+              Web App
             </Link>
               </>
             )}

@@ -33,7 +33,7 @@ export default function StudioMusicPage() {
             <div className="flex items-center gap-4">
               <button
                 onClick={() => navigate('/studio')}
-                className="p-2 rounded-xl hover:bg-white/5 transition-colors"
+                className="p-2 rounded-xl hover:bg-white/5 transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center cursor-pointer touch-manipulation"
                 aria-label="Back to Creator Studio"
               >
                 <ChevronLeft className="w-6 h-6" />

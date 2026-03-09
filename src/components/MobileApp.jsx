@@ -74,11 +74,14 @@ const MobileApp = () => {
   const sessionStats = useSyncStore((state) => state.sessionStats) || { startedAt: Date.now(), mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
   const setSessionMode = useSyncStore((state) => state.setSessionMode);
   const incrementPostsCreatedThisSession = useSyncStore((state) => state.incrementPostsCreatedThisSession);
+  const followUser = useSyncStore((state) => state.followUser);
+  const unfollowUser = useSyncStore((state) => state.unfollowUser);
 
   const getUserByUsername = (username) =>
     realUsers.find((u) => (u.username || '').toLowerCase() === (username || '').toLowerCase()) ||
     (user?.username && (user.username || '').toLowerCase() === (username || '').toLowerCase() ? { ...user, displayName: user.name } : null);
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
+  const isFollowingViewUser = viewUser ? followingUsernames.includes(viewUser.username) : false;
   const likedPosts = new Set(likedPostIds);
   const notificationsUnread = notifications.filter((n) => !n.read).length;
   const sessionMode = settings.sessionMode || 'explore'; // explore | deep | create
@@ -499,7 +502,22 @@ const MobileApp = () => {
               </div>
             )}
             </Link>
-            <button className="ml-2 px-4 py-1.5 rounded-lg text-white text-sm font-semibold" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}>Follow</button>
+            <button
+              className="ml-2 px-4 py-1.5 rounded-lg text-white text-sm font-semibold"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+              onClick={() => {
+                if (!reel.user?.username) return;
+                const username = reel.user.username;
+                if (followingUsernames.includes(username)) {
+                  unfollowUser(username);
+                } else {
+                  followUser(username);
+                  navigate(`/user/${username}`);
+                }
+              }}
+            >
+              {reel.user?.username && followingUsernames.includes(reel.user.username) ? 'Following' : 'Follow'}
+            </button>
           </div>
           <p className="text-white text-sm mb-2">{reel.caption}</p>
           <div className="flex items-center gap-2">
@@ -804,7 +822,7 @@ const MobileApp = () => {
     <div className="h-full flex flex-col" style={{ background: theme.bg }}>
       <StatusBar />
       <div className="px-4 py-3 flex items-center gap-4 border-b" style={{ borderColor: theme.border }}>
-        <Link to="/" className="p-1">
+        <Link to="/" className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:opacity-80">
           <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
         </Link>
         <span className="text-lg font-bold" style={{ color: theme.text }}>Activity</span>
@@ -841,7 +859,7 @@ const MobileApp = () => {
       <StatusBar />
       <div className="px-4 py-3 flex items-center justify-between border-b" style={{ borderColor: theme.border }}>
         <div className="flex items-center gap-4">
-          <Link to="/" className="p-1">
+          <Link to="/" className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:opacity-80">
             <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
           </Link>
           <span className="text-lg font-bold" style={{ color: theme.text }}>Messages</span>
@@ -927,7 +945,7 @@ const MobileApp = () => {
         <StatusBar />
         <div className="px-4 py-3 flex items-center justify-between border-b" style={{ borderColor: theme.border }}>
           <div className="flex items-center gap-3">
-            <button onClick={() => navigate('/messages')} className="p-1">
+            <button onClick={() => navigate('/messages')} className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:opacity-80 cursor-pointer">
               <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
             </button>
             <div className="flex items-center gap-2">
@@ -1146,7 +1164,7 @@ const MobileApp = () => {
     return (
       <div className="h-full flex flex-col overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
         <div className="px-4 py-3 flex items-center gap-4 border-b" style={{ borderColor: theme.border }}>
-          <motion.button onClick={() => navigate(-1)} className="p-1" whileTap={{ scale: 0.9 }}>
+          <motion.button onClick={() => navigate(-1)} className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl cursor-pointer" whileTap={{ scale: 0.9 }} aria-label="Back">
             <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
           </motion.button>
           <span className="text-lg font-bold truncate" style={{ color: theme.text }}>@{viewUser.username}</span>
@@ -1162,13 +1180,31 @@ const MobileApp = () => {
             <span className="text-sm" style={{ color: theme.text }}><strong>{(viewUser.following ?? 0).toLocaleString()}</strong> following</span>
             <span className="text-sm" style={{ color: theme.text }}><strong>{(viewUser.posts ?? 0).toLocaleString()}</strong> posts</span>
           </div>
-          <motion.button
-            className="px-8 py-2.5 rounded-xl font-semibold text-white"
-            style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
-            whileTap={{ scale: 0.95 }}
-          >
-            Follow
-          </motion.button>
+          {viewUser.username && (
+            <motion.button
+              className={`px-8 py-2.5 rounded-xl font-semibold ${
+                isFollowingViewUser
+                  ? 'bg-gray-700 text-gray-100'
+                  : 'text-white'
+              }`}
+              style={{
+                background: isFollowingViewUser
+                  ? undefined
+                  : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+              }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() => {
+                const username = viewUser.username;
+                if (isFollowingViewUser) {
+                  unfollowUser(username);
+                } else {
+                  followUser(username);
+                }
+              }}
+            >
+              {isFollowingViewUser ? 'Following' : 'Follow'}
+            </motion.button>
+          )}
         </div>
       </div>
     );

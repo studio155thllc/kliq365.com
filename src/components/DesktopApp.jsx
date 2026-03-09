@@ -91,12 +91,15 @@ const DesktopApp = () => {
   const setSessionMode = useSyncStore((state) => state.setSessionMode);
   const sessionStats = useSyncStore((state) => state.sessionStats) || { startedAt: Date.now(), mode: 'explore', minutesByMode: { explore: 0, deep: 0, create: 0 }, postsCreatedThisSession: 0 };
   const incrementPostsCreatedThisSession = useSyncStore((state) => state.incrementPostsCreatedThisSession);
+  const followUser = useSyncStore((state) => state.followUser);
+  const unfollowUser = useSyncStore((state) => state.unfollowUser);
 
   const getUserByUsername = (username) =>
     realUsers.find((u) => u.username === username) ||
     (user?.username === username ? { ...user, displayName: user.name } : null);
   const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
+  const isFollowingViewUser = viewUser ? followingUsernames.includes(viewUser.username) : false;
 
   // Search functionality - filter realUsers by query
   const searchResults = searchQuery.trim()
@@ -1814,12 +1817,28 @@ const DesktopApp = () => {
               </div>
               <div className={`flex items-center gap-2 mt-4 pt-4 border-t ${theme.border}`}>
                 {[
-                  { icon: Video, label: 'Live', color: 'red' },
-                  { icon: Camera, label: 'Photo', color: 'emerald' },
-                  { icon: Music, label: 'Audio', color: 'amber' },
+                  {
+                    icon: Video,
+                    label: 'Live',
+                    color: 'red',
+                    onClick: () => navigate('/live'),
+                  },
+                  {
+                    icon: Camera,
+                    label: 'Photo',
+                    color: 'emerald',
+                    onClick: () => setShowCreatePost(true),
+                  },
+                  {
+                    icon: Music,
+                    label: 'Audio',
+                    color: 'amber',
+                    onClick: () => navigate('/studio/music'),
+                  },
                 ].map((item, idx) => (
                   <motion.button
                     key={idx}
+                    onClick={item.onClick}
                     className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl ${theme.hover} transition-colors`}
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
@@ -1939,31 +1958,48 @@ const DesktopApp = () => {
             <div className="space-y-1">
               {suggestions.length === 0 ? (
                 <p className={`text-sm text-center py-3 ${theme.textMuted}`}>Invite friends to grow your network!</p>
-              ) : suggestions.map((u) => (
-                <div key={u.id} className={`flex items-center justify-between py-3 group`}>
-                  <Link to={u.username ? `/user/${u.username}` : '#'} className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className="relative">
-                      <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
-                      {u.verified && (
-                        <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
-                          <Check className="w-2.5 h-2.5 text-white" />
+              ) : suggestions.map((u) => {
+                  const isFollowing = u.username ? followingUsernames.includes(u.username) : false;
+                  return (
+                    <div key={u.id} className="flex items-center justify-between py-3 group">
+                      <Link to={u.username ? `/user/${u.username}` : '#'} className="flex items-center gap-3 flex-1 min-w-0">
+                        <div className="relative">
+                          <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                          {u.verified && (
+                            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
+                              <Check className="w-2.5 h-2.5 text-white" />
+                            </div>
+                          )}
                         </div>
+                        <div>
+                          <p className={`font-semibold text-sm ${theme.text}`}>{u.name}</p>
+                          <p className={`text-xs ${theme.textMuted}`}>{u.mutuals} mutual friends</p>
+                        </div>
+                      </Link>
+                      {u.username && (
+                        <motion.button
+                          onClick={() => {
+                            if (followingUsernames.includes(u.username)) {
+                              unfollowUser(u.username);
+                            } else {
+                              followUser(u.username);
+                              navigate(`/user/${u.username}`);
+                            }
+                          }}
+                          className={`px-4 py-1.5 text-xs font-semibold rounded-lg hover:shadow-lg hover:shadow-indigo-500/30 transition-all ${
+                            isFollowing
+                              ? 'bg-gray-700 text-gray-100'
+                              : 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white'
+                          }`}
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                        >
+                          {isFollowing ? 'Following' : 'Follow'}
+                        </motion.button>
                       )}
                     </div>
-                    <div>
-                      <p className={`font-semibold text-sm ${theme.text}`}>{u.name}</p>
-                      <p className={`text-xs ${theme.textMuted}`}>{u.mutuals} mutual friends</p>
-                    </div>
-                  </Link>
-                  <motion.button
-                    className="px-4 py-1.5 bg-gradient-to-r from-indigo-500 to-purple-500 text-white text-xs font-semibold rounded-lg hover:shadow-lg hover:shadow-indigo-500/30 transition-all"
-                    whileHover={{ scale: 1.05 }}
-                    whileTap={{ scale: 0.95 }}
-                  >
-                    Follow
-                  </motion.button>
-                </div>
-              ))}
+                  );
+                })}
             </div>
           </motion.div>
         </aside>
@@ -2204,13 +2240,26 @@ const DesktopApp = () => {
                       <span className={theme.text}><strong>{(viewUser.following ?? 0).toLocaleString()}</strong> following</span>
                       <span className={theme.text}><strong>{(viewUser.posts ?? 0).toLocaleString()}</strong> posts</span>
                     </div>
-                    <motion.button
-                      className="px-8 py-2.5 rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold"
-                      whileHover={{ scale: 1.03 }}
-                      whileTap={{ scale: 0.97 }}
-                    >
-                      Follow
-                    </motion.button>
+                    {viewUser.username && (
+                      <motion.button
+                        onClick={() => {
+                          if (isFollowingViewUser) {
+                            unfollowUser(viewUser.username);
+                          } else {
+                            followUser(viewUser.username);
+                          }
+                        }}
+                        className={`px-8 py-2.5 rounded-xl font-semibold ${
+                          isFollowingViewUser
+                            ? 'bg-gray-700 text-gray-100'
+                            : 'bg-gradient-to-r from-indigo-500 to-purple-500 text-white'
+                        }`}
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.97 }}
+                      >
+                        {isFollowingViewUser ? 'Following' : 'Follow'}
+                      </motion.button>
+                    )}
                   </div>
                 </motion.section>
               </div>
