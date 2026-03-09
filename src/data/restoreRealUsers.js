@@ -47,6 +47,7 @@ const realUsersData = [
     role: 'user',
     email: 'arkastler@gmail.com',
     username: 'arkastler',
+    profile_photo_url: '/adam-kastler.png',
   },
   {
     name: 'kiki hamp',
