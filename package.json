@@ -47,6 +47,8 @@
   "author": "Kliq365 Team",
   "license": "MIT",
   "dependencies": {
+    "@base44/sdk": "^0.8.26",
+    "@base44/vite-plugin": "^1.0.10",
     "@hookform/resolvers": "^5.2.2",
     "@prisma/client": "^6.0.0",
     "@radix-ui/react-accordion": "^1.2.12",
