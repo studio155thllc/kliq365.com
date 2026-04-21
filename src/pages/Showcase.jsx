@@ -6,8 +6,8 @@ import SEOEnhanced from '../components/SEOEnhanced';
 const LOGO_URL = '/kliq365_logo.png';
 const MASCOT_LOGO = '/kliq365_mascot.png';
 
-/** @param {{ onEnter?: () => void }} props - onEnter: callback when user chooses to enter the app (Log In, Get Started, etc.) */
-export default function Showcase({ onEnter }) {
+/** Marketing landing for kliq365.com. New visitors use Log In / Get Started → auth; CTAs must not skip Register/Login. */
+export default function Showcase() {
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) => {
@@ -37,24 +37,10 @@ export default function Showcase({ onEnter }) {
   }, []);
 
   return (
-    <div
-      style={{
-        fontFamily: 'Outfit, sans-serif',
-        background: '#0a0a0f',
-        color: 'white',
-        minHeight: '100vh',
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        overflow: 'auto',
-        zIndex: 9999,
-      }}
-    >
+    <div className="showcase-shell">
       <SEOEnhanced
-        title="KLIQ365 - The #1 All-in-One Social Media Platform 2026"
-        description="KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live. Post, go live, create reels, message friends, play games, shop marketplace & find jobs - all in one app."
+        title="KLIQ365 · All-in-one app"
+        description="KLIQ365 showcase: video, live, games, shop and jobs. Explore and join free."
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
       />
       <link
@@ -78,6 +64,38 @@ export default function Showcase({ onEnter }) {
         .animate-wiggle { animation: wiggle 3s ease-in-out infinite; }
         .animate-spin-slow { animation: spin-slow 8s linear infinite; }
         .animate-dragon-move { animation: dragon-move 4s ease-in-out infinite; }
+        .showcase-nav-link { color: #9ca3af; text-decoration: none; font-weight: 500; transition: color 0.3s; }
+        .showcase-nav-link:hover { color: #fff; }
+        .showcase-btn { border-radius: 12px; cursor: pointer; text-decoration: none; display: inline-block; border: none; }
+        .showcase-btn-secondary { padding: 0.75rem 1.5rem; font-weight: 600; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: #fff; transition: background 0.3s; }
+        .showcase-btn-secondary:hover { background: rgba(255,255,255,0.05); }
+        .showcase-btn-primary { padding: 0.75rem 1.5rem; font-weight: 700; background: linear-gradient(135deg, #6ee7b7, #67e8f9); color: #0a0a0f; transition: all 0.3s; }
+        .showcase-btn-primary:hover { transform: scale(1.05); box-shadow: 0 10px 30px rgba(110,231,183,0.4); }
+        .showcase-cta-btn { padding: 1rem 2.5rem; font-size: 1.1rem; border-radius: 16px; font-weight: 600; color: #fff; text-decoration: none; display: inline-block; min-height: 44px; line-height: 1.25; box-sizing: border-box; border: none; }
+        .showcase-cta-btn-blue { background: linear-gradient(135deg, #4f7cff, #8b5cf6); }
+        .showcase-cta-btn-mint { background: linear-gradient(135deg, #6ee7b7, #67e8f9); color: #0a0a0f; font-weight: 700; }
+        .showcase-footer-link { color: #9ca3af; text-decoration: none; font-size: 0.875rem; transition: color 0.3s; }
+        .showcase-footer-link:hover { color: #67e8f9; }
+        .showcase-shell { font-family: Outfit, sans-serif; background: #0a0a0f; color: #fff; min-height: 100vh; position: fixed; inset: 0; overflow: auto; z-index: 9999; }
+        .showcase-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+        .showcase-bg-bubble-blue { position: absolute; top: -20%; left: 20%; width: 600px; height: 600px; background: rgba(79,124,255,0.12); border-radius: 50%; filter: blur(120px); }
+        .showcase-bg-bubble-purple { position: absolute; bottom: -10%; right: 20%; width: 500px; height: 500px; background: rgba(139,92,246,0.1); border-radius: 50%; filter: blur(120px); }
+        .showcase-header { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background: rgba(10,10,15,0.85); backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.1); padding: 0.75rem 2rem; }
+        .showcase-header-row { display: flex; align-items: center; justify-content: space-between; }
+        .showcase-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+        .showcase-brand-logo { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; box-shadow: 0 8px 24px rgba(79,124,255,0.3); transition: transform 0.3s; }
+        .showcase-brand-logo:hover { transform: scale(1.08); }
+        .showcase-brand-wordmark { font-size: 1.6rem; font-weight: 800; }
+        .showcase-brand-kl { color: #4f7cff; }
+        .showcase-brand-iq { color: #8b5cf6; }
+        .showcase-brand-365 { background: linear-gradient(135deg, #67e8f9, #6ee7b7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .showcase-hero { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8rem 2rem 4rem; text-align: center; }
+        .showcase-section { position: relative; z-index: 1; padding: 6rem 2rem; }
+        .showcase-section-title { text-align: center; font-size: 2.5rem; font-weight: 800; margin-bottom: 1rem; }
+        .showcase-section-subtitle { text-align: center; color: #9ca3af; font-size: 1.1rem; max-width: 600px; margin: 0 auto 4rem; }
+        .showcase-footer { position: relative; z-index: 1; padding: 3rem 2rem; border-top: 1px solid rgba(255,255,255,0.1); }
+        .showcase-footer-inner { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
+        .showcase-footer-links { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
         @media (max-width: 768px) {
           .showcase-nav, .showcase-header-actions { display: none !important; }
           .showcase-hero-mascot { width: 160px !important; height: 160px !important; }
@@ -88,213 +106,42 @@ export default function Showcase({ onEnter }) {
       />
 
       {/* Background Effects */}
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          pointerEvents: 'none',
-          zIndex: 0,
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            top: '-20%',
-            left: '20%',
-            width: '600px',
-            height: '600px',
-            background: 'rgba(79,124,255,0.12)',
-            borderRadius: '50%',
-            filter: 'blur(120px)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            bottom: '-10%',
-            right: '20%',
-            width: '500px',
-            height: '500px',
-            background: 'rgba(139,92,246,0.1)',
-            borderRadius: '50%',
-            filter: 'blur(120px)',
-          }}
-        />
+      <div className="showcase-bg">
+        <div className="showcase-bg-bubble-blue" />
+        <div className="showcase-bg-bubble-purple" />
       </div>
 
       {/* Header */}
-      <header
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 100,
-          background: 'rgba(10,10,15,0.85)',
-          backdropFilter: 'blur(20px)',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
-          padding: '0.75rem 2rem',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-          }}
-        >
-          {onEnter ? (
-            <button
-              type="button"
-              onClick={onEnter}
-              style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none', background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', color: 'inherit' }}
-            >
-              <img
+      <header className="showcase-header">
+        <div className="showcase-header-row">
+          <Link to="/" className="showcase-brand">
+            <img
               src={LOGO_URL}
               alt="KLIQ365"
-              style={{
-                width: '52px',
-                height: '52px',
-                borderRadius: '50%',
-                objectFit: 'cover',
-                boxShadow: '0 8px 24px rgba(79,124,255,0.3)',
-                transition: 'transform 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
-              onMouseOut={(e) => (e.currentTarget.style.transform = 'scale(1)')}
+              className="showcase-brand-logo"
             />
-            <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-              <span style={{ color: '#4f7cff' }}>KL</span>
-              <span style={{ color: '#8b5cf6' }}>IQ</span>
-              <span
-                style={{
-                  background: 'linear-gradient(135deg, #67e8f9, #6ee7b7)',
-                  WebkitBackgroundClip: 'text',
-                  WebkitTextFillColor: 'transparent',
-                }}
-              >
-                365
-              </span>
+            <div className="showcase-brand-wordmark">
+              <span className="showcase-brand-kl">KL</span>
+              <span className="showcase-brand-iq">IQ</span>
+              <span className="showcase-brand-365">365</span>
             </div>
-          </button>
-          ) : (
-            <Link
-              to="/"
-              style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}
-            >
-              <img
-                src={LOGO_URL}
-                alt="KLIQ365"
-                style={{
-                  width: '52px',
-                  height: '52px',
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  boxShadow: '0 8px 24px rgba(79,124,255,0.3)',
-                  transition: 'transform 0.3s',
-                }}
-                onMouseOver={(e) => (e.currentTarget.style.transform = 'scale(1.08)')}
-                onMouseOut={(e) => (e.currentTarget.style.transform = 'scale(1)')}
-              />
-              <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>
-                <span style={{ color: '#4f7cff' }}>KL</span>
-                <span style={{ color: '#8b5cf6' }}>IQ</span>
-                <span
-                  style={{
-                    background: 'linear-gradient(135deg, #67e8f9, #6ee7b7)',
-                    WebkitBackgroundClip: 'text',
-                    WebkitTextFillColor: 'transparent',
-                  }}
-                >
-                  365
-                </span>
-              </div>
-            </Link>
-          )}
+          </Link>
           <nav className="showcase-nav" style={{ display: 'flex', gap: '2rem' }}>
-            <a
-              href="#features"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontWeight: 500,
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = 'white')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <a href="#features" className="showcase-nav-link">
               Features
             </a>
-            <a
-              href="#comparison"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontWeight: 500,
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = 'white')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <a href="#comparison" className="showcase-nav-link">
               Compare
             </a>
-            <a
-              href="#download"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontWeight: 500,
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = 'white')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <a href="#download" className="showcase-nav-link">
               Download
             </a>
           </nav>
           <div className="showcase-header-actions" style={{ display: 'flex', gap: '1rem' }}>
-            <Link
-              to="/login"
-              style={{
-                padding: '0.75rem 1.5rem',
-                borderRadius: '12px',
-                fontWeight: 600,
-                background: 'transparent',
-                border: '1px solid rgba(255,255,255,0.1)',
-                color: 'white',
-                cursor: 'pointer',
-                transition: 'background 0.3s',
-                textDecoration: 'none',
-                display: 'inline-block',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(255,255,255,0.05)')}
-              onMouseOut={(e) => (e.currentTarget.style.background = 'transparent')}
-            >
+            <Link to="/login" className="showcase-btn showcase-btn-secondary">
               Log In
             </Link>
-            <Link
-              to="/register"
-              style={{
-                padding: '0.75rem 1.5rem',
-                borderRadius: '12px',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                color: '#0a0a0f',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-                textDecoration: 'none',
-                display: 'inline-block',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(110,231,183,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
+            <Link to="/register" className="showcase-btn showcase-btn-primary">
               Get Started
             </Link>
           </div>
@@ -302,22 +149,12 @@ export default function Showcase({ onEnter }) {
       </header>
 
       {/* Hero Section */}
-      <section
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          minHeight: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '8rem 2rem 4rem',
-          textAlign: 'center',
-        }}
-      >
+      <section className="showcase-hero">
         <img
           src={MASCOT_LOGO}
-          alt="KLIQ365 Mascot"
+          alt="KLIQ365 mascot — friendly dragon character"
+          width={220}
+          height={220}
           className="animate-bounce animate-dragon-move showcase-hero-mascot"
           style={{
             width: '220px',
@@ -353,8 +190,6 @@ export default function Showcase({ onEnter }) {
             marginBottom: '1.5rem',
           }}
         >
-          The Social Platform
-          <br />
           <span
             style={{
               background: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #67e8f9, #6ee7b7)',
@@ -364,7 +199,7 @@ export default function Showcase({ onEnter }) {
               animation: 'gradient-shift 6s ease infinite',
             }}
           >
-            That Does It All
+            The Social Platform That Does It All
           </span>
         </h1>
         <p
@@ -387,63 +222,35 @@ export default function Showcase({ onEnter }) {
             flexWrap: 'wrap',
           }}
         >
-          {onEnter ? (
-            <button
-              type="button"
-              onClick={onEnter}
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                color: 'white',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              Start Creating
-            </button>
-          ) : (
-            <Link
-              to="/register"
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                color: 'white',
-                border: 'none',
-                cursor: 'pointer',
-                transition: 'all 0.3s',
-                textDecoration: 'none',
-                display: 'inline-block',
-                minHeight: '44px',
-                lineHeight: '1.25',
-                boxSizing: 'border-box',
-              }}
-              onMouseOver={(e) => {
-                e.currentTarget.style.transform = 'scale(1.05)';
-                e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
-              }}
-              onMouseOut={(e) => {
-                e.currentTarget.style.transform = 'scale(1)';
-                e.currentTarget.style.boxShadow = 'none';
-              }}
-            >
-              Start Creating
-            </Link>
-          )}
+          <Link
+            to="/register"
+            style={{
+              padding: '1rem 2.5rem',
+              fontSize: '1.1rem',
+              borderRadius: '16px',
+              fontWeight: 600,
+              background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
+              color: 'white',
+              border: 'none',
+              cursor: 'pointer',
+              transition: 'all 0.3s',
+              textDecoration: 'none',
+              display: 'inline-block',
+              minHeight: '44px',
+              lineHeight: '1.25',
+              boxSizing: 'border-box',
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.transform = 'scale(1.05)';
+              e.currentTarget.style.boxShadow = '0 10px 30px rgba(79,124,255,0.4)';
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.transform = 'scale(1)';
+              e.currentTarget.style.boxShadow = 'none';
+            }}
+          >
+            Start Creating
+          </Link>
         </div>
 
         {/* Stats */}
@@ -495,21 +302,11 @@ export default function Showcase({ onEnter }) {
       </section>
 
       {/* Phone Showcase removed */}
-      <section
-        style={{ position: 'relative', zIndex: 1, padding: '6rem 2rem' }}
-      >
-        <h2 style={{ textAlign: 'center', fontSize: '2.5rem', fontWeight: 800, marginBottom: '1rem' }}>
+      <section className="showcase-section">
+        <h2 className="showcase-section-title">
           Experience KLIQ365
         </h2>
-        <p
-          style={{
-            textAlign: 'center',
-            color: '#9ca3af',
-            fontSize: '1.1rem',
-            maxWidth: '600px',
-            margin: '0 auto 4rem',
-          }}
-        >
+        <p className="showcase-section-subtitle">
           Seamlessly synced across all your devices.
         </p>
       </section>
@@ -533,7 +330,9 @@ export default function Showcase({ onEnter }) {
         >
           <img
             src={MASCOT_LOGO}
-            alt="KLIQ365 Mascot"
+            alt="KLIQ365 mascot — friendly dragon character"
+            width={240}
+            height={240}
             className="animate-wiggle animate-dragon-move"
             style={{
               width: '240px',
@@ -565,27 +364,12 @@ export default function Showcase({ onEnter }) {
       {/* Features */}
       <section
         id="features"
-        style={{ position: 'relative', zIndex: 1, padding: '6rem 2rem' }}
+        className="showcase-section"
       >
-        <h2
-          style={{
-            textAlign: 'center',
-            fontSize: '2.5rem',
-            fontWeight: 800,
-            marginBottom: '1rem',
-          }}
-        >
+        <h2 className="showcase-section-title">
           Everything You Need
         </h2>
-        <p
-          style={{
-            textAlign: 'center',
-            color: '#9ca3af',
-            fontSize: '1.1rem',
-            maxWidth: '600px',
-            margin: '0 auto 4rem',
-          }}
-        >
+        <p className="showcase-section-subtitle">
           One platform, infinite possibilities.
         </p>
         <div
@@ -743,7 +527,7 @@ export default function Showcase({ onEnter }) {
               <img
                 src={LOGO_URL}
                 style={{ width: '20px', height: '20px', borderRadius: '50%' }}
-                alt=""
+                alt="KLIQ365 logo icon"
               />
               KLIQ365
             </div>
@@ -824,7 +608,7 @@ export default function Showcase({ onEnter }) {
         >
           <img
             src={LOGO_URL}
-            alt=""
+            alt="KLIQ365 logo watermark"
             style={{
               position: 'absolute',
               bottom: '-20px',
@@ -867,144 +651,24 @@ export default function Showcase({ onEnter }) {
               zIndex: 1,
             }}
           >
-            {onEnter ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onEnter}
-                  style={{
-                    padding: '1rem 2.5rem',
-                    fontSize: '1.1rem',
-                    borderRadius: '16px',
-                    fontWeight: 600,
-                    background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                    color: 'white',
-                    border: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  iOS App
-                </button>
-                <button
-                  type="button"
-                  onClick={onEnter}
-                  style={{
-                    padding: '1rem 2.5rem',
-                    fontSize: '1.1rem',
-                    borderRadius: '16px',
-                    fontWeight: 600,
-                    background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                    color: 'white',
-                    border: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Android App
-                </button>
-                <button
-                  type="button"
-                  onClick={onEnter}
-                  style={{
-                    padding: '1rem 2.5rem',
-                    fontSize: '1.1rem',
-                    borderRadius: '16px',
-                    fontWeight: 700,
-                    background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                    color: '#0a0a0f',
-                    border: 'none',
-                    cursor: 'pointer',
-                  }}
-                >
-                  Web App
-                </button>
-              </>
-            ) : (
-              <>
-            <Link
-              to="/"
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                color: 'white',
-                border: 'none',
-                cursor: 'pointer',
-                textDecoration: 'none',
-                display: 'inline-block',
-                minHeight: '44px',
-                lineHeight: '1.25',
-                boxSizing: 'border-box',
-              }}
-            >
-              iOS App
-            </Link>
-            <Link
-              to="/"
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 600,
-                background: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-                color: 'white',
-                border: 'none',
-                cursor: 'pointer',
-                textDecoration: 'none',
-                display: 'inline-block',
-                minHeight: '44px',
-                lineHeight: '1.25',
-                boxSizing: 'border-box',
-              }}
-            >
-              Android App
-            </Link>
-            <Link
-              to="/register"
-              style={{
-                padding: '1rem 2.5rem',
-                fontSize: '1.1rem',
-                borderRadius: '16px',
-                fontWeight: 700,
-                background: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-                color: '#0a0a0f',
-                border: 'none',
-                cursor: 'pointer',
-                textDecoration: 'none',
-                display: 'inline-block',
-                minHeight: '44px',
-                lineHeight: '1.25',
-                boxSizing: 'border-box',
-              }}
-            >
-              Web App
-            </Link>
-              </>
-            )}
+            <>
+              <a href="#download" className="showcase-cta-btn showcase-cta-btn-blue">
+                iOS App
+              </a>
+              <a href="#download" className="showcase-cta-btn showcase-cta-btn-blue">
+                Android App
+              </a>
+              <Link to="/register" className="showcase-cta-btn showcase-cta-btn-mint">
+                Web App
+              </Link>
+            </>
           </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer
-        style={{
-          position: 'relative',
-          zIndex: 1,
-          padding: '3rem 2rem',
-          borderTop: '1px solid rgba(255,255,255,0.1)',
-        }}
-      >
-        <div
-          style={{
-            maxWidth: '1200px',
-            margin: '0 auto',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '1.5rem',
-          }}
-        >
+      <footer className="showcase-footer">
+        <div className="showcase-footer-inner">
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img
               src={LOGO_URL}
@@ -1028,77 +692,20 @@ export default function Showcase({ onEnter }) {
           <p style={{ color: '#6b7280', fontSize: '0.9rem', textAlign: 'center' }}>
             © 2026 KLIQ365 Inc. All rights reserved.
           </p>
-          <div
-            style={{
-              display: 'flex',
-              gap: '2rem',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-            }}
-          >
-            <Link
-              to="/privacy"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = '#67e8f9')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+          <div className="showcase-footer-links">
+            <Link to="/privacy" className="showcase-footer-link">
               Privacy
             </Link>
-            <Link
-              to="/terms"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = '#67e8f9')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <Link to="/terms" className="showcase-footer-link">
               Terms
             </Link>
-            <Link
-              to="/community"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = '#67e8f9')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <Link to="/community" className="showcase-footer-link">
               Community
             </Link>
-            <Link
-              to="/help"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = '#67e8f9')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <Link to="/help" className="showcase-footer-link">
               Help
             </Link>
-            <Link
-              to="/careers"
-              style={{
-                color: '#9ca3af',
-                textDecoration: 'none',
-                fontSize: '0.875rem',
-                transition: 'color 0.3s',
-              }}
-              onMouseOver={(e) => (e.currentTarget.style.color = '#67e8f9')}
-              onMouseOut={(e) => (e.currentTarget.style.color = '#9ca3af')}
-            >
+            <Link to="/careers" className="showcase-footer-link">
               Careers
             </Link>
           </div>

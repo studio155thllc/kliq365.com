@@ -7,11 +7,23 @@ import { SpeedInsights } from '@vercel/speed-insights/react';
 import { migrateDataToDb } from './data/migrateToDb';
 import ErrorBoundary from './components/ErrorBoundary';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { ThemeSync } from './components/ThemeSync';
 import App from './App';
 import './index.css';
 
+function dedupeMetaByName(name) {
+  if (typeof document === 'undefined') return;
+  const metas = Array.from(document.querySelectorAll(`meta[name="${name}"]`));
+  if (metas.length <= 1) return;
+  metas.slice(1).forEach((node) => node.remove());
+}
+
 // Suppress non-critical removeChild DOM cleanup errors
 if (typeof window !== 'undefined') {
+  // Keep one crawl-safe description/twitter description tag before Helmet updates.
+  dedupeMetaByName('description');
+  dedupeMetaByName('twitter:description');
+
   // Patch Node.removeChild to gracefully handle already-removed nodes
   const originalRemoveChild = Node.prototype.removeChild;
   Node.prototype.removeChild = function(child) {
@@ -124,9 +136,12 @@ import('./data/restoreRealUsers.js').then((module) => {
   console.warn('KLIQ365: Could not restore/load users:', err.message);
 });
 
-// Ensure Router is fully initialized before rendering App
-// This prevents React #321 errors from lazy-loaded components accessing Router context
-const root = ReactDOM.createRoot(document.getElementById('root'));
+// Mount into static #main from index.html so href="#main" resolves before React (WCAG 2.4.1). Use a div, not <main>, because routes render their own <main>.
+const mainEl = document.getElementById('main');
+if (!mainEl) {
+  throw new Error('KLIQ365: #main skip target missing from index.html');
+}
+const root = ReactDOM.createRoot(mainEl);
 
 // Small delay to ensure BrowserRouter context is fully set up
 requestAnimationFrame(() => {
@@ -135,6 +150,7 @@ requestAnimationFrame(() => {
       <HelmetProvider>
         <BrowserRouter>
           <>
+            <ThemeSync />
             <App />
             <CookieConsentBanner />
             <Analytics />
@@ -144,4 +160,7 @@ requestAnimationFrame(() => {
       </HelmetProvider>
     </ErrorBoundary>
   );
+  queueMicrotask(() => {
+    document.getElementById('kliq-prerender-h1')?.remove();
+  });
 });
