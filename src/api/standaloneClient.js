@@ -15,6 +15,16 @@ function getCanonicalOrigin() {
 const API_URL = import.meta.env?.VITE_API_URL ||
   `${getCanonicalOrigin()}/api`;
 
+/** Same base as `API_URL` — use for raw `fetch` when you must bypass `request()`. */
+export function getApiBaseUrl() {
+  const explicit = import.meta.env?.VITE_API_URL;
+  if (explicit && String(explicit).trim()) {
+    return String(explicit).trim().replace(/\/$/, '');
+  }
+  if (typeof window === 'undefined') return '';
+  return `${getCanonicalOrigin()}/api`;
+}
+
 function getToken() {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('auth_token');
@@ -44,19 +54,19 @@ async function request(method, path, body) {
   return data;
 }
 
-// Entity proxy: apiClient.entities.Post.create({...}) -> POST /api/post
+// Entity proxy: paths are relative to API_URL (already ends with /api) -> POST .../api/post
 function entityProxy(name) {
   const singular = name.toLowerCase();
   const path = singular === 'user' ? 'user' : singular;
   return {
-    create: (data) => request('POST', `/api/${path}`, data),
+    create: (data) => request('POST', `/${path}`, data),
     list: (params = {}) => {
       const qs = new URLSearchParams(params).toString();
-      return request('GET', `/api/${path}${qs ? '?' + qs : ''}`);
+      return request('GET', `/${path}${qs ? '?' + qs : ''}`);
     },
-    get: (id) => request('GET', `/api/${path}/${id}`),
-    update: (id, data) => request('PUT', `/api/${path}/${id}`, data),
-    delete: (id) => request('DELETE', `/api/${path}/${id}`),
+    get: (id) => request('GET', `/${path}/${id}`),
+    update: (id, data) => request('PUT', `/${path}/${id}`, data),
+    delete: (id) => request('DELETE', `/${path}/${id}`),
   };
 }
 
@@ -101,6 +111,12 @@ const apiClient = {
     logout: () => {
       if (typeof window !== 'undefined') localStorage.removeItem('auth_token');
     }
+  },
+  /** Follow graph (requires auth). Synced with MongoDB `follows` when configured. */
+  social: {
+    getFollowing: () => request('GET', '/auth/following'),
+    follow: (username) => request('POST', '/follow', { username }),
+    unfollow: (username) => request('DELETE', '/follow', { username }),
   },
   entities,
   functions: {

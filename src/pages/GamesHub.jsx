@@ -4,6 +4,7 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Gamepad2, Crown, Sparkles, ChevronRight } from 'lucide-react';
+import SEOEnhanced from '@/components/SEOEnhanced';
 import { seedGames } from '@/data';
 
 export default function GamesHub() {
@@ -30,6 +31,11 @@ export default function GamesHub() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white">
+      <SEOEnhanced
+        title="Games · KLIQ365"
+        description="Play chess, puzzles, and more on KLIQ365. Stockfish AI, invites, and saved games."
+        keywords="KLIQ365, games, chess, Stockfish, puzzles"
+      />
       <header className="h-16 flex items-center px-4 md:px-6 border-b border-white/10">
         <Link to="/" className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
           <ChevronRight className="w-6 h-6 rotate-180" />

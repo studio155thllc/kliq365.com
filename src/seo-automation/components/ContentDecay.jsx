@@ -77,68 +77,6 @@ function ContentDecay() {
   const handleRefresh = () => {
     loadDecayData();
   };
-          {
-            id: 1,
-            url: '/blog/seo-automation-guide-2024',
-            title: 'SEO Automation Guide 2024',
-            trafficChange: -45,
-            rankingChange: -8,
-            lastUpdated: '2023-06-15',
-            status: 'critical',
-            suggestions: ['Update statistics', 'Add 2025 trends', 'Refresh examples'],
-          },
-          {
-            id: 2,
-            url: '/blog/keyword-research-tools',
-            title: 'Best Keyword Research Tools',
-            trafficChange: -32,
-            rankingChange: -5,
-            lastUpdated: '2023-08-20',
-            status: 'warning',
-            suggestions: ['Add new tools', 'Update pricing', 'Refresh screenshots'],
-          },
-          {
-            id: 3,
-            url: '/blog/content-marketing-strategy',
-            title: 'Content Marketing Strategy Guide',
-            trafficChange: -28,
-            rankingChange: -4,
-            lastUpdated: '2023-05-10',
-            status: 'warning',
-            suggestions: ['Update case studies', 'Add recent examples', 'Refresh data'],
-          },
-          {
-            id: 4,
-            url: '/blog/technical-seo-checklist',
-            title: 'Technical SEO Checklist',
-            trafficChange: -38,
-            rankingChange: -6,
-            lastUpdated: '2023-07-05',
-            status: 'critical',
-            suggestions: ['Update checklist items', 'Add new best practices', 'Refresh guidelines'],
-          },
-          {
-            id: 5,
-            url: '/blog/backlink-building-strategies',
-            title: 'Backlink Building Strategies',
-            trafficChange: -25,
-            rankingChange: -3,
-            lastUpdated: '2023-09-12',
-            status: 'warning',
-            suggestions: ['Update strategies', 'Add recent case studies', 'Refresh examples'],
-          },
-        ],
-      });
-      setIsLoading(false);
-    }, 1500);
-  }, []);
-
-  const handleRefresh = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
-    }, 1500);
-  };
 
   if (isLoading) {
     return (

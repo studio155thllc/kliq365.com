@@ -18,11 +18,16 @@ const dbName = process.env.MONGODB_DB_NAME || 'kliq365';
 let client = null;
 let db = null;
 
+/** Sensible defaults for serverless / Atlas; tune via env if needed. */
+const clientOptions = {
+  maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE) || 10,
+};
+
 async function connect() {
   if (!uri) return null;
   if (db) return db;
   try {
-    client = new MongoClient(uri);
+    client = new MongoClient(uri, clientOptions);
     await client.connect();
     attachDatabasePool(client);
     db = client.db(dbName);
@@ -43,4 +48,21 @@ async function getCollection(name) {
   return database ? database.collection(name) : null;
 }
 
-module.exports = { connect, getDb, getCollection };
+/**
+ * Create indexes for collections used in hot paths (safe to call on every startup).
+ */
+async function ensureIndexes() {
+  if (!uri) return;
+  try {
+    const database = await connect();
+    if (!database) return;
+    const posts = database.collection('posts');
+    await posts.createIndex({ created_at: -1 });
+    const follows = database.collection('follows');
+    await follows.createIndex({ follower_id: 1, followee_username: 1 }, { unique: true });
+  } catch (err) {
+    console.warn('MongoDB ensureIndexes:', err.message);
+  }
+}
+
+module.exports = { connect, getDb, getCollection, ensureIndexes };

@@ -29,63 +29,6 @@ function Interlinking() {
       setIsAnalyzing(false);
     }
   };
-          {
-            id: 1,
-            targetPage: '/blog/seo-automation-guide',
-            targetTitle: 'Complete SEO Automation Guide',
-            anchorText: 'SEO automation',
-            context: 'Learn more about SEO automation tools and workflows.',
-            relevance: 95,
-            linkType: 'Internal',
-          },
-          {
-            id: 2,
-            targetPage: '/blog/keyword-research',
-            targetTitle: 'Keyword Research Best Practices',
-            anchorText: 'keyword research',
-            context: 'Discover effective keyword research strategies.',
-            relevance: 88,
-            linkType: 'Internal',
-          },
-          {
-            id: 3,
-            targetPage: '/blog/content-optimization',
-            targetTitle: 'Content Optimization Tips',
-            anchorText: 'content optimization',
-            context: 'Optimize your content for better search rankings.',
-            relevance: 82,
-            linkType: 'Internal',
-          },
-          {
-            id: 4,
-            targetPage: '/tools/seo-checker',
-            targetTitle: 'Free SEO Checker Tool',
-            anchorText: 'SEO checker',
-            context: 'Use our free SEO checker to analyze your website.',
-            relevance: 75,
-            linkType: 'Internal',
-          },
-        ],
-        existingLinks: [
-          {
-            id: 1,
-            targetPage: '/blog/seo-basics',
-            anchorText: 'SEO basics',
-            status: 'active',
-          },
-          {
-            id: 2,
-            targetPage: '/blog/on-page-seo',
-            anchorText: 'on-page SEO',
-            status: 'active',
-          },
-        ],
-      };
-      
-      setSuggestions(interlinkingSuggestions);
-      setIsAnalyzing(false);
-    }, 2000);
-  };
 
   return (
     <div className="space-y-6">

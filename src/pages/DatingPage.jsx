@@ -102,8 +102,8 @@ export default function DatingPage() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Link to="/profile" className="p-2.5 rounded-xl hover:bg-white/5 transition-all">
-                <Settings className="w-5 h-5 text-gray-400" strokeWidth={2} />
+              <Link to="/profile" className="p-2.5 rounded-xl hover:bg-white/5 transition-all" aria-label="Profile settings">
+                <Settings className="w-5 h-5 text-gray-400" strokeWidth={2} aria-hidden />
               </Link>
               <button className="relative p-2.5 rounded-xl hover:bg-white/5 transition-all">
                 <MessageCircle className="w-5 h-5 text-gray-400" strokeWidth={2} />

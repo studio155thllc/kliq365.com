@@ -5,6 +5,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import SEOEnhanced from '@/components/SEOEnhanced';
 
 const KLIQ_STYLES = {
   accent: '#4f7cff',
@@ -13,7 +14,36 @@ const KLIQ_STYLES = {
   bg: '#0a0a0f',
 };
 
+const SERP_TITLE_BY_H1 = {
+  'Appeals & Account Decisions': 'Appeals · KLIQ365',
+  'Your Privacy Rights (GDPR & CCPA)': 'Privacy rights · KLIQ365',
+  'Law Enforcement Guidelines': 'Law enforcement · KLIQ365',
+  Accessibility: 'Accessibility · KLIQ365',
+};
+
+function policyDocTitle(h1) {
+  if (SERP_TITLE_BY_H1[h1]) return SERP_TITLE_BY_H1[h1];
+  const t = h1.replace(/\s+/g, ' ').trim();
+  const topic = t.length > 36 ? `${t.slice(0, 33)}…` : t;
+  return `${topic} · KLIQ365`;
+}
+
+const SERP_DESC_BY_H1 = {
+  'Appeals & Account Decisions': 'Appeals: removals, suspensions & reviews on KLIQ365.',
+  'Your Privacy Rights (GDPR & CCPA)': 'GDPR & CA privacy rights: access, delete & opt out.',
+  'Law Enforcement Guidelines': 'Law enforcement: valid requests, process & emergencies.',
+  Accessibility: 'Accessibility: WCAG goals, features & feedback on KLIQ365.',
+};
+
+function policyMetaDescription(h1) {
+  if (SERP_DESC_BY_H1[h1]) return SERP_DESC_BY_H1[h1];
+  const base = `KLIQ365: ${h1}.`;
+  return base.length <= 100 ? base : `${base.slice(0, 97).trim()}…`;
+}
+
 export function PolicyPageLayout({ title, children }) {
+  const docTitle = policyDocTitle(title);
+
   return (
     <div
       className="min-h-screen px-4 py-8"
@@ -23,6 +53,10 @@ export function PolicyPageLayout({ title, children }) {
         fontFamily: 'Outfit, system-ui, sans-serif',
       }}
     >
+      <SEOEnhanced
+        title={docTitle}
+        description={policyMetaDescription(title)}
+      />
       <link
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"
         rel="stylesheet"

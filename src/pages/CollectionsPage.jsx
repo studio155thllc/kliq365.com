@@ -148,8 +148,9 @@ export default function CollectionsPage() {
                       <Link
                         to="/kliqtube"
                         className="p-3 rounded-full bg-white/20 backdrop-blur-sm"
+                        aria-label={`Watch ${item.name} on KliqTube`}
                       >
-                        <Play className="w-8 h-8 text-white ml-1" fill="currentColor" />
+                        <Play className="w-8 h-8 text-white ml-1" fill="currentColor" aria-hidden />
                       </Link>
                     </div>
                     {item.duration && (

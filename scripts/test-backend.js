@@ -7,8 +7,10 @@
 import { spawn } from 'child_process';
 import http from 'http';
 
-const BASE = 'http://localhost:3001';
-const PORT = 3001;
+const DEFAULT_PORT = 3001;
+const FALLBACK_PORT = Number(process.env.TEST_BACKEND_PORT || 3004);
+let BASE = `http://localhost:${DEFAULT_PORT}`;
+let PORT = DEFAULT_PORT;
 
 function waitForPort(port, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
@@ -25,6 +27,18 @@ function waitForPort(port, timeoutMs = 10000) {
     };
     tryConnect();
   });
+}
+
+/** True if this process is current server.js (public GET /api/health). Stale servers hit /api/:entity and return 401 without token. */
+async function backendIsCurrent(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+    if (!res.ok) return false;
+    const data = await res.json().catch(() => ({}));
+    return data.ok === true && data.follow === true;
+  } catch {
+    return false;
+  }
 }
 
 async function request(method, path, body = null, token = null) {
@@ -104,6 +118,39 @@ async function runTests() {
     fail('POST /api/auth/login', e.message);
   }
 
+  // 4b. Follow graph (requires token)
+  if (token) {
+    try {
+      const { ok, status, data } = await request('GET', '/api/auth/following', null, token);
+      if (ok && Array.isArray(data.following)) pass('GET /api/auth/following returns { following: [] }');
+      else fail('GET /api/auth/following', 'status=' + status + ' ' + JSON.stringify(data));
+    } catch (e) {
+      fail('GET /api/auth/following', e.message);
+    }
+    try {
+      const usersRes = await request('GET', '/api/users');
+      const others = Array.isArray(usersRes.data) ? usersRes.data.filter((u) => u.username && u.email !== testEmail) : [];
+      const target = others[0];
+      if (target?.username) {
+        const postF = await request(
+          'POST',
+          '/api/follow',
+          { username: target.username },
+          token
+        );
+        if (postF.ok && postF.data?.following === true) pass('POST /api/follow returns { following: true }');
+        else fail('POST /api/follow', 'status=' + postF.status + ' ' + JSON.stringify(postF.data));
+        const delF = await request('DELETE', '/api/follow', { username: target.username }, token);
+        if (delF.ok && delF.data?.following === false) pass('DELETE /api/follow returns { following: false }');
+        else fail('DELETE /api/follow', 'status=' + delF.status + ' ' + JSON.stringify(delF.data));
+      } else {
+        pass('Follow API (skipped — no other user in /api/users)');
+      }
+    } catch (e) {
+      fail('POST/DELETE /api/follow', e.message);
+    }
+  }
+
   // 5. Protected: GET /api/post (with token)
   if (token) {
     try {
@@ -133,15 +180,37 @@ async function runTests() {
 
 async function main() {
   let serverChild = null;
+  let portUp = false;
   try {
-    await waitForPort(PORT);
-    console.log('Backend already running on port ' + PORT);
+    await waitForPort(DEFAULT_PORT);
+    portUp = true;
   } catch (_) {
-    console.log('Starting backend on port ' + PORT + ' ...');
+    /* nothing on 3001 */
+  }
+
+  if (portUp && (await backendIsCurrent(DEFAULT_PORT))) {
+    PORT = DEFAULT_PORT;
+    BASE = `http://localhost:${PORT}`;
+    console.log('Backend already running on port ' + PORT);
+  } else {
+    if (portUp) {
+      console.log(
+        'Port ' +
+          DEFAULT_PORT +
+          ' responds but looks like an old server (missing GET /api/health). Starting fresh on port ' +
+          FALLBACK_PORT +
+          ' ...'
+      );
+      PORT = FALLBACK_PORT;
+    } else {
+      console.log('Starting backend on port ' + DEFAULT_PORT + ' ...');
+      PORT = DEFAULT_PORT;
+    }
+    BASE = `http://localhost:${PORT}`;
     serverChild = spawn(process.execPath, ['backend/server.js'], {
       cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env },
+      env: { ...process.env, PORT: String(PORT) },
     });
     serverChild.stderr?.on('data', (d) => process.stderr.write(d));
     try {

@@ -1,4 +1,5 @@
 import './globals.css';
+import { truncateMetaDescription } from '../src/utils/seoMeta.js';
 
 /** Disable static pre-rendering so the SPA (BrowserRouter, QueryClient, etc.) only runs on the client. */
 export const dynamic = 'force-dynamic';
@@ -7,9 +8,13 @@ export const viewport = {
   themeColor: '#6366f1',
 };
 
+const siteDescription = truncateMetaDescription(
+  'KLIQ365: feed, live & video in one app. Join free.'
+);
+
 export const metadata = {
   title: 'Kliq365 - The World\'s Most Advanced Social Platform | kliq365.com',
-  description: 'Connect, create, and share like never before. The ultimate social platform combining the best of Instagram, TikTok, Facebook, Snapchat, and Bigo Live. Join Kliq365 today!',
+  description: siteDescription,
   keywords: 'social media, social platform, kliq365, connect, share, photos, videos, live streaming, stories, reels',
   authors: [{ name: 'Kliq365' }],
   robots: 'index, follow',
@@ -17,14 +22,14 @@ export const metadata = {
     type: 'website',
     url: 'https://kliq365.com/',
     title: 'Kliq365 - The World\'s Most Advanced Social Platform',
-    description: 'Connect, create, and share like never before. The ultimate social platform combining the best features from all major platforms.',
+    description: siteDescription,
     images: [{ url: 'https://kliq365.com/kliq365_logo.png', width: 512, height: 512 }],
     siteName: 'KLIQ365',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Kliq365 - The World\'s Most Advanced Social Platform',
-    description: 'Connect, create, and share like never before. The ultimate social platform.',
+    description: siteDescription,
     images: ['https://kliq365.com/kliq365_logo.png'],
   },
   icons: {

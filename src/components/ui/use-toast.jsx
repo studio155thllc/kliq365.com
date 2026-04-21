@@ -46,19 +46,23 @@ const _clearFromRemoveQueue = (toastId) => {
 
 export const reducer = (state, action) => {
   switch (action.type) {
-    case actionTypes.ADD_TOAST:
+    case actionTypes.ADD_TOAST: {
+      const list = Array.isArray(state.toasts) ? state.toasts : [];
       return {
         ...state,
-        toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),
+        toasts: [action.toast, ...list].slice(0, TOAST_LIMIT),
       };
+    }
 
-    case actionTypes.UPDATE_TOAST:
+    case actionTypes.UPDATE_TOAST: {
+      const list = Array.isArray(state.toasts) ? state.toasts : [];
       return {
         ...state,
-        toasts: state.toasts.map((t) =>
+        toasts: list.map((t) =>
           t.id === action.toast.id ? { ...t, ...action.toast } : t
         ),
       };
+    }
 
     case actionTypes.DISMISS_TOAST: {
       const { toastId } = action;
@@ -68,14 +72,14 @@ export const reducer = (state, action) => {
       if (toastId) {
         addToRemoveQueue(toastId);
       } else {
-        state.toasts.forEach((toast) => {
+        (Array.isArray(state.toasts) ? state.toasts : []).forEach((toast) => {
           addToRemoveQueue(toast.id);
         });
       }
 
       return {
         ...state,
-        toasts: state.toasts.map((t) =>
+        toasts: (Array.isArray(state.toasts) ? state.toasts : []).map((t) =>
           t.id === toastId || toastId === undefined
             ? {
                 ...t,
@@ -94,7 +98,7 @@ export const reducer = (state, action) => {
       }
       return {
         ...state,
-        toasts: state.toasts.filter((t) => t.id !== action.toastId),
+        toasts: (Array.isArray(state.toasts) ? state.toasts : []).filter((t) => t.id !== action.toastId),
       };
   }
 };

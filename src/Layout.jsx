@@ -21,52 +21,51 @@ import PushNotificationManager from './components/notifications/PushNotification
 import ChatDropdown from './components/messages/ChatDropdown';
 import InstallPrompt from './components/mobile/InstallPrompt';
 import { UserProvider, useUser } from './components/UserContext';
+import { truncateMetaDescription } from '@/utils/seoMeta';
+import { useSyncStore } from './store/syncStore';
 
-// SEO-optimized page titles (15+ characters)
+// Concise titles (~≤50 chars) for SERP pixel limits; lead with page topic, then brand.
 const getPageTitle = (pageName) => {
   const titles = {
-    'Home': 'KLIQ365 - Social Media Platform | Connect & Share',
-    'Profile': 'My Profile - KLIQ365 Social Network',
-    'UserProfile': 'User Profile - KLIQ365 Community',
-    'Posts': 'Posts Feed - KLIQ365 Social Platform',
-    'Videos': 'Videos & Reels - KLIQ365 Entertainment',
-    'Live': 'Live Streams - KLIQ365 Broadcasting',
-    'LiveRoom': 'Live Stream Room - KLIQ365',
-    'Events': 'Events & Meetups - KLIQ365 Community',
-    'Members': 'Members & Friends - KLIQ365 Network',
-    'Messages': 'Messages & Chat - KLIQ365 Messenger',
-    'Discover': 'Discover Content - KLIQ365 Explore',
-    'Groups': 'Groups & Communities - KLIQ365',
-    'Gaming': 'Games & Entertainment - KLIQ365',
-    'Marketplace': 'Marketplace - Buy & Sell on KLIQ365',
-    'Jobs': 'Jobs & Careers - KLIQ365 Professional',
-    'Saved': 'Saved Content - KLIQ365 Collections',
-    'Birthdays': 'Birthdays & Celebrations - KLIQ365',
-    'AIStudio': 'AI Studio - KLIQ365 Content Creator',
-    'SyncDevices': 'Sync Devices - KLIQ365 Multi-Device',
-    'SocialConnect': 'Connect Social Media - KLIQ365 Integration',
-    'Settings': 'Account Settings - KLIQ365 Preferences',
-    'Privacy': 'Privacy Policy - KLIQ365 Data Protection',
-    'Terms': 'Terms of Service - KLIQ365 Legal',
-    'CommunityStandards': 'Community Standards - KLIQ365 Guidelines',
-    'HelpCenter': 'Help Center - KLIQ365 Support',
-    'AdminPanel': 'Admin Dashboard - KLIQ365 Management',
-    'Showcase': 'Platform Showcase - KLIQ365 Features',
-    'CreateAccount': 'Create Account - Join KLIQ365 Today'
+    'Home': 'Home · KLIQ365',
+    'Profile': 'Profile · KLIQ365',
+    'UserProfile': 'Profile · KLIQ365',
+    'Posts': 'Posts · KLIQ365',
+    'Videos': 'Videos · KLIQ365',
+    'Live': 'Live · KLIQ365',
+    'LiveRoom': 'Live room · KLIQ365',
+    'Events': 'Events · KLIQ365',
+    'Members': 'Members · KLIQ365',
+    'Messages': 'Messages · KLIQ365',
+    'Discover': 'Discover · KLIQ365',
+    'Groups': 'Groups · KLIQ365',
+    'Gaming': 'Gaming · KLIQ365',
+    'Marketplace': 'Marketplace · KLIQ365',
+    'Jobs': 'Jobs · KLIQ365',
+    'Saved': 'Saved · KLIQ365',
+    'Birthdays': 'Birthdays · KLIQ365',
+    'AIStudio': 'AI Studio · KLIQ365',
+    'SyncDevices': 'Sync · KLIQ365',
+    'SocialConnect': 'Connections · KLIQ365',
+    'Settings': 'Settings · KLIQ365',
+    'Privacy': 'Privacy · KLIQ365',
+    'Terms': 'Terms · KLIQ365',
+    'CommunityStandards': 'Community · KLIQ365',
+    'HelpCenter': 'Help · KLIQ365',
+    'AdminPanel': 'Admin · KLIQ365',
+    'Showcase': 'Showcase · KLIQ365',
+    'CreateAccount': 'Sign up · KLIQ365',
   };
-  return titles[pageName] || `${pageName} - KLIQ365 Social Platform`;
+  return titles[pageName] || `${pageName} · KLIQ365`;
 };
 
 function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect }) {
   const { user, loading, logout: ctxLogout, redirectToLogin: ctxRedirectToLogin } = useUser();
   const location = useLocation();
   const contentRef = useRef(null);
-  const [darkMode, setDarkMode] = useState(() => {
-    if (typeof window !== 'undefined') {
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
-    }
-    return false;
-  });
+  const settingsTheme = useSyncStore((state) => state.settings?.theme ?? 'dark');
+  const updateSettings = useSyncStore((state) => state.updateSettings);
+  const darkMode = settingsTheme === 'dark';
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [chatDropdownOpen, setChatDropdownOpen] = useState(false);
 
@@ -104,10 +103,6 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
 
   useEffect(() => {
     registerServiceWorker();
-    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    const handleThemeChange = (e) => setDarkMode(e.matches);
-    mediaQuery.addEventListener('change', handleThemeChange);
-    return () => mediaQuery.removeEventListener('change', handleThemeChange);
   }, []);
 
   const registerServiceWorker = async () => {
@@ -121,7 +116,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
     }
   };
 
-  const toggleDarkMode = () => setDarkMode(!darkMode);
+  const toggleDarkMode = () => updateSettings({ theme: darkMode ? 'light' : 'dark' });
 
   const navItems = [
     { name: 'Feeds', icon: Home, path: 'Home' },
@@ -138,6 +133,10 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
 
   const isProfilePage = currentPageName === 'Profile' || currentPageName === 'UserProfile';
 
+  const siteMetaDescription = truncateMetaDescription(
+    'KLIQ365: feed, live & video in one app. Join free.'
+  );
+
   return (
     <HelmetProvider>
       <Helmet>
@@ -152,7 +151,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta name="apple-mobile-web-app-title" content="KLIQ365" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#0066FF" />
-        <meta name="description" content="KLIQ365 - The #1 Social Media Platform 2026. Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join millions of users worldwide." />
+        <meta name="description" content={siteMetaDescription} />
         <meta name="keywords" content="KLIQ365, social media, social network, connect friends, share photos, live streaming, videos, posts, messaging" />
         <meta name="author" content="KLIQ365" />
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
@@ -160,16 +159,16 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <link rel="canonical" href={`https://kliq365.com${location.pathname}`} />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={`https://kliq365.com${location.pathname}`} />
-        <meta property="og:title" content="KLIQ365 - #1 Social Media Platform 2026" />
-        <meta property="og:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
+        <meta property="og:title" content="KLIQ365 · Social" />
+        <meta property="og:description" content={siteMetaDescription} />
         <meta property="og:image" content="https://kliq365.com/kliq365_logo.png" />
         <meta property="og:image:width" content="512" />
         <meta property="og:image:height" content="512" />
         <meta property="og:site_name" content="KLIQ365" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:url" content={`https://kliq365.com${location.pathname}`} />
-        <meta name="twitter:title" content="KLIQ365 - #1 Social Media Platform 2026" />
-        <meta name="twitter:description" content="Connect, share, and explore better than Facebook, Instagram & TikTok combined. Join KLIQ365 today!" />
+        <meta name="twitter:title" content="KLIQ365 · Social" />
+        <meta name="twitter:description" content={siteMetaDescription} />
         <meta name="twitter:image" content="https://kliq365.com/kliq365_logo.png" />
         <meta name="twitter:site" content="@kliq365" />
         <meta name="yandex-verification" content="b2197896a567534a" />
@@ -190,7 +189,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                   "width": 512,
                   "height": 512
                 },
-                "description": "KLIQ365 is the #1 all-in-one social media platform combining Instagram, TikTok, Facebook, Snapchat and Bigo Live features.",
+                "description": "KLIQ365: feed, live & video, messaging & discover in one app.",
                 "slogan": "The Social Platform That Does It All",
                 "foundingDate": "2025",
                 "applicationCategory": "SocialNetworkingApplication",
@@ -261,8 +260,8 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                     >
                       {sidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
                     </button>
-                    <Link to={createPageUrl('Home')} className="flex items-center gap-2">
-                      <img src="/kliq365_logo.png" alt="KLIQ365 - #1 Social Media Platform" className="h-10 w-10 object-contain" />
+                    <Link to={createPageUrl('Home')} className="flex items-center gap-2" aria-label="KLIQ365 home">
+                      <img src="/kliq365_logo.png" alt="" className="h-10 w-10 object-contain" aria-hidden />
                       <span className="hidden md:block text-sm font-bold text-gray-900 dark:text-white">KLIQ365</span>
                     </Link>
                   </div>
@@ -272,10 +271,10 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                       <Input placeholder="Search KLIQ365" className="bg-gray-100 px-10 text-sm rounded-full flex h-8 w-full border-input shadow-sm dark:bg-gray-700 border-0" />
                     </div>
                     <div className="flex items-center gap-1">
-                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Home')}><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Home className="w-5 h-5 text-[var(--primary-blue)]" /></Button></Link></TooltipTrigger><TooltipContent>Home</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Videos')}><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Video className="w-5 h-5 text-gray-600 dark:text-gray-400" /></Button></Link></TooltipTrigger><TooltipContent>Videos</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Home')} aria-label="Home"><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Home className="w-5 h-5 text-[var(--primary-blue)]" aria-hidden /></Button></Link></TooltipTrigger><TooltipContent>Home</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Videos')} aria-label="Videos"><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Video className="w-5 h-5 text-gray-600 dark:text-gray-400" aria-hidden /></Button></Link></TooltipTrigger><TooltipContent>Videos</TooltipContent></Tooltip>
                       <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><ShoppingBag className="w-5 h-5 text-gray-600 dark:text-gray-400" /></Button></TooltipTrigger><TooltipContent>Marketplace</TooltipContent></Tooltip>
-                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Gaming')}><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Gamepad2 className="w-5 h-5 text-gray-600 dark:text-gray-400" /></Button></Link></TooltipTrigger><TooltipContent>Gaming</TooltipContent></Tooltip>
+                      <Tooltip><TooltipTrigger asChild><Link to={createPageUrl('Gaming')} aria-label="Gaming"><Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"><Gamepad2 className="w-5 h-5 text-gray-600 dark:text-gray-400" aria-hidden /></Button></Link></TooltipTrigger><TooltipContent>Gaming</TooltipContent></Tooltip>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -335,7 +334,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                       <div className="md:sticky md:top-24 md:h-[calc(100vh-120px)] h-screen overflow-y-auto scrollbar-thin scrollable-area">
                         <div className="space-y-1 pr-2">
                           {user && (
-                            <Link to={createPageUrl('Profile')}>
+                            <Link to={createPageUrl('Profile')} aria-label="Your profile">
                               <div className="flex items-center gap-3 px-3 py-3 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-all mb-2 border border-gray-200 dark:border-gray-700">
                                 {user.profile_photo_url ? <img src={user.profile_photo_url} alt={user.full_name} className="w-10 h-10 rounded-full object-cover flex-shrink-0" /> : <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-500 flex items-center justify-center text-white font-medium flex-shrink-0">{user.full_name?.charAt(0).toUpperCase()}</div>}
                                 <span className="font-semibold text-gray-900 dark:text-white truncate">{(user.display_name && !user.display_name.includes('@')) || (user.full_name && !user.full_name.includes('@')) || user.profile_name || 'User'}</span>

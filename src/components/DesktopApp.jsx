@@ -20,12 +20,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { getUsersAsStories, getSuggestedUsers, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
+import SEOEnhanced from '@/components/SEOEnhanced';
 
 const pathToPage = (path) => {
   const p = (path || '').replace(/^\//, '');
@@ -63,6 +64,8 @@ const DesktopApp = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [showSessionStats, setShowSessionStats] = useState(false);
+  const [profileRouteLoading, setProfileRouteLoading] = useState(false);
+  const [profileRouteResolved, setProfileRouteResolved] = useState(false);
 
   useEffect(() => {
     setShowFullScreenProfile(location.pathname === '/profile');
@@ -93,13 +96,61 @@ const DesktopApp = () => {
   const incrementPostsCreatedThisSession = useSyncStore((state) => state.incrementPostsCreatedThisSession);
   const followUser = useSyncStore((state) => state.followUser);
   const unfollowUser = useSyncStore((state) => state.unfollowUser);
+  const resolveProfileByUsername = useSyncStore((state) => state.resolveProfileByUsername);
 
-  const getUserByUsername = (username) =>
-    realUsers.find((u) => u.username === username) ||
-    (user?.username === username ? { ...user, displayName: user.name } : null);
-  const viewUserUsername = location.pathname.startsWith('/user/') ? location.pathname.replace(/^\/user\//, '').split('/')[0] : null;
+  const getUserByUsername = (username) => {
+    const q = String(username || '').trim().toLowerCase();
+    if (!q) return null;
+    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
+    if (fromReal) return fromReal;
+    if (user?.username && (user.username || '').toLowerCase() === q) {
+      return { ...user, displayName: user.name };
+    }
+    return null;
+  };
+  const viewUserUsername = location.pathname.startsWith('/user/')
+    ? decodeURIComponent(location.pathname.replace(/^\/user\//, '').split('/')[0] || '')
+    : null;
   const viewUser = viewUserUsername ? getUserByUsername(viewUserUsername) : null;
-  const isFollowingViewUser = viewUser ? followingUsernames.includes(viewUser.username) : false;
+  const isOwnProfileRoute =
+    !!user?.username &&
+    !!viewUser?.username &&
+    (user.username || '').toLowerCase() === (viewUser.username || '').toLowerCase();
+  const isFollowingViewUser = viewUser
+    ? followingUsernames.includes((viewUser.username || '').toLowerCase())
+    : false;
+
+  useEffect(() => {
+    if (!viewUserUsername) {
+      setProfileRouteResolved(false);
+      setProfileRouteLoading(false);
+      return;
+    }
+    const un = String(viewUserUsername).trim();
+    const q = un.toLowerCase();
+    const hasLocal =
+      realUsers.some((u) => (u.username || '').toLowerCase() === q) ||
+      (user?.username && (user.username || '').toLowerCase() === q);
+    if (hasLocal) {
+      setProfileRouteLoading(false);
+      setProfileRouteResolved(true);
+      return;
+    }
+    let cancelled = false;
+    setProfileRouteLoading(true);
+    setProfileRouteResolved(false);
+    resolveProfileByUsername(un).then((ok) => {
+      if (cancelled) return;
+      setProfileRouteLoading(false);
+      setProfileRouteResolved(true);
+      if (!ok) {
+        /* API miss — user stays null; not-found UI shows */
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewUserUsername, realUsers, user?.username, resolveProfileByUsername]);
 
   // Search functionality - filter realUsers by query
   const searchResults = searchQuery.trim()
@@ -138,11 +189,19 @@ const DesktopApp = () => {
   const postsRaw = [...remotePosts, ...storePosts].sort(sortByTime);
   const sessionMode = settings.sessionMode || 'explore';
   const posts = sessionMode === 'deep'
-    ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
+    ? postsRaw.filter(
+        (p) =>
+          p.user?.username &&
+          followingUsernames.includes((p.user.username || '').toLowerCase()),
+      )
     : sessionMode === 'create'
       ? postsRaw.slice(0, 5)
       : feedMode === 'following'
-        ? postsRaw.filter((p) => p.user?.username && followingUsernames.includes(p.user.username))
+        ? postsRaw.filter(
+            (p) =>
+              p.user?.username &&
+              followingUsernames.includes((p.user.username || '').toLowerCase()),
+          )
         : postsRaw;
 
   const liveStreams = [
@@ -154,8 +213,11 @@ const DesktopApp = () => {
   // Trending tags — populated from real post hashtags in the future
   const trending = [];
 
-  // Suggested users — real registered users only (no seed/mock accounts)
-  const suggestions = getSuggestedUsers(6);
+  // Suggested users — from syncStore (IndexedDB + API merge)
+  const suggestions = realUsers
+    .filter((u) => u.username && u.username !== user?.username)
+    .slice(0, 6)
+    .map((u) => ({ ...u, mutuals: 0 }));
 
   const isSamplePost = (id) => typeof id === 'string' && id.startsWith('sample-');
 
@@ -276,47 +338,98 @@ const DesktopApp = () => {
         {/* Post Header */}
         <div className="p-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <Link to={post.user?.username ? `/user/${post.user.username}` : '#'} className="flex items-center gap-3 hover:opacity-90 transition-opacity">
-              <div className="relative">
-                <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
-                  <img 
-                    src={blobDisplayUrl(post.user.avatar)} 
-                    alt={post.user.name}
-                    className="w-11 h-11 rounded-full object-cover border-2 border-[#14141f]"
-                  />
-                </div>
-                {post.user.verified && (
-                  <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full flex items-center justify-center">
-                    <Check className="w-3 h-3 text-white" />
+            {post.user?.username ? (
+              <Link
+                to={`/user/${post.user.username}`}
+                className="flex items-center gap-3 hover:opacity-90 transition-opacity"
+              >
+                <div className="relative">
+                  <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
+                    <img
+                      src={blobDisplayUrl(post.user.avatar)}
+                      alt={post.user.name}
+                      className="w-11 h-11 rounded-full object-cover border-2 border-[#14141f]"
+                    />
                   </div>
-                )}
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className={`font-semibold ${theme.text}`}>{post.user.name}</span>
-                {post.user.badge && (
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                    post.user.badge === 'creator' 
-                      ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20 text-purple-400'
-                      : 'bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-cyan-400'
-                  }`}>
-                    {post.user.badge}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <span className={`text-sm ${theme.textMuted}`}>@{post.user.username}</span>
-                {post.location && (
-                  <>
+                  {post.user.verified && (
+                    <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full flex items-center justify-center">
+                      <Check className="w-3 h-3 text-white" />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className={`font-semibold ${theme.text}`}>{post.user.name}</span>
+                    {post.user.badge && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          post.user.badge === 'creator'
+                            ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20 text-purple-400'
+                            : 'bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-cyan-400'
+                        }`}
+                      >
+                        {post.user.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-sm ${theme.textMuted}`}>@{post.user.username}</span>
+                    {post.location && (
+                      <>
+                        <span className={theme.textMuted}>·</span>
+                        <span className={`text-sm ${theme.textMuted}`}>{post.location}</span>
+                      </>
+                    )}
                     <span className={theme.textMuted}>·</span>
-                    <span className={`text-sm ${theme.textMuted}`}>{post.location}</span>
-                  </>
-                )}
-                <span className={theme.textMuted}>·</span>
-                <span className={`text-sm ${theme.textMuted}`}>{post.timestamp}</span>
+                    <span className={`text-sm ${theme.textMuted}`}>{post.timestamp}</span>
+                  </div>
+                </div>
+              </Link>
+            ) : (
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
+                    <img
+                      src={blobDisplayUrl(post.user.avatar)}
+                      alt={post.user.name}
+                      className="w-11 h-11 rounded-full object-cover border-2 border-[#14141f]"
+                    />
+                  </div>
+                  {post.user.verified && (
+                    <div className="absolute -bottom-0.5 -right-0.5 w-5 h-5 bg-gradient-to-r from-blue-500 to-cyan-400 rounded-full flex items-center justify-center">
+                      <Check className="w-3 h-3 text-white" />
+                    </div>
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className={`font-semibold ${theme.text}`}>{post.user.name}</span>
+                    {post.user.badge && (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          post.user.badge === 'creator'
+                            ? 'bg-gradient-to-r from-purple-500/20 to-pink-500/20 text-purple-400'
+                            : 'bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-cyan-400'
+                        }`}
+                      >
+                        {post.user.badge}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className={`text-sm ${theme.textMuted}`}>@{post.user.username}</span>
+                    {post.location && (
+                      <>
+                        <span className={theme.textMuted}>·</span>
+                        <span className={`text-sm ${theme.textMuted}`}>{post.location}</span>
+                      </>
+                    )}
+                    <span className={theme.textMuted}>·</span>
+                    <span className={`text-sm ${theme.textMuted}`}>{post.timestamp}</span>
+                  </div>
+                </div>
               </div>
-            </div>
-            </Link>
+            )}
           </div>
           <div className="flex items-center gap-1">
             {isOwnPost && (
@@ -419,7 +532,7 @@ const DesktopApp = () => {
                   const base = typeof window !== 'undefined' ? window.location.origin : 'https://kliq365.com';
                   const url = `${base}/?post=${encodeURIComponent(String(post.id))}`;
                   if (navigator.share) {
-                    navigator.share({ title: 'Post on Kliq365', url, text: post.content?.slice(0, 100) }).catch(() => { navigator.clipboard?.writeText(url); });
+                    navigator.share({ title: 'Post on Kliq365', url, text: String(post.content ?? '').slice(0, 100) }).catch(() => { navigator.clipboard?.writeText(url); });
                   } else {
                     navigator.clipboard?.writeText(url);
                   }
@@ -576,7 +689,7 @@ const DesktopApp = () => {
   };
 
   // Live Stream Card - links to real Agora stream room
-  const LiveStreamCard = ({ stream }) => {
+  const LiveStreamCard = ({ stream, navigate }) => {
     const channel = stream.user || `stream-${stream.id}`;
     return (
     <Link to={`/live/room/${channel}`}>
@@ -620,13 +733,28 @@ const DesktopApp = () => {
         </span>
       </div>
 
-      {/* Stream Info */}
+      {/* Stream Info — profile control avoids nested <a> inside the live room link */}
       <div className="absolute bottom-0 left-0 right-0 p-4">
         <div className="flex items-center gap-3">
-          <Link to={stream.user ? `/user/${stream.user}` : '#'} className="relative block">
-            <img src={blobDisplayUrl(stream.avatar)} alt="" className="w-10 h-10 rounded-full border-2 border-white/30" />
-            <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-[#14141f]" />
-          </Link>
+          {stream.user ? (
+            <button
+              type="button"
+              className="relative block rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+              aria-label={`View ${stream.user}'s profile`}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                navigate(`/user/${stream.user}`);
+              }}
+            >
+              <img src={blobDisplayUrl(stream.avatar)} alt="" className="w-10 h-10 rounded-full border-2 border-white/30" />
+              <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-[#14141f]" />
+            </button>
+          ) : (
+            <span className="relative block" aria-hidden>
+              <img src={blobDisplayUrl(stream.avatar)} alt="" className="w-10 h-10 rounded-full border-2 border-white/30" />
+            </span>
+          )}
           <div className="flex-1 min-w-0">
             <p className="text-white font-semibold truncate">{stream.title}</p>
             <p className="text-white/70 text-sm">@{stream.user}</p>
@@ -951,6 +1079,11 @@ const DesktopApp = () => {
 
   return (
     <div className={`min-h-screen ${theme.bg} transition-colors duration-300`}>
+      <SEOEnhanced
+        title="KLIQ365 · Feed, live & video"
+        description="KLIQ365: feed, live & video in one app. Join free."
+        keywords="KLIQ365, social media, feed, live streaming, reels, messaging, discover"
+      />
       {/* Background Effects */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className={`absolute top-0 left-1/4 w-[600px] h-[600px] bg-indigo-600/10 rounded-full blur-[120px] ${darkMode ? 'opacity-100' : 'opacity-30'}`} />
@@ -966,12 +1099,13 @@ const DesktopApp = () => {
       >
         <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
           {/* Logo */}
-          <Link to="/" className="flex items-center gap-3">
+          <Link to="/" className="flex items-center gap-3" aria-label="KLIQ365 home">
             <div className="relative">
               <img 
                 src="/kliq365_logo.png" 
-                alt="Kliq365 Logo" 
+                alt="" 
                 className="w-10 h-10 rounded-xl object-contain shadow-lg shadow-indigo-500/30"
+                aria-hidden
               />
               <div className="absolute -inset-1 bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 rounded-xl opacity-30 blur-lg animate-pulse" />
             </div>
@@ -1064,13 +1198,13 @@ const DesktopApp = () => {
 
           {/* Right Actions */}
           <div className="flex items-center gap-2">
-            <Link to="/kliq-pro">
+            <Link to="/kliq-pro" aria-label="Kliq Pro — premium features">
               <motion.span
                 className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 text-amber-300 font-semibold rounded-xl hover:from-amber-500/30 hover:to-orange-500/30 transition-all"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
               >
-                <Crown className="w-5 h-5" />
+                <Crown className="w-5 h-5" aria-hidden />
                 <span>Kliq Pro</span>
               </motion.span>
             </Link>
@@ -1085,21 +1219,23 @@ const DesktopApp = () => {
             </motion.button>
             
             <motion.button
+              type="button"
               onClick={() => updateSettings({ theme: darkMode ? 'light' : 'dark' })}
               className={`p-3 rounded-xl ${theme.hover} transition-colors`}
               whileHover={{ scale: 1.1 }}
               whileTap={{ scale: 0.9 }}
+              aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
             >
-              {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-indigo-500" />}
+              {darkMode ? <Sun className="w-5 h-5 text-amber-400" aria-hidden /> : <Moon className="w-5 h-5 text-indigo-500" aria-hidden />}
             </motion.button>
 
-            <Link to="/messages" className="relative block">
+            <Link to="/messages" className="relative block" aria-label="Messages">
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
               >
-                <MessageCircle className={`w-5 h-5 ${theme.textSecondary}`} />
+                <MessageCircle className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
               {messages > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
@@ -1112,13 +1248,13 @@ const DesktopApp = () => {
               </motion.span>
             </Link>
 
-            <Link to="/notifications" className="relative block">
+            <Link to="/notifications" className="relative block" aria-label="Notifications">
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
               >
-                <Bell className={`w-5 h-5 ${theme.textSecondary}`} />
+                <Bell className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
               {notifications > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
@@ -1343,24 +1479,36 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl border ${theme.border} p-5 ${activeTab === 'messages' ? 'min-h-[calc(100vh-8rem)] rounded-none' : 'rounded-3xl'}`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>
+                <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>
                   {activeTab === 'messages' ? 'Messages' : 'Notifications'}
-                </h2>
+                </h1>
                 {activeTab === 'messages' && (
                   <div className="space-y-3">
-                    {getMessageThreadsFromFriends(user?.username, followingUsernames).map((thread) => (
-                      <Link key={thread.id} to={thread.username ? `/user/${thread.username}` : '#'} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`}>
-                        <div className="relative">
-                          <img src={blobDisplayUrl(thread.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
-                          {thread.online && <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 ${theme.bgCard} bg-emerald-500`} />}
+                    {getMessageThreadsFromFriends(user?.username, followingUsernames).map((thread) => {
+                      const rowClass = `flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`;
+                      const rowBody = (
+                        <>
+                          <div className="relative">
+                            <img src={blobDisplayUrl(thread.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
+                            {thread.online && <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 ${theme.bgCard} bg-emerald-500`} />}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
+                            <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
+                          </div>
+                          <span className={`text-xs ${theme.textMuted}`}>{thread.time}</span>
+                        </>
+                      );
+                      return thread.username ? (
+                        <Link key={thread.id} to={`/user/${thread.username}`} className={rowClass}>
+                          {rowBody}
+                        </Link>
+                      ) : (
+                        <div key={thread.id} className={rowClass}>
+                          {rowBody}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
-                          <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
-                        </div>
-                        <span className={`text-xs ${theme.textMuted}`}>{thread.time}</span>
-                      </Link>
-                    ))}
+                      );
+                    })}
                     {getMessageThreadsFromFriends(user?.username, followingUsernames).length === 0 && (
                       <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No messages yet. Add friends to start chatting!</p>
                     )}
@@ -1391,7 +1539,8 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Discover</h2>
+                <h1 className={`text-xl font-bold mb-2 ${theme.text}`}>Discover</h1>
+                <h2 className={`text-sm font-semibold mb-3 ${theme.textMuted}`}>Search profiles and creators</h2>
                 <div className="relative mb-4">
                   <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 ${theme.textMuted}`} />
                   <input
@@ -1469,7 +1618,12 @@ const DesktopApp = () => {
                 {discoverTab === 'Featured' && realUsers.length > 0 && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                     {realUsers.slice(0, 4).map((u, i) => (
-                      <Link key={u.id || `featured-${u.username}-${i}`} to={`/user/${u.username}`} className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}>
+                      <Link
+                        key={u.id || `featured-${u.username}-${i}`}
+                        to={`/user/${u.username}`}
+                        className={`relative aspect-[4/3] rounded-2xl overflow-hidden group ${i === 0 ? 'md:col-span-2' : ''}`}
+                        aria-label={`${u.name || u.username} (@${u.username}) — view profile`}
+                      >
                         <img src={blobDisplayUrl(u.avatar || u.coverPhoto)} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
                         <div className="absolute bottom-0 left-0 right-0 p-4">
@@ -1492,7 +1646,12 @@ const DesktopApp = () => {
                   ) : realUsers.slice(0, 12).map((u, i) => {
                     const img = blobDisplayUrl(u.avatar || u.coverPhoto) || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.name || u.username)}&background=6366f1&color=fff`;
                     return (
-                      <Link key={u.id || `user-${u.username}-${i}`} to={`/user/${u.username}`} className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group">
+                      <Link
+                        key={u.id || `user-${u.username}-${i}`}
+                        to={`/user/${u.username}`}
+                        className="relative aspect-square rounded-xl overflow-hidden cursor-pointer group"
+                        aria-label={`${u.name || u.username} (@${u.username}) — view profile`}
+                      >
                         <img src={img} alt="" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                         <div className="absolute bottom-0 left-0 right-0 p-3 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1512,7 +1671,7 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} overflow-hidden`}
               >
-                <h2 className={`text-xl font-bold p-4 ${theme.text}`}>Reels</h2>
+                <h1 className={`text-xl font-bold p-4 ${theme.text}`}>Reels</h1>
                 <div className="grid grid-cols-3 gap-1 p-2">
                   {posts.slice(0, 6).map((p) => (
                     <div key={p.id} className="aspect-[9/16] relative rounded-lg overflow-hidden group cursor-pointer">
@@ -1539,7 +1698,7 @@ const DesktopApp = () => {
                 className="space-y-6"
               >
                 <div className="flex items-center justify-between">
-                  <h2 className={`text-xl font-bold ${theme.text}`}>Live Now</h2>
+                  <h1 className={`text-xl font-bold ${theme.text}`}>Live Now</h1>
                   <div className="flex items-center gap-3">
                     <Link to={`/live/room/${user?.username || 'my-stream'}`}>
                       <motion.button
@@ -1556,7 +1715,7 @@ const DesktopApp = () => {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {liveStreams.map((stream) => (
-                    <LiveStreamCard key={stream.id} stream={stream} />
+                    <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
                   ))}
                 </div>
               </motion.section>
@@ -1568,7 +1727,7 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Marketplace</h2>
+                <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Marketplace</h1>
                 <div className="grid grid-cols-2 gap-4">
                   {[
                     { title: 'Vintage Camera', price: '$120', img: 'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=400' },
@@ -1594,10 +1753,10 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className="space-y-6"
               >
-                <h2 className={`text-xl font-bold ${theme.text}`}>Gaming</h2>
+                <h1 className={`text-xl font-bold ${theme.text}`}>Gaming</h1>
                 <div className="space-y-4">
                   {liveStreams.filter(s => s.category === 'Gaming').map((stream) => (
-                    <LiveStreamCard key={stream.id} stream={stream} />
+                    <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
                   ))}
                   <div className={`grid grid-cols-2 gap-3 ${theme.bgCard} rounded-2xl border ${theme.border} p-4`}>
                     <Link to="/games/chess">
@@ -1647,7 +1806,7 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Jobs</h2>
+                <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Jobs</h1>
                 {seedJobListings.length > 0 ? (
                   <div className="space-y-4">
                     {seedJobListings.map((job) => (
@@ -1673,7 +1832,7 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Events</h2>
+                <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Events</h1>
                 <div className={`py-12 text-center ${theme.textMuted}`}>
                   <Calendar className="w-16 h-16 mx-auto mb-4 opacity-50" />
                   <p>Upcoming events and meetups from the KLIQ365 community.</p>
@@ -1689,7 +1848,7 @@ const DesktopApp = () => {
                 animate={{ opacity: 1, y: 0 }}
                 className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-5`}
               >
-                <h2 className={`text-xl font-bold mb-4 ${theme.text}`}>Saved</h2>
+                <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Saved</h1>
                 {savedPosts.size > 0 ? (
                   <div className="space-y-6">
                     {posts.filter((p) => savedPosts.has(p.id)).map((post, index) => (
@@ -1706,14 +1865,19 @@ const DesktopApp = () => {
               </motion.section>
             )}
 
-            {(activeTab === 'home' || !['profile','messages','notifications','discover','reels','live','marketplace','gaming','groups','jobs','events','saved'].includes(activeTab)) && (
+            {(activeTab === 'home' || !['profile','messages','notifications','discover','reels','live','marketplace','gaming','groups','jobs','events','saved'].includes(activeTab)) && !viewUser && (
               <>
+            <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Home — your feed</h1>
             {/* Stories Section */}
             <motion.section
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-4 mb-6`}
+              aria-labelledby="home-stories-heading"
             >
+              <h2 id="home-stories-heading" className={`text-sm font-semibold mb-3 ${theme.text}`}>
+                Stories
+              </h2>
               <div className="flex gap-4 overflow-x-auto scrollbar-hide py-2">
                 {stories.map((story) => (
                   <StoryCircle
@@ -1799,7 +1963,11 @@ const DesktopApp = () => {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
               className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-4 mb-6`}
+              aria-labelledby="home-create-post-heading"
             >
+              <h2 id="home-create-post-heading" className={`text-sm font-semibold mb-3 ${theme.text}`}>
+                Create a post
+              </h2>
               <div className="flex items-center gap-4">
                 <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
                   <img
@@ -1878,17 +2046,20 @@ const DesktopApp = () => {
               </div>
               <div className="flex gap-4 overflow-x-auto scrollbar-hide pb-2">
                 {liveStreams.map((stream) => (
-                  <LiveStreamCard key={stream.id} stream={stream} />
+                  <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
                 ))}
               </div>
             </motion.section>
 
             {/* Feed Posts */}
-            <div className="space-y-6">
+            <section className="space-y-6" aria-labelledby="home-feed-heading">
+              <h2 id="home-feed-heading" className={`text-lg font-bold mb-2 ${theme.text}`}>
+                Feed
+              </h2>
               {posts.map((post, index) => (
                 <PostCard key={post.id} post={post} index={index} />
               ))}
-            </div>
+            </section>
 
             {/* Load More */}
             <div className="flex justify-center py-8">
@@ -1917,7 +2088,7 @@ const DesktopApp = () => {
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Flame className="w-5 h-5 text-orange-400" />
-                <h3 className={`font-bold ${theme.text}`}>Trending Now</h3>
+                <h2 className={`font-bold ${theme.text}`}>Trending Now</h2>
               </div>
               <button className={`text-sm ${theme.textMuted} hover:text-indigo-400 transition-colors`}>See All</button>
             </div>
@@ -1959,31 +2130,50 @@ const DesktopApp = () => {
               {suggestions.length === 0 ? (
                 <p className={`text-sm text-center py-3 ${theme.textMuted}`}>Invite friends to grow your network!</p>
               ) : suggestions.map((u) => {
-                  const isFollowing = u.username ? followingUsernames.includes(u.username) : false;
+                  const isFollowing = u.username
+                    ? followingUsernames.includes((u.username || '').toLowerCase())
+                    : false;
                   return (
                     <div key={u.id} className="flex items-center justify-between py-3 group">
-                      <Link to={u.username ? `/user/${u.username}` : '#'} className="flex items-center gap-3 flex-1 min-w-0">
-                        <div className="relative">
-                          <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
-                          {u.verified && (
-                            <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
-                              <Check className="w-2.5 h-2.5 text-white" />
-                            </div>
-                          )}
+                      {u.username ? (
+                        <Link to={`/user/${u.username}`} className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="relative">
+                            <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                            {u.verified && (
+                              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
+                                <Check className="w-2.5 h-2.5 text-white" />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <p className={`font-semibold text-sm ${theme.text}`}>{u.name}</p>
+                            <p className={`text-xs ${theme.textMuted}`}>{u.mutuals} mutual friends</p>
+                          </div>
+                        </Link>
+                      ) : (
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <div className="relative">
+                            <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                            {u.verified && (
+                              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
+                                <Check className="w-2.5 h-2.5 text-white" />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <p className={`font-semibold text-sm ${theme.text}`}>{u.name}</p>
+                            <p className={`text-xs ${theme.textMuted}`}>{u.mutuals} mutual friends</p>
+                          </div>
                         </div>
-                        <div>
-                          <p className={`font-semibold text-sm ${theme.text}`}>{u.name}</p>
-                          <p className={`text-xs ${theme.textMuted}`}>{u.mutuals} mutual friends</p>
-                        </div>
-                      </Link>
+                      )}
                       {u.username && (
                         <motion.button
                           onClick={() => {
-                            if (followingUsernames.includes(u.username)) {
+                            if (followingUsernames.includes((u.username || '').toLowerCase())) {
                               unfollowUser(u.username);
                             } else {
                               followUser(u.username);
-                              navigate(`/user/${u.username}`);
+                              navigate(`/user/${encodeURIComponent(u.username)}`);
                             }
                           }}
                           className={`px-4 py-1.5 text-xs font-semibold rounded-lg hover:shadow-lg hover:shadow-indigo-500/30 transition-all ${
@@ -2217,7 +2407,7 @@ const DesktopApp = () => {
                 >
                   <ChevronLeft className="w-6 h-6" />
                 </motion.button>
-                <h2 className={`text-lg font-bold ${theme.text}`}>Profile</h2>
+                <p className={`text-lg font-bold ${theme.text} m-0`}>Profile</p>
                 <div className="w-10" />
               </div>
               <div className="max-w-2xl mx-auto px-4 py-8">
@@ -2234,13 +2424,18 @@ const DesktopApp = () => {
                       </div>
                     </div>
                     <h1 className={`text-3xl font-bold ${theme.text} mb-2`}>{viewUser.displayName || viewUser.name}</h1>
-                    <p className={`text-base ${theme.textMuted} mb-8`}>@{viewUser.username}</p>
+                    <p className={`text-base ${theme.textMuted} mb-2`}>@{viewUser.username}</p>
+                    {viewUser.bio ? (
+                      <p className={`text-sm ${theme.textSecondary} mb-6 max-w-md mx-auto`}>{viewUser.bio}</p>
+                    ) : (
+                      <div className="mb-6" />
+                    )}
                     <div className="flex gap-8 mb-8">
                       <span className={theme.text}><strong>{(viewUser.followers ?? 0).toLocaleString()}</strong> followers</span>
                       <span className={theme.text}><strong>{(viewUser.following ?? 0).toLocaleString()}</strong> following</span>
                       <span className={theme.text}><strong>{(viewUser.posts ?? 0).toLocaleString()}</strong> posts</span>
                     </div>
-                    {viewUser.username && (
+                    {viewUser.username && !isOwnProfileRoute && (
                       <motion.button
                         onClick={() => {
                           if (isFollowingViewUser) {
@@ -2260,8 +2455,65 @@ const DesktopApp = () => {
                         {isFollowingViewUser ? 'Following' : 'Follow'}
                       </motion.button>
                     )}
+                    {viewUser.username && isOwnProfileRoute && (
+                      <div className="flex flex-wrap gap-3 justify-center">
+                        <Link
+                          to="/profile"
+                          className="px-8 py-2.5 rounded-xl font-semibold bg-gradient-to-r from-indigo-500 to-purple-500 text-white"
+                        >
+                          Edit profile
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 </motion.section>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* /user/:username — loading or not found (API/IndexedDB miss) */}
+      <AnimatePresence mode="wait">
+        {viewUserUsername && !viewUser && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex flex-col"
+          >
+            <div className={`flex-1 overflow-y-auto ${theme.bg}`}>
+              <div className={`sticky top-0 left-0 right-0 z-10 flex items-center justify-between px-4 py-4 border-b backdrop-blur-xl ${theme.border}`} style={{ background: darkMode ? 'rgba(10,10,15,0.9)' : 'rgba(248,250,252,0.95)' }}>
+                <motion.button
+                  onClick={() => navigate(-1)}
+                  className={`p-2 rounded-full ${theme.hover}`}
+                  whileHover={{ scale: 1.1 }}
+                  whileTap={{ scale: 0.9 }}
+                >
+                  <ChevronLeft className="w-6 h-6" />
+                </motion.button>
+                <p className={`text-lg font-bold ${theme.text} m-0`}>Profile</p>
+                <div className="w-10" />
+              </div>
+              <div className="max-w-md mx-auto px-4 py-16 flex flex-col items-center text-center">
+                {!profileRouteResolved || profileRouteLoading ? (
+                  <>
+                    <div className="w-10 h-10 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                    <p className={`mt-4 ${theme.textMuted}`}>Loading profile…</p>
+                  </>
+                ) : (
+                  <>
+                    <p className={theme.textMuted}>User not found</p>
+                    <motion.button
+                      onClick={() => navigate('/')}
+                      className="mt-6 px-6 py-2.5 rounded-xl font-semibold bg-gradient-to-r from-indigo-500 to-purple-500 text-white"
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.97 }}
+                    >
+                      Back to home
+                    </motion.button>
+                  </>
+                )}
               </div>
             </div>
           </motion.div>
@@ -2279,7 +2531,7 @@ const DesktopApp = () => {
           >
             <div className={`flex-1 overflow-y-auto ${theme.bg}`}>
               <div className={`sticky top-0 left-0 right-0 z-10 flex items-center justify-between px-4 py-4 border-b backdrop-blur-xl ${theme.border}`} style={{ background: darkMode ? 'rgba(10,10,15,0.9)' : 'rgba(248,250,252,0.95)' }}>
-                <h2 className={`text-lg font-bold ${theme.text}`}>Profile</h2>
+                <p className={`text-lg font-bold ${theme.text} m-0`}>Profile</p>
                 <motion.button
                   onClick={() => { setShowFullScreenProfile(false); navigate('/'); }}
                   className={`p-3 rounded-full ${theme.hover}`}

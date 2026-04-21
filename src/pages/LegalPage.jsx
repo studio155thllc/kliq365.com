@@ -5,6 +5,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import SEOEnhanced from '@/components/SEOEnhanced';
 
 const KLIQ_STYLES = {
   accent: '#4f7cff',
@@ -38,9 +39,13 @@ const PAGES = {
   'consumer-health-privacy': {
     title: 'Consumer Health Privacy',
     content: `
-      <p>KLIQ365 takes health-related privacy seriously. Any health information you choose to share (in posts, stories, or messages) is protected under our standard privacy practices.</p>
-      <p>We comply with applicable health privacy regulations. We do not use health information for advertising targeting. You control who sees your content through visibility settings.</p>
-      <p>For questions about health data handling, contact <a href="mailto:privacy@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">privacy@kliq365.com</a>.</p>
+      <p>KLIQ365 takes health-related privacy seriously. Health or wellness information you voluntarily share in posts, stories, live streams, comments, or messages is subject to the same account controls and safety tooling as other content, and we handle it with care under our Privacy Policy and applicable laws.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">What counts as health-related information</h2>
+      <p>Examples include descriptions of symptoms, diagnoses, treatments, fitness goals, pregnancy, mental health, or similar topics. You choose whether to share these details; we do not require health data to use the core social features of KLIQ365.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">How we use and protect it</h2>
+      <p>We use such information primarily to deliver the service you request—for example, displaying your post to the audience you select. We do not sell personal health information and we do not use it to target third-party advertising in a way that violates applicable consumer health privacy rules. Where regulations grant you additional rights (for example, access, correction, deletion, or limits on use), you may exercise them as described in our Privacy Policy and regional addenda.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Visibility and your choices</h2>
+      <p>You control audience settings for each post, manage followers and blocks, and can delete content or your account subject to our Terms. Avoid sharing sensitive health information publicly if you are uncomfortable with others seeing it. For product questions or privacy requests, contact <a href="mailto:privacy@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">privacy@kliq365.com</a>.</p>
     `,
   },
   terms: {
@@ -129,15 +134,39 @@ const PAGES = {
   },
   advertising: {
     title: 'Advertising',
-    content: 'KLIQ365 offers advertising opportunities for brands and creators. Reach our engaged community through sponsored posts, live sponsorships, and more. Contact <a href="mailto:ads@kliq365.com" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">ads@kliq365.com</a> for partnership inquiries.',
+    content: `
+      <p>KLIQ365 offers advertising and partnership opportunities for brands, agencies, and eligible creators who want to reach people in a social environment that includes feeds, video, live experiences, and discovery surfaces subject to our policies and regional availability.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">What we offer</h2>
+      <p>Depending on your goals and our product roadmap, options may include sponsored placements, branded content collaborations, live or short-form video sponsorships, and performance reporting. All campaigns must comply with our Community Standards, advertising policies, and applicable law—including rules on disclosures, prohibited products, and age-restricted content.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Brand safety and transparency</h2>
+      <p>We aim to pair advertisers with suitable contexts and to give users clear controls and ad choices where required. Measurement may use aggregated or de-identified data as described in our Privacy Policy. We may update formats and eligibility criteria; when we do, we will document changes in our help or policy materials.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Get in touch</h2>
+      <p>For media kits, availability by region, and next steps, email <a href="mailto:ads@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">ads@kliq365.com</a>. Include your company name, campaign objectives, and preferred timing so our team can respond efficiently.</p>
+    `,
   },
   'ad-choices': {
     title: 'Ad Choices',
-    content: 'You can control the ads you see on KLIQ365. Manage your ad preferences in Settings under "Ad preferences" to customize your experience. We respect your choices.',
+    content: `
+      <p>KLIQ365 may show ads in some areas of the product. This page explains how you can influence what you see and how to learn more about interest-based advertising where it applies.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Ad preferences</h2>
+      <p>In the app or on the web, open Settings and look for Ad preferences (or similar). There you can limit certain uses of activity information for ads, adjust topics you prefer not to see, and review disclosures required in your region. Options vary by device, account type, and local regulations.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Industry tools</h2>
+      <p>Where applicable, you may also use industry opt-out tools for cross-app or cross-site interest-based advertising on mobile or web browsers. Those tools are operated by third parties; follow their instructions and keep your app and OS updated for best results.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Non-discrimination</h2>
+      <p>We do not discriminate against you for exercising privacy rights related to advertising as required by law. If you have questions, contact <a href="mailto:privacy@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">privacy@kliq365.com</a> or use the in-app Help flow.</p>
+    `,
   },
   cookies: {
     title: 'Cookies',
-    content: 'KLIQ365 uses cookies and similar technologies to improve your experience, analyze traffic, and personalize content. You can manage cookie preferences in your browser or in our Settings.',
+    content: `
+      <p>KLIQ365 uses cookies, local storage, pixels, and similar technologies to keep you signed in, remember preferences, protect against abuse, measure performance, and—where allowed—show more relevant content or ads. This page summarizes how and where you can control these technologies.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Types of technologies</h2>
+      <p><strong>Essential:</strong> required for security, load balancing, session management, and fraud prevention. <strong>Functional:</strong> remember choices such as language or layout. <strong>Analytics:</strong> help us understand feature usage in aggregate. <strong>Advertising:</strong> may support measurement or relevance where enabled and permitted.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Managing preferences</h2>
+      <p>You can block or delete cookies through your browser settings; blocking essential cookies may limit sign-in or security features. In-product controls under Privacy or Cookies may offer toggles where we provide them. Mobile operating systems also provide tracking and advertising controls that apply at the device level.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Updates</h2>
+      <p>We may update this notice when our practices or partners change. Continued use of KLIQ365 after updates means you acknowledge the revised description. For details on personal data, see our <a href="/privacy" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Privacy Policy</a>.</p>
+    `,
   },
   copyright: {
     title: 'Copyright & DMCA Policy',
@@ -180,12 +209,59 @@ const PAGES = {
   },
   more: {
     title: 'More',
-    content: 'Explore additional resources: <a href="/privacy" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Privacy</a>, <a href="/terms" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Terms</a>, <a href="/community" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Community Standards</a>, <a href="/copyright" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Copyright/DMCA</a>, <a href="/cookies" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Cookies</a>, <a href="/appeals" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Appeals</a>, <a href="/accessibility" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Accessibility</a>, <a href="/your-privacy-rights" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Your Privacy Rights</a>, <a href="/law-enforcement" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Law Enforcement</a>, <a href="/help" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Help</a>, <a href="/careers" class="underline" style="color: ' + KLIQ_STYLES.accentAlt + '">Careers</a>.',
+    content: `
+      <p>This hub lists key policies, safety resources, and company information for KLIQ365. Use it when you need a quick path to legal terms, privacy choices, creator and community rules, or support channels.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Policies &amp; legal</h2>
+      <p>Our <a href="/privacy" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Privacy Policy</a> explains what we collect and why. The <a href="/terms" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Terms of Service</a> govern use of the platform. <a href="/community" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Community Standards</a> describe acceptable behavior; <a href="/copyright" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Copyright/DMCA</a> covers intellectual property notices. <a href="/cookies" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Cookies</a> describes technologies we use, and <a href="/consumer-health-privacy" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Consumer Health Privacy</a> addresses optional health-related sharing.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Safety, rights &amp; access</h2>
+      <p>If you disagree with an enforcement decision, see <a href="/appeals" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Appeals</a>. Users in certain regions can review <a href="/your-privacy-rights" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Your Privacy Rights (GDPR &amp; CCPA)</a>. Our <a href="/accessibility" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Accessibility</a> statement describes inclusion efforts. Law enforcement professionals should read <a href="/law-enforcement" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Law Enforcement Guidelines</a> for request formats.</p>
+      <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Help &amp; company</h2>
+      <p>Product how-tos and troubleshooting live in the <a href="/help" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Help Center</a>. Interested in joining the team? Visit <a href="/careers" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Careers</a>. Brands can explore <a href="/advertising" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Advertising</a> and <a href="/ad-choices" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">Ad Choices</a>.</p>
+    `,
   },
 };
 
+/** Short titles for SERP pixel limits (~≤600px); topic first, then brand. */
+const LEGAL_DOC_TITLE = {
+  privacy: 'Privacy · KLIQ365',
+  'consumer-health-privacy': 'Health privacy · KLIQ365',
+  terms: 'Terms · KLIQ365',
+  community: 'Community · KLIQ365',
+  help: 'Help · KLIQ365',
+  careers: 'Careers · KLIQ365',
+  advertising: 'Advertising · KLIQ365',
+  'ad-choices': 'Ad choices · KLIQ365',
+  cookies: 'Cookies · KLIQ365',
+  copyright: 'Copyright · KLIQ365',
+  more: 'Legal · KLIQ365',
+};
+
+function legalDocTitle(slug) {
+  return LEGAL_DOC_TITLE[slug] || 'Policies · KLIQ365';
+}
+
+/** Short meta descriptions (pixel-safe in SERPs); lead with topic. */
+const LEGAL_META_DESCRIPTION = {
+  privacy: 'KLIQ365 Privacy Policy: data we collect, use, share & your rights.',
+  'consumer-health-privacy': 'Health data you share on KLIQ365: use, rights & controls.',
+  terms: 'KLIQ365 Terms: accounts, content rules, liability & governing law.',
+  community: 'Community rules: safety, respect, enforcement & reports.',
+  help: 'KLIQ365 Help: get started, settings, features & support.',
+  careers: 'Careers at KLIQ365: roles, culture & how to apply.',
+  advertising: 'Ads on KLIQ365: formats, policies & contact.',
+  'ad-choices': 'Ad settings: preferences & opt-outs on KLIQ365.',
+  cookies: 'Cookies on KLIQ365: types, purposes & controls.',
+  copyright: 'DMCA & copyright: notices, counter-notices & agent.',
+  more: 'Legal hub: policies, safety, privacy & company links.',
+};
+
+function legalMetaDescription(slug) {
+  return LEGAL_META_DESCRIPTION[slug] || 'KLIQ365 policies & help.';
+}
+
 export default function LegalPage({ slug }) {
   const page = PAGES[slug] || { title: 'Page', content: '<p>Content coming soon.</p>' };
+  const docTitle = legalDocTitle(slug);
 
   return (
     <div
@@ -196,6 +272,10 @@ export default function LegalPage({ slug }) {
         fontFamily: 'Outfit, system-ui, sans-serif',
       }}
     >
+      <SEOEnhanced
+        title={docTitle}
+        description={legalMetaDescription(slug)}
+      />
       <link
         href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"
         rel="stylesheet"

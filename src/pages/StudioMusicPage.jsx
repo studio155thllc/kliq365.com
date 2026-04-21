@@ -116,8 +116,12 @@ export default function StudioMusicPage() {
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                     />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
-                      <Link to="/kliqtube" className="p-3 rounded-full bg-white/20 backdrop-blur-sm">
-                        <Play className="w-8 h-8 text-white ml-1" fill="currentColor" />
+                      <Link
+                        to="/kliqtube"
+                        className="p-3 rounded-full bg-white/20 backdrop-blur-sm"
+                        aria-label={`Watch ${item.name} on KliqTube`}
+                      >
+                        <Play className="w-8 h-8 text-white ml-1" fill="currentColor" aria-hidden />
                       </Link>
                     </div>
                     {item.duration && (

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
+import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { apiClient } from '@/api/standaloneClient';
 
@@ -68,7 +69,7 @@ function RestoreFromDevice({ onSuccess, onNavigate, setError }) {
       <button
         type="button"
         onClick={handleRestore}
-        className="text-sm text-[#8b5cf6] hover:text-[#a78bfa] hover:underline font-medium"
+        className="text-sm text-indigo-600 hover:text-indigo-500 dark:text-[#8b5cf6] dark:hover:text-[#a78bfa] hover:underline font-medium"
       >
         Restore account from this device
       </button>
@@ -110,6 +111,7 @@ export default function Login({ onLoginSuccess }) {
         const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
         apiClient.auth.setToken(token);
         updateUser(mapApiUserToSync(user));
+        await useSyncStore.getState().syncFollowingFromServer?.();
         onLoginSuccess?.();
         navigate('/');
         return;
@@ -168,14 +170,15 @@ export default function Login({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white font-[Outfit,sans-serif] flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0a0a0f] text-gray-900 dark:text-white font-[Outfit,sans-serif] flex flex-col">
+      <SEOEnhanced title="Log in · KLIQ365" description="Sign in to KLIQ365. Secure access to your feed &amp; messages." />
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-[-20%] left-[20%] w-[600px] h-[600px] bg-[rgba(79,124,255,0.12)] rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[20%] w-[500px] h-[500px] bg-[rgba(139,92,246,0.1)] rounded-full blur-[120px]" />
       </div>
 
-      <header className="relative z-10 py-4 px-6 flex items-center justify-between border-b border-white/10 bg-[rgba(10,10,15,0.85)] backdrop-blur-xl">
-        <Link to="/" className="flex items-center gap-3 no-underline text-white">
+      <header className="relative z-10 py-4 px-6 flex items-center justify-between border-b border-gray-200 dark:border-white/10 bg-white/85 dark:bg-[rgba(10,10,15,0.85)] backdrop-blur-xl">
+        <Link to="/" className="flex items-center gap-3 no-underline text-gray-900 dark:text-white">
           <img src={LOGO_URL} alt="KLIQ365" className="w-12 h-12 rounded-full object-cover shadow-lg" />
           <span className="text-xl font-extrabold">
             <span className="text-[#4f7cff]">KL</span>
@@ -183,21 +186,25 @@ export default function Login({ onLoginSuccess }) {
             <span className="bg-gradient-to-r from-[#67e8f9] to-[#6ee7b7] bg-clip-text text-transparent">365</span>
           </span>
         </Link>
-        <Link to="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
+        <Link to="/showcase" className="text-gray-600 hover:text-gray-900 dark:text-[#9ca3af] dark:hover:text-white text-sm font-medium transition-colors no-underline">
           ← Back to showcase
         </Link>
       </header>
 
-      <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-16">
-        <div className="w-full max-w-md bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl">
+      <main className="relative z-10 flex-1 flex flex-col px-6 py-16">
+        <div className="flex flex-1 items-center justify-center w-full">
+        <div className="w-full max-w-md bg-white/95 dark:bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-white mb-2">Welcome back</h1>
-            <p className="text-[#9ca3af] text-sm">Sign in to continue to KLIQ365</p>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Welcome back</h1>
+            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">Sign in to continue to KLIQ365</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <h2 id="login-email-heading" className="text-base font-semibold text-gray-900 dark:text-white mb-4">
+            Sign in with email
+          </h2>
+          <form onSubmit={handleSubmit} className="space-y-5" aria-labelledby="login-email-heading">
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="email" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Email
               </label>
               <input
@@ -206,12 +213,12 @@ export default function Login({ onLoginSuccess }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="email"
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Password
               </label>
               <input
@@ -220,7 +227,7 @@ export default function Login({ onLoginSuccess }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="current-password"
               />
             </div>
@@ -236,14 +243,50 @@ export default function Login({ onLoginSuccess }) {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-[#9ca3af]">
+          <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-[#67e8f9] hover:underline font-medium">
+            <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Get Started
             </Link>
           </p>
           <RestoreFromDevice onSuccess={onLoginSuccess} onNavigate={navigate} setError={setError} />
         </div>
+        </div>
+
+        <section
+          className="w-full max-w-2xl mx-auto mt-12 pb-8 text-gray-600 dark:text-[#9ca3af] text-sm leading-relaxed space-y-4 border-t border-gray-200 dark:border-white/10 pt-10"
+          aria-labelledby="login-about-heading"
+        >
+          <h2 id="login-about-heading" className="text-base font-semibold text-gray-800 dark:text-gray-300">
+            About signing in
+          </h2>
+          <p>
+            KLIQ365 is an all-in-one social experience: your feed, profile, messaging, short-form video, live
+            streaming, discovery, and optional areas such as games, marketplace, and jobs—depending on what we
+            ship in your region. Logging in links this browser or device to your existing account so your
+            connections, drafts, notifications, and settings stay consistent.
+          </p>
+          <p>
+            Use the email and password you chose at registration. If you signed up on this device before, you
+            may also use “Restore account from this device” when it matches your saved local profile. For
+            security, we never show your password in plain text, and you should use a unique password you do
+            not reuse on other sites.
+          </p>
+          <p>
+            After you sign in, you can adjust privacy, notifications, and ad preferences in Settings; review
+            our <Link to="/privacy" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Privacy Policy</Link>,{' '}
+            <Link to="/terms" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Terms</Link>, and{' '}
+            <Link to="/help" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Help Center</Link> anytime. New here?{' '}
+            <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">Create an account</Link>{' '}
+            or visit the <Link to="/showcase" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">showcase</Link> to learn
+            what the platform offers before you commit.
+          </p>
+          <p>
+            Trouble signing in? Double-check caps lock, try a password reset from the email we have on file, and
+            ensure you are on the official KLIQ365 site. Report suspicious login alerts through Help so we can
+            keep the community safe.
+          </p>
+        </section>
       </main>
     </div>
   );

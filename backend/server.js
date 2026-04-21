@@ -8,10 +8,27 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const { RtcTokenBuilder, RtcRole } = require('agora-token');
+
+// Load env: repo root `.env` then `backend/.env` (backend wins on duplicate keys).
+// Preserve PORT from the parent process so `PORT=3004 node backend/server.js` and test spawns win over .env.
+const envPortBeforeDotenv = process.env.PORT;
+try {
+  require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+  require('dotenv').config({ path: path.join(__dirname, '.env'), override: true });
+} catch (_) {
+  /* optional dependency path */
+}
+if (envPortBeforeDotenv !== undefined) process.env.PORT = envPortBeforeDotenv;
 const prisma = require('./prismaClient');
 const mongo = require('./db/mongo');
+const { createLimiters } = require('./lib/rateLimits');
+const { connectRedis, getRedis, cacheGet, cacheSet, invalidateUsersListCache, USERS_LIST_CACHE_KEY } = require('./lib/redis');
 
 const app = express();
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
+}
 const PORT = process.env.PORT || 3001;
 const isProduction = process.env.NODE_ENV === 'production';
 const DEFAULT_JWT_SECRET = 'your-secret-key-change-this-in-production';
@@ -31,7 +48,101 @@ if (!fs.existsSync(uploadsDir)) {
 // Middleware
 app.use(cors({ origin: true }));
 app.use(express.json());
+
+// Align with Vercel static headers — config/content-security-policy.txt (mitigates XSS; tighten connect-src if you use a fixed API host).
+try {
+  const cspPath = path.join(__dirname, '..', 'config', 'content-security-policy.txt');
+  if (fs.existsSync(cspPath)) {
+    const csp = fs.readFileSync(cspPath, 'utf8').trim();
+    app.use((req, res, next) => {
+      res.setHeader('Content-Security-Policy', csp);
+      next();
+    });
+  }
+} catch (_) {
+  /* optional */
+}
+
 app.use('/uploads', express.static(uploadsDir));
+
+/** Root URL — this process is the API only; the SPA runs on the Vite dev server or static host. */
+const FRONTEND_URL =
+  process.env.FRONTEND_URL || process.env.VITE_APP_URL || 'http://localhost:3000';
+app.get('/', (req, res) => {
+  res.type('html').send(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>KLIQ365 API</title></head>` +
+      `<body style="font-family:system-ui,Segoe UI,sans-serif;max-width:36rem;margin:2rem;line-height:1.5;color:#111">` +
+      `<h1 style="font-size:1.25rem">KLIQ365 API</h1>` +
+      `<p>This server exposes <code>/api/*</code> only. The web app is not served here.</p>` +
+      `<p>Open the app: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a></p>` +
+      `<p>Probe: <a href="/api/health"><code>GET /api/health</code></a></p>` +
+      `</body></html>`
+  );
+});
+
+let { apiLimiter, authLimiter } = createLimiters(null);
+app.use('/api', (req, res, next) => apiLimiter(req, res, next));
+
+function authLimit(req, res, next) {
+  return authLimiter(req, res, next);
+}
+
+/** Public probe for scripts / load balancers. Must stay before `/api/:entity` wildcards. */
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    follow: true,
+    redis: !!getRedis(),
+    region:
+      process.env.REGION ||
+      process.env.FLY_REGION ||
+      process.env.VERCEL_REGION ||
+      process.env.AWS_REGION ||
+      undefined,
+    mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+  });
+});
+
+/** Agora RTC token — same behavior as `api/agora/token.js` (Vercel). Enables video/call/live when proxied to Express. */
+const AGORA_TOKEN_EXPIRE_SEC = 3600;
+app.get('/api/agora/token', (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  const appId = process.env.AGORA_APP_ID;
+  const appCertificate = process.env.AGORA_APP_CERTIFICATE;
+  if (!appId || !appCertificate) {
+    return res.status(503).json({
+      error: 'Agora not configured',
+      message: 'Set AGORA_APP_ID and AGORA_APP_CERTIFICATE in backend/.env (or host env).',
+    });
+  }
+  const channel = req.query.channel || 'kliq365-live';
+  const uid = parseInt(req.query.uid || '0', 10) || Math.floor(Math.random() * 100000);
+  const roleStr = (req.query.role || 'subscriber').toLowerCase();
+  const role = roleStr === 'publisher' ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+  try {
+    const token = RtcTokenBuilder.buildTokenWithUid(
+      appId,
+      appCertificate,
+      String(channel),
+      uid,
+      role,
+      AGORA_TOKEN_EXPIRE_SEC
+    );
+    return res.status(200).json({
+      token,
+      uid,
+      channel: String(channel),
+      appId,
+      expire: AGORA_TOKEN_EXPIRE_SEC,
+    });
+  } catch (err) {
+    console.error('Agora token error:', err);
+    return res.status(500).json({
+      error: 'Token generation failed',
+      message: err?.message || 'Unknown error',
+    });
+  }
+});
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadsDir),
@@ -65,6 +176,15 @@ const db = {
   jobPostingDrafts: [],
 };
 
+function normalizeEntityKey(entity) {
+  const e = String(entity || '').trim().toLowerCase();
+  if (!e) return null;
+  if (e === 'user' || e === 'users') return 'users';
+  // Accept both singular and plural in routes: /api/post and /api/posts -> posts
+  const singular = e.endsWith('s') ? e.slice(0, -1) : e;
+  return `${singular}s`;
+}
+
 const authMiddleware = async (req, res, next) => {
   const token = req.headers.authorization?.replace('Bearer ', '');
   if (!token) return res.status(401).json({ message: 'No token provided' });
@@ -91,7 +211,7 @@ const authMiddleware = async (req, res, next) => {
   }
 };
 
-app.post('/api/auth/register', async (req, res) => {
+app.post('/api/auth/register', authLimit, async (req, res) => {
   try {
     // Allow Kliq365 to scale: registration open by default. Set REGISTRATION_OPEN=false to close signups.
     if (process.env.REGISTRATION_OPEN === 'false') {
@@ -189,13 +309,14 @@ app.post('/api/auth/register', async (req, res) => {
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
     const { password: _, ...out } = user;
+    await invalidateUsersListCache();
     res.json({ token, user: out });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post('/api/auth/login', authLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -250,6 +371,7 @@ app.patch('/api/auth/me', authMiddleware, async (req, res) => {
       const updated = result?.value ?? result;
       if (!updated) return res.status(404).json({ message: 'User not found' });
       const { password, ...out } = updated;
+      await invalidateUsersListCache();
       return res.json(out);
     }
     if (prisma) {
@@ -266,13 +388,149 @@ app.patch('/api/auth/me', authMiddleware, async (req, res) => {
         data: prismaUpdates,
       });
       const { password, ...out } = updated;
+      await invalidateUsersListCache();
       return res.json(out);
     }
     const idx = db.users.findIndex((u) => u.id === userId);
     if (idx === -1) return res.status(404).json({ message: 'User not found' });
     db.users[idx] = { ...db.users[idx], ...updates };
     const { password, ...out } = db.users[idx];
+    await invalidateUsersListCache();
     res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function escapeRegex(s) {
+  return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Find user by username (case-insensitive). */
+async function findUserDocByUsername(username) {
+  const un = String(username || '').trim().toLowerCase();
+  if (!un) return null;
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol) {
+    return usersCol.findOne({
+      username: { $regex: new RegExp(`^${escapeRegex(un)}$`, 'i') },
+    });
+  }
+  if (prisma) {
+    try {
+      const all = await prisma.user.findMany();
+      return all.find((u) => (u.username || '').toLowerCase() === un) || null;
+    } catch {
+      return null;
+    }
+  }
+  return db.users.find((u) => (u.username || '').toLowerCase() === un) || null;
+}
+
+/** List of usernames the current user follows (lowercase). Use /auth/following (not /me/following) so it never collides with GET /api/:entity/:id. */
+app.get('/api/auth/following', authMiddleware, async (req, res) => {
+  try {
+    const followerId = req.userId;
+    const followsCol = await mongo.getCollection('follows');
+    if (followsCol) {
+      const rows = await followsCol.find({ follower_id: followerId }).toArray();
+      const following = rows.map((r) => r.followee_username).filter(Boolean);
+      return res.json({ following });
+    }
+    const following = db.follows
+      .filter((f) => f.follower_id === followerId)
+      .map((f) => f.followee_username);
+    res.json({ following });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/follow', authMiddleware, async (req, res) => {
+  try {
+    const followeeUsername = String(req.body?.username || '').trim().toLowerCase();
+    if (!followeeUsername) return res.status(400).json({ message: 'username required' });
+    const followerId = req.userId;
+    const me = req.user;
+    if ((me.username || '').toLowerCase() === followeeUsername) {
+      return res.status(400).json({ message: 'Cannot follow yourself' });
+    }
+    const followee = await findUserDocByUsername(followeeUsername);
+    if (!followee) return res.status(404).json({ message: 'User not found' });
+
+    const followsCol = await mongo.getCollection('follows');
+    const usersCol = await mongo.getCollection('users');
+
+    if (followsCol && usersCol) {
+      const exists = await followsCol.findOne({
+        follower_id: followerId,
+        followee_username: followeeUsername,
+      });
+      if (exists) return res.json({ ok: true, following: true });
+      await followsCol.insertOne({
+        follower_id: followerId,
+        followee_username: followeeUsername,
+        followee_id: followee.id,
+        created_at: new Date().toISOString(),
+      });
+      await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
+      await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+      return res.json({ ok: true, following: true });
+    }
+
+    if (db.follows.some((f) => f.follower_id === followerId && f.followee_username === followeeUsername)) {
+      return res.json({ ok: true, following: true });
+    }
+    db.follows.push({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = db.users.findIndex((u) => u.id === followee.id);
+    if (fi !== -1) db.users[fi].following = (db.users[fi].following || 0) + 1;
+    if (ti !== -1) db.users[ti].followers = (db.users[ti].followers || 0) + 1;
+    res.json({ ok: true, following: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.delete('/api/follow', authMiddleware, async (req, res) => {
+  try {
+    const followeeUsername = String(req.body?.username || '').trim().toLowerCase();
+    if (!followeeUsername) return res.status(400).json({ message: 'username required' });
+    const followerId = req.userId;
+
+    const followsCol = await mongo.getCollection('follows');
+    const usersCol = await mongo.getCollection('users');
+
+    if (followsCol && usersCol) {
+      const del = await followsCol.deleteOne({
+        follower_id: followerId,
+        followee_username: followeeUsername,
+      });
+      if (del.deletedCount === 0) return res.json({ ok: true, following: false });
+      const followee = await findUserDocByUsername(followeeUsername);
+      await usersCol.updateOne({ id: followerId }, { $inc: { following: -1 } });
+      if (followee?.id) {
+        await usersCol.updateOne({ id: followee.id }, { $inc: { followers: -1 } });
+      }
+      return res.json({ ok: true, following: false });
+    }
+
+    const idx = db.follows.findIndex(
+      (f) => f.follower_id === followerId && f.followee_username === followeeUsername
+    );
+    if (idx === -1) return res.json({ ok: true, following: false });
+    db.follows.splice(idx, 1);
+    const followee = await findUserDocByUsername(followeeUsername);
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = followee ? db.users.findIndex((u) => u.id === followee.id) : -1;
+    if (fi !== -1) db.users[fi].following = Math.max(0, (db.users[fi].following || 0) - 1);
+    if (ti !== -1) db.users[ti].followers = Math.max(0, (db.users[ti].followers || 0) - 1);
+    res.json({ ok: true, following: false });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -281,29 +539,118 @@ app.patch('/api/auth/me', authMiddleware, async (req, res) => {
 app.get('/api/users', async (req, res) => {
   // Public: list all users (profiles only, no passwords)
   try {
+    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    const cacheKey = USERS_LIST_CACHE_KEY;
+    if (cacheTtl > 0 && getRedis()) {
+      const hit = await cacheGet(cacheKey);
+      if (hit) {
+        try {
+          return res.json(JSON.parse(hit));
+        } catch (_) {
+          /* fall through */
+        }
+      }
+    }
+
     const usersCol = await mongo.getCollection('users');
     if (usersCol) {
       const users = await usersCol.find({}).toArray();
       const safe = users.map(({ password, ...u }) => u);
+      if (cacheTtl > 0 && getRedis()) {
+        await cacheSet(cacheKey, JSON.stringify(safe), cacheTtl);
+      }
       return res.json(safe);
     }
     if (prisma) {
       const users = await prisma.user.findMany();
       const safe = users.map(({ password, ...u }) => u);
+      if (cacheTtl > 0 && getRedis()) {
+        await cacheSet(cacheKey, JSON.stringify(safe), cacheTtl);
+      }
       return res.json(safe);
     }
     const users = db.users.map(({ password, ...u }) => u);
+    if (cacheTtl > 0 && getRedis()) {
+      await cacheSet(cacheKey, JSON.stringify(users), cacheTtl);
+    }
     res.json(users);
   } catch (err) {
     console.error('Failed to list users:', err.message);
     const fallback = db.users.map(({ password, ...u }) => u);
+    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    if (cacheTtl > 0 && getRedis()) {
+      await cacheSet(USERS_LIST_CACHE_KEY, JSON.stringify(fallback), Math.min(cacheTtl, 30));
+    }
     res.json(fallback);
+  }
+});
+
+// Posts (scalable MVP): persist to MongoDB when configured, otherwise fallback to memory.
+// Supports cursor pagination by created_at (descending).
+app.get('/api/posts', async (req, res) => {
+  try {
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const cursor = req.query.cursor ? String(req.query.cursor) : null; // ISO timestamp
+
+    const postsCol = await mongo.getCollection('posts');
+    if (postsCol) {
+      const query = cursor ? { created_at: { $lt: cursor } } : {};
+      const items = await postsCol
+        .find(query)
+        .sort({ created_at: -1 })
+        .limit(limit)
+        .toArray();
+      const nextCursor = items.length ? items[items.length - 1].created_at : null;
+      // Back-compat: existing frontend expects { posts: [...] }
+      return res.json({ posts: items, items, nextCursor });
+    }
+
+    const items = [...db.posts]
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .filter((p) => (cursor ? String(p.created_at) < cursor : true))
+      .slice(0, limit);
+    const nextCursor = items.length ? items[items.length - 1].created_at : null;
+    res.json({ posts: items, items, nextCursor });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/posts', authMiddleware, async (req, res) => {
+  try {
+    const { content = '', media = [], visibility = 'public' } = req.body || {};
+    const post = {
+      id: crypto.randomUUID(),
+      content: String(content || ''),
+      media: Array.isArray(media) ? media : [],
+      visibility,
+      created_at: new Date().toISOString(),
+      author_id: req.user.id,
+      author_email: req.user.email,
+      author_name: req.user.name || req.user.full_name,
+      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+      author_avatar: req.user.avatar || null,
+      author_verified: !!req.user.verified,
+    };
+
+    const postsCol = await mongo.getCollection('posts');
+    if (postsCol) {
+      await postsCol.insertOne(post);
+      db.posts.unshift(post);
+      return res.json(post);
+    }
+
+    db.posts.unshift(post);
+    res.json(post);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 });
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
-  const key = entity === 'user' ? 'users' : entity + 's';
+  const key = normalizeEntityKey(entity);
+  if (!key) return res.status(404).json({ message: 'Entity not found' });
   const collection = db[key] || [];
   let filtered = collection;
   Object.keys(req.query).forEach(k => {
@@ -316,7 +663,7 @@ app.get('/api/:entity', authMiddleware, (req, res) => {
 
 app.post('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
-  const key = entity === 'user' ? 'users' : entity + 's';
+  const key = normalizeEntityKey(entity);
   const collection = db[key];
   if (!collection) return res.status(404).json({ message: 'Entity not found' });
   const item = {
@@ -332,7 +679,8 @@ app.post('/api/:entity', authMiddleware, (req, res) => {
 
 app.get('/api/:entity/:id', authMiddleware, (req, res) => {
   const { entity, id } = req.params;
-  const key = entity === 'user' ? 'users' : entity + 's';
+  const key = normalizeEntityKey(entity);
+  if (!key) return res.status(404).json({ message: 'Entity not found' });
   const collection = db[key] || [];
   const item = collection.find(i => i.id === id);
   if (!item) return res.status(404).json({ message: 'Not found' });
@@ -341,7 +689,7 @@ app.get('/api/:entity/:id', authMiddleware, (req, res) => {
 
 app.put('/api/:entity/:id', authMiddleware, (req, res) => {
   const { entity, id } = req.params;
-  const key = entity === 'user' ? 'users' : entity + 's';
+  const key = normalizeEntityKey(entity);
   const collection = db[key];
   if (!collection) return res.status(404).json({ message: 'Entity not found' });
   const idx = collection.findIndex(i => i.id === id);
@@ -352,7 +700,7 @@ app.put('/api/:entity/:id', authMiddleware, (req, res) => {
 
 app.delete('/api/:entity/:id', authMiddleware, (req, res) => {
   const { entity, id } = req.params;
-  const key = entity === 'user' ? 'users' : entity + 's';
+  const key = normalizeEntityKey(entity);
   const collection = db[key];
   if (!collection) return res.status(404).json({ message: 'Entity not found' });
   const idx = collection.findIndex(i => i.id === id);
@@ -543,9 +891,15 @@ async function seedUsersIfEmpty() {
 
 (async () => {
   await mongo.connect();
+  await mongo.ensureIndexes();
   if (isProduction && !process.env.MONGODB_URI) {
     console.warn('⚠️ Production without MONGODB_URI: using in-memory user store. Data will not persist across restarts.');
   }
+  await connectRedis();
+  const L = createLimiters(getRedis());
+  apiLimiter = L.apiLimiter;
+  authLimiter = L.authLimiter;
+
   await seedUsersIfEmpty();
   seedChessDataIfFilesExist();
   app.listen(PORT, () => {

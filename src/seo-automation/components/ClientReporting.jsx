@@ -68,47 +68,6 @@ function ClientReporting() {
       setIsGenerating(false);
     }
   };
-        client: clients.find(c => c.id === selectedClient),
-        dateRange,
-        generatedAt: new Date().toLocaleString(),
-        overview: {
-          totalTraffic: 45230,
-          trafficChange: 12.5,
-          totalKeywords: 1250,
-          keywordsChange: 8.3,
-          avgPosition: 15.2,
-          positionChange: -2.1,
-          totalClicks: 3420,
-          clicksChange: 15.8,
-          totalImpressions: 125000,
-          impressionsChange: 10.2,
-        },
-        topKeywords: [
-          { keyword: 'seo automation', position: 3, clicks: 450, impressions: 12000, ctr: 3.75 },
-          { keyword: 'keyword research', position: 5, clicks: 320, impressions: 8500, ctr: 3.76 },
-          { keyword: 'content optimization', position: 7, clicks: 280, impressions: 7200, ctr: 3.89 },
-          { keyword: 'technical seo', position: 12, clicks: 210, impressions: 5600, ctr: 3.75 },
-          { keyword: 'link building', position: 9, clicks: 190, impressions: 4800, ctr: 3.96 },
-        ],
-        topPages: [
-          { page: '/blog/seo-guide', traffic: 5200, change: 15.2, keywords: 45 },
-          { page: '/blog/keyword-research', traffic: 3800, change: 8.5, keywords: 32 },
-          { page: '/tools/seo-checker', traffic: 2900, change: 22.1, keywords: 28 },
-          { page: '/blog/content-strategy', traffic: 2100, change: -5.3, keywords: 19 },
-          { page: '/resources/seo-templates', traffic: 1800, change: 12.7, keywords: 15 },
-        ],
-        recommendations: [
-          'Update 5 pages with declining traffic',
-          'Target 12 new high-value keywords',
-          'Improve internal linking structure',
-          'Optimize 8 pages for featured snippets',
-        ],
-      };
-      
-      setReport(generatedReport);
-      setIsGenerating(false);
-    }, 2000);
-  };
 
   return (
     <div className="space-y-6">

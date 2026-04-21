@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
+import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 import { apiClient } from '@/api/standaloneClient';
@@ -59,8 +60,7 @@ export default function Register({ onRegisterSuccess }) {
     }
     setLoading(true);
     try {
-      const apiUrl = import.meta.env?.VITE_API_URL;
-      if (apiUrl) {
+      try {
         const { token, user } = await apiClient.auth.register({
           email: email.trim().toLowerCase(),
           password,
@@ -71,46 +71,56 @@ export default function Register({ onRegisterSuccess }) {
         const syncUser = mapApiUserToSync(user);
         useSyncStore.getState().updateUser(syncUser);
         useSyncStore.setState({
-          followingUsernames: [],
           profileShowcase: createDefaultProfileShowcase(syncUser.email),
         });
+        await useSyncStore.getState().syncFollowingFromServer?.();
         try {
           await putUser({ ...syncUser, migratedAt: new Date().toISOString() });
           useSyncStore.getState().addRealUser?.(syncUser);
         } catch (putErr) {
           console.warn('[Register] putUser (API) failed:', putErr?.message ?? putErr);
         }
-      } else {
-        const newUser = {
-          id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
-          username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          avatar: PLACEHOLDER_AVATAR,
-          role: 'user',
-          verified: false,
-          followers: 0,
-          following: 0,
-          posts: 0,
-          bio: '',
-          location: '',
-          website: '',
-          coverPhoto: '',
-        };
-        useSyncStore.getState().updateUser(newUser);
-        useSyncStore.setState({
-          followingUsernames: [],
-          profileShowcase: createDefaultProfileShowcase(newUser.email),
-        });
-        try {
-          await putUser({ ...newUser, migratedAt: new Date().toISOString() });
-          useSyncStore.getState().addRealUser?.(newUser);
-        } catch (putErr) {
-          console.warn('[Register] putUser (local) failed:', putErr?.message ?? putErr);
+        onRegisterSuccess?.();
+        navigate('/profile');
+        return;
+      } catch (apiErr) {
+        const st = apiErr?.status;
+        if (st === 400 || st === 403 || st === 409) {
+          setError(apiErr?.data?.message || apiErr.message || 'Registration failed.');
+          return;
         }
+        console.warn('[Register] API unavailable, local account only:', apiErr?.message ?? apiErr);
+      }
+
+      const newUser = {
+        id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
+        username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        avatar: PLACEHOLDER_AVATAR,
+        role: 'user',
+        verified: false,
+        followers: 0,
+        following: 0,
+        posts: 0,
+        bio: '',
+        location: '',
+        website: '',
+        coverPhoto: '',
+      };
+      useSyncStore.getState().updateUser(newUser);
+      useSyncStore.setState({
+        followingUsernames: [],
+        profileShowcase: createDefaultProfileShowcase(newUser.email),
+      });
+      try {
+        await putUser({ ...newUser, migratedAt: new Date().toISOString() });
+        useSyncStore.getState().addRealUser?.(newUser);
+      } catch (putErr) {
+        console.warn('[Register] putUser (local) failed:', putErr?.message ?? putErr);
       }
       onRegisterSuccess?.();
-      navigate('/');
+      navigate('/profile');
     } catch (err) {
       const msg = err?.data?.message || err?.message || 'Registration failed. Please try again.';
       // Log error for debugging/monitoring rather than silently swallowing
@@ -122,14 +132,15 @@ export default function Register({ onRegisterSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white font-[Outfit,sans-serif] flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0a0a0f] text-gray-900 dark:text-white font-[Outfit,sans-serif] flex flex-col">
+      <SEOEnhanced title="Sign up · KLIQ365" description="Create a free KLIQ365 account in minutes." />
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-[-20%] left-[20%] w-[600px] h-[600px] bg-[rgba(79,124,255,0.12)] rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[20%] w-[500px] h-[500px] bg-[rgba(139,92,246,0.1)] rounded-full blur-[120px]" />
       </div>
 
-      <header className="relative z-10 py-4 px-6 flex items-center justify-between border-b border-white/10 bg-[rgba(10,10,15,0.85)] backdrop-blur-xl">
-        <Link to="/" className="flex items-center gap-3 no-underline text-white">
+      <header className="relative z-10 py-4 px-6 flex items-center justify-between border-b border-gray-200 dark:border-white/10 bg-white/85 dark:bg-[rgba(10,10,15,0.85)] backdrop-blur-xl">
+        <Link to="/" className="flex items-center gap-3 no-underline text-gray-900 dark:text-white">
           <img src={LOGO_URL} alt="KLIQ365" className="w-12 h-12 rounded-full object-cover shadow-lg" />
           <span className="text-xl font-extrabold">
             <span className="text-[#4f7cff]">KL</span>
@@ -137,21 +148,25 @@ export default function Register({ onRegisterSuccess }) {
             <span className="bg-gradient-to-r from-[#67e8f9] to-[#6ee7b7] bg-clip-text text-transparent">365</span>
           </span>
         </Link>
-        <Link to="/showcase" className="text-[#9ca3af] hover:text-white text-sm font-medium transition-colors no-underline">
+        <Link to="/showcase" className="text-gray-600 hover:text-gray-900 dark:text-[#9ca3af] dark:hover:text-white text-sm font-medium transition-colors no-underline">
           ← Back to showcase
         </Link>
       </header>
 
-      <main className="relative z-10 flex-1 flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl">
+      <main className="relative z-10 flex-1 flex flex-col px-6 py-12">
+        <div className="flex flex-1 items-center justify-center w-full">
+        <div className="w-full max-w-md bg-white/95 dark:bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
           <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-white mb-2">Create your account</h1>
-            <p className="text-[#9ca3af] text-sm">Join KLIQ365 and start connecting today</p>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Create your account</h1>
+            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">Join KLIQ365 and start connecting today</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <h2 id="register-form-heading" className="text-base font-semibold text-gray-900 dark:text-white mb-4">
+            Your profile details
+          </h2>
+          <form onSubmit={handleSubmit} className="space-y-4" aria-labelledby="register-form-heading">
             <div>
-              <label htmlFor="name" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="name" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Full name
               </label>
               <input
@@ -160,12 +175,12 @@ export default function Register({ onRegisterSuccess }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="name"
               />
             </div>
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="email" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Email
               </label>
               <input
@@ -174,12 +189,12 @@ export default function Register({ onRegisterSuccess }) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="email"
               />
             </div>
             <div>
-              <label htmlFor="username" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="username" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Username
               </label>
               <input
@@ -188,12 +203,12 @@ export default function Register({ onRegisterSuccess }) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
                 placeholder="username"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="username"
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-[#9ca3af] mb-2">
+              <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Password
               </label>
               <input
@@ -202,7 +217,7 @@ export default function Register({ onRegisterSuccess }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 6 characters"
-                className="w-full px-4 py-3 rounded-xl bg-white/5 border border-white/10 text-white placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="new-password"
               />
             </div>
@@ -212,19 +227,55 @@ export default function Register({ onRegisterSuccess }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#6ee7b7] to-[#67e8f9] text-[#0a0a0f] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#6ee7b7] to-[#67e8f9] text-gray-900 dark:text-[#0a0a0f] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? 'Creating account…' : 'Create account'}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-[#9ca3af]">
+          <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Already have an account?{' '}
-            <Link to="/login" className="text-[#67e8f9] hover:underline font-medium">
+            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Log in
             </Link>
           </p>
         </div>
+        </div>
+
+        <section
+          className="w-full max-w-2xl mx-auto mt-12 pb-8 text-gray-600 dark:text-[#9ca3af] text-sm leading-relaxed space-y-4 border-t border-gray-200 dark:border-white/10 pt-10"
+          aria-labelledby="register-about-heading"
+        >
+          <h2 id="register-about-heading" className="text-base font-semibold text-gray-800 dark:text-gray-300">
+            Why create a KLIQ365 account?
+          </h2>
+          <p>
+            Registration gives you a single identity across feed, stories, reels-style video, live rooms,
+            direct messages, groups, and creator tools where available. You choose a public username so friends
+            can find you, and you can refine your profile, interests, and privacy over time without losing
+            your history.
+          </p>
+          <p>
+            We ask for your name, email, username, and a password so we can secure your account and recover
+            access if you verify your email. Read how we process personal data in our{' '}
+            <Link to="/privacy" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Privacy Policy</Link> and what is
+            allowed on the service in our <Link to="/terms" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Terms of Service</Link>{' '}
+            and <Link to="/community" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Community Standards</Link>.
+            You must be old enough to use KLIQ365 under your local rules and our Terms.
+          </p>
+          <p>
+            After you create an account you can explore Discover, follow creators, join conversations, and—on
+            supported plans—access Studio, marketplace, jobs, or games. If you already have credentials,{' '}
+            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">log in here</Link> instead
+            of registering again.
+          </p>
+          <p>
+            Questions before you join? Browse the <Link to="/help" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Help Center</Link>,{' '}
+            <Link to="/accessibility" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">accessibility</Link> information, or{' '}
+            <Link to="/showcase" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">the product showcase</Link> for a
+            feature overview tailored to new visitors.
+          </p>
+        </section>
       </main>
     </div>
   );

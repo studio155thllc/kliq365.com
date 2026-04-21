@@ -3,6 +3,92 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 import { fetchPostEntities } from '@/api/postsApi';
+import { getApiBaseUrl } from '@/api/standaloneClient';
+
+/** Map Mongo/API post shape → feed shape (DesktopApp / MobileApp expect `user`, `createdAt`, `media[]`). */
+function normalizeApiPostForFeed(p) {
+  if (!p || typeof p !== 'object') return null;
+  const username =
+    p.author_username ||
+    p.user?.username ||
+    (typeof p.author_email === 'string' ? p.author_email.split('@')[0] : '') ||
+    'user';
+  const name = p.author_name || p.user?.name || username;
+  let createdAt = 0;
+  if (p.createdAt != null && typeof p.createdAt === 'number') {
+    createdAt = p.createdAt;
+  } else if (p.created_at) {
+    const t = Date.parse(p.created_at);
+    createdAt = Number.isNaN(t) ? 0 : t;
+  }
+  if (!createdAt) createdAt = Date.now();
+
+  const media = Array.isArray(p.media)
+    ? p.media.map((m) =>
+        typeof m === 'string'
+          ? { url: m, type: 'image' }
+          : { url: m?.url || '', type: m?.type || 'image' }
+      )
+    : [];
+
+  const id = p.id != null ? String(p.id) : p._id != null ? String(p._id) : `post-${createdAt}`;
+  const contentRaw = p.content != null ? p.content : p.text;
+  const content = contentRaw != null ? String(contentRaw) : '';
+
+  return {
+    ...p,
+    id,
+    content,
+    createdAt,
+    user: p.user || {
+      username,
+      name,
+      avatar: p.author_avatar || p.user?.avatar || PLACEHOLDER_AVATAR,
+      verified: !!(p.author_verified ?? p.user?.verified),
+      badge: p.author_badge ?? p.user?.badge,
+    },
+    media,
+    likes: p.likes ?? 0,
+    comments: p.comments ?? 0,
+  };
+}
+
+/** Map `/api/auth/me` and `/api/users` entries into syncStore `user` / `realUsers` shape. */
+function mapApiUserToSync(u) {
+  if (!u || typeof u !== 'object') return null;
+  return {
+    id: u.id,
+    username: u.username || u.email?.split('@')[0] || 'user',
+    name: u.name || u.full_name || u.username || 'User',
+    email: u.email || '',
+    avatar: u.avatar || PLACEHOLDER_AVATAR,
+    role: u.role || 'user',
+    verified: !!u.verified,
+    followers: u.followers ?? 0,
+    following: u.following ?? 0,
+    posts: u.posts ?? 0,
+    bio: u.bio ?? '',
+    location: u.location ?? '',
+    website: u.website ?? '',
+    coverPhoto: u.coverPhoto ?? '',
+    isActive: true,
+    lastActive: new Date().toISOString(),
+  };
+}
+
+function mergeRealUsersByUsername(existing, incoming) {
+  const map = new Map();
+  for (const u of existing || []) {
+    if (u?.username) map.set(String(u.username).toLowerCase(), { ...u });
+  }
+  for (const u of incoming || []) {
+    if (!u?.username) continue;
+    const k = String(u.username).toLowerCase();
+    const prev = map.get(k);
+    map.set(k, prev ? { ...prev, ...u } : u);
+  }
+  return [...map.values()];
+}
 
 // Guest placeholder until user registers or logs in
 const defaultUser = {
@@ -115,19 +201,93 @@ export const useSyncStore = create(
         followingUsernames: [],
       }),
 
-      addRealUser: (user) => set((state) => ({
-        realUsers: [...(state.realUsers || []).filter((u) => u.id !== user.id), user],
-      })),
+      addRealUser: (user) =>
+        set((state) => {
+          const un = (user?.username || '').toLowerCase();
+          const list = state.realUsers || [];
+          const withoutDup = list.filter(
+            (u) => u.id !== user.id && (u.username || '').toLowerCase() !== un
+          );
+          return { realUsers: [...withoutDup, user] };
+        }),
       setRealUsers: (users) => set({ realUsers: users || [] }),
 
-      followUser: (username) => set((state) => {
-        const list = state.followingUsernames || [];
-        if (list.includes(username)) return state;
-        return { followingUsernames: [...list, username] };
-      }),
-      unfollowUser: (username) => set((state) => ({
-        followingUsernames: (state.followingUsernames || []).filter((u) => u !== username),
-      })),
+      followUser: (username) => {
+        const un = String(username || '').trim().toLowerCase();
+        if (!un) return;
+        set((state) => {
+          const list = state.followingUsernames || [];
+          if (list.includes(un)) return state;
+          return { followingUsernames: [...list, un] };
+        });
+        queueMicrotask(async () => {
+          try {
+            const { apiClient } = await import('@/api/standaloneClient');
+            if (!apiClient.auth.getToken()) return;
+            await apiClient.social.follow(un);
+          } catch (_) {
+            /* offline / stub API — local follow still applies */
+          }
+        });
+      },
+      unfollowUser: (username) => {
+        const un = String(username || '').trim().toLowerCase();
+        set((state) => ({
+          followingUsernames: (state.followingUsernames || []).filter((u) => u !== un),
+        }));
+        queueMicrotask(async () => {
+          try {
+            const { apiClient } = await import('@/api/standaloneClient');
+            if (!apiClient.auth.getToken()) return;
+            await apiClient.social.unfollow(un);
+          } catch (_) {}
+        });
+      },
+
+      /** Replace local following list from GET /api/auth/following (call after login / hydrate). */
+      syncFollowingFromServer: async () => {
+        if (typeof window === 'undefined') return;
+        if (!localStorage.getItem('auth_token')) return;
+        try {
+          const { apiClient } = await import('@/api/standaloneClient');
+          const data = await apiClient.social.getFollowing();
+          const following = Array.isArray(data?.following)
+            ? data.following.map((u) => String(u).toLowerCase()).filter(Boolean)
+            : [];
+          set({ followingUsernames: following });
+        } catch (_) {
+          /* guest or API unavailable */
+        }
+      },
+
+      /** Load a single profile from GET /api/users into realUsers (for /user/:name when not in IndexedDB). */
+      resolveProfileByUsername: async (username) => {
+        const un = String(username || '').trim().toLowerCase();
+        if (!un) return false;
+        const state = get();
+        const inList = (state.realUsers || []).some(
+          (u) => (u.username || '').toLowerCase() === un
+        );
+        const isSelf =
+          state.user?.username && (state.user.username || '').toLowerCase() === un;
+        if (inList || isSelf) return true;
+        if (typeof window === 'undefined') return false;
+        try {
+          const apiBase = getApiBaseUrl();
+          if (!apiBase) return false;
+          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
+          if (!res.ok) return false;
+          const list = await res.json().catch(() => []);
+          const arr = Array.isArray(list) ? list : [];
+          const found = arr.find((u) => (u.username || '').toLowerCase() === un);
+          if (!found) return false;
+          const mapped = mapApiUserToSync(found);
+          if (mapped) get().addRealUser(mapped);
+          return true;
+        } catch {
+          return false;
+        }
+      },
       
       addPost: (post) => set((state) => ({ 
         posts: [post, ...state.posts] 
@@ -299,30 +459,79 @@ export const useSyncStore = create(
         profileShowcase: { ...state.profileShowcase, showcase_enabled: enabled }
       })),
       
-      // Sync with server – fetches remote posts when configured
-      // Disabled by default - enable when API endpoint is configured
+      // Sync with server – remote posts + public user directory when API is available
       syncWithServer: async () => {
-        // Skip API sync if endpoint is not configured to prevent CORS/503 errors
-        const API_ENABLED = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
+        const explicitlyOff = import.meta.env?.VITE_REMOTE_API_ENABLED === 'false';
+        const explicitlyOn = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
+        const apiUrl = import.meta.env?.VITE_API_URL;
+        const hasExplicitApiUrl = typeof apiUrl === 'string' && apiUrl.trim().length > 0;
+        const isProdBuild = import.meta.env.PROD === true;
+        // Same-origin /api (Vite proxy, Vercel serverless, or external API URL). Production builds sync unless explicitly disabled.
+        const API_ENABLED =
+          !explicitlyOff &&
+          (explicitlyOn || hasExplicitApiUrl || import.meta.env.DEV === true || isProdBuild);
         if (!API_ENABLED) {
-          return true; // Silently skip if API is not enabled
+          return true;
         }
-        
+
         try {
           const data = await fetchPostEntities();
-          if (data?.posts?.length) {
-            set((state) => ({ ...state, remotePosts: data.posts }));
-          }
+          const raw = Array.isArray(data?.posts)
+            ? data.posts
+            : Array.isArray(data?.items)
+              ? data.items
+              : [];
+          const normalized = raw.map(normalizeApiPostForFeed).filter(Boolean);
+          set({ remotePosts: normalized });
         } catch (err) {
-          // Remote API not configured, offline, or endpoint doesn't exist – use local/sample data only
-          // Suppress 503 (Service Unavailable) and CORS errors - these are expected if API isn't configured
           const status = err?.status;
           const message = err?.message || String(err) || '';
           if (status !== 503 && status !== 0 && !message.includes('CORS') && !message.includes('Failed to fetch')) {
             console.warn('Sync:', message);
           }
         }
+
+        try {
+          if (typeof window === 'undefined') return true;
+          const apiBase = getApiBaseUrl();
+          if (!apiBase) return true;
+          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
+          if (!res.ok) return true;
+          const list = await res.json().catch(() => []);
+          const arr = Array.isArray(list) ? list : [];
+          const incoming = arr.map(mapApiUserToSync).filter(Boolean);
+          if (incoming.length) {
+            set((state) => ({
+              realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
+            }));
+          }
+        } catch (_) {
+          /* optional — static deploys have no /api */
+        }
         return true;
+      },
+
+      /** Restore active session into syncStore when `auth_token` exists. */
+      hydrateSessionFromToken: async () => {
+        if (typeof window === 'undefined') return;
+        const token = localStorage.getItem('auth_token');
+        if (!token) return;
+        try {
+          const { apiClient } = await import('@/api/standaloneClient');
+          const u = await apiClient.auth.me();
+          const mapped = mapApiUserToSync(u);
+          if (mapped) get().updateUser(mapped);
+          try {
+            await get().syncFollowingFromServer();
+          } catch (_) {
+            /* following stays from persisted storage */
+          }
+        } catch (e) {
+          if (e?.status === 401) {
+            localStorage.removeItem('auth_token');
+            get().logout();
+          }
+        }
       },
     }),
     {
@@ -360,6 +569,9 @@ export const useSyncStore = create(
         if (!state.followingUsernames || !Array.isArray(state.followingUsernames)) {
           state.followingUsernames = getFriendUsernames(state.user?.username) || [];
         }
+        state.followingUsernames = (state.followingUsernames || [])
+          .map((x) => String(x).toLowerCase())
+          .filter(Boolean);
         if (!state.collections || typeof state.collections !== 'object') {
           state.collections = { videos: [], music: [], art: [], photography: [] };
         }
@@ -376,6 +588,14 @@ export const useSyncStore = create(
         if (!state.postComments || typeof state.postComments !== 'object') {
           state.postComments = {};
         }
+        if (!Array.isArray(state.realUsers)) state.realUsers = [];
+        if (!Array.isArray(state.posts)) state.posts = [];
+        if (!Array.isArray(state.stories)) state.stories = [];
+        if (!Array.isArray(state.messages)) state.messages = [];
+        if (!Array.isArray(state.notifications)) state.notifications = [];
+        if (!Array.isArray(state.groups)) state.groups = [];
+        if (!Array.isArray(state.chessGames)) state.chessGames = [];
+        if (!Array.isArray(state.chessInvites)) state.chessInvites = [];
         return state;
       },
     }

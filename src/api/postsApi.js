@@ -3,9 +3,11 @@
  * Fetches from /api/posts (serverless proxy or backend API).
  */
 
+import { getApiBaseUrl } from '@/api/standaloneClient';
+
 // Always use the canonical non-www origin to avoid CORS issues
 // when the browser lands on www.kliq365.com before the redirect fires.
-function getCanonicalOrigin() {
+export function getCanonicalOrigin() {
   if (typeof window === 'undefined') return '';
   const { protocol, hostname, port } = window.location;
   // Force remove www to prevent redirects that break CORS preflight
@@ -18,15 +20,11 @@ function getCanonicalOrigin() {
   return origin;
 }
 
-// Get base URL - always use canonical (non-www) origin
-const BASE = typeof window !== 'undefined' ? getCanonicalOrigin() : '';
-
 /** Fetch posts from KLIQ365 backend (via /api/posts). */
 export async function fetchPostEntities(params = {}) {
   const qs = new URLSearchParams(params).toString();
-  // Ensure we always use canonical (non-www) origin
-  const baseUrl = BASE || (typeof window !== 'undefined' ? getCanonicalOrigin() : '');
-  const url = `${baseUrl}/api/posts${qs ? `?${qs}` : ''}`;
+  const apiBase = getApiBaseUrl() || (typeof window !== 'undefined' ? `${getCanonicalOrigin()}/api` : '');
+  const url = `${apiBase}/posts${qs ? `?${qs}` : ''}`;
   
   try {
     const res = await fetch(url, { 
@@ -56,7 +54,8 @@ export async function fetchPostEntities(params = {}) {
 
 /** Update a post via KLIQ365 backend (via /api/posts). */
 export async function updatePostEntity(entityId, updateData) {
-  const url = `${BASE}/api/posts`;
+  const apiBase = getApiBaseUrl() || (typeof window !== 'undefined' ? `${getCanonicalOrigin()}/api` : '');
+  const url = `${apiBase}/posts`;
   const res = await fetch(url, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },

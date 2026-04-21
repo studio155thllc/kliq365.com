@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSyncStore } from '@/store/syncStore';
+import SEOEnhanced from '@/components/SEOEnhanced';
 
 const SAMPLE_VIDEOS = [
   { id: '1', name: 'KLIQ365 Launch Highlights 2026', channel: { displayName: 'KLIQ365 Official', id: 'kliq', avatar: '/kliq365_logo.png' }, thumbnail: 'https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=800', duration: 324, views: 128400, likes: 8920, publishedAt: '2026-02-15', description: 'The biggest launch in social media history.', affiliateUrl: null, purchaseUrl: null },
@@ -148,6 +149,10 @@ export default function KliqTubePage() {
 
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white font-['Outfit',sans-serif]">
+      <SEOEnhanced
+        title="KliqTube · KLIQ365"
+        description="KliqTube: ad-free video, chronological feeds &amp; creators."
+      />
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
       {/* Ad-Free Badge */}
@@ -161,13 +166,15 @@ export default function KliqTubePage() {
         <div className="max-w-6xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-4">
-              <button onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5 transition-colors">
-                <ChevronLeft className="w-6 h-6" />
+              <button type="button" onClick={() => navigate(-1)} className="p-2 rounded-xl hover:bg-white/5 transition-colors" aria-label="Go back">
+                <ChevronLeft className="w-6 h-6" aria-hidden />
               </button>
-              <Link to="/" className="flex items-center gap-2">
-                <img src="/kliq365_logo.png" alt="KLIQ" className="w-10 h-10 rounded-full" />
-                <span className="text-xl font-bold">Kliq<span className="text-cyan-400">Tube</span></span>
-              </Link>
+              <h1 className="text-xl font-bold m-0">
+                <Link to="/" className="flex items-center gap-2 text-white no-underline hover:opacity-90">
+                  <img src="/kliq365_logo.png" alt="" className="w-10 h-10 rounded-full" aria-hidden />
+                  <span>Kliq<span className="text-cyan-400">Tube</span> — social video</span>
+                </Link>
+              </h1>
             </div>
             <div className="flex items-center gap-3">
               <div className="flex rounded-xl overflow-hidden border border-white/10 bg-white/5">
@@ -223,6 +230,7 @@ export default function KliqTubePage() {
 
       {/* Video Grid */}
       <main className="max-w-6xl mx-auto px-4 py-8">
+        <h2 className="text-sm font-semibold text-gray-400 tracking-wide uppercase mb-4">Browse videos</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           <AnimatePresence mode="popLayout">
             {videos.map((video, i) => (

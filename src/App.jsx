@@ -29,6 +29,23 @@ const LawEnforcementPage = lazy(() => import('./pages/LawEnforcementPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
+const AUTH_TOKEN_KEY = 'auth_token';
+
+/** True when this device has a real session — not the default guest placeholder (id "guest" is still truthy). */
+function hasPersistedRealSession() {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    if (localStorage.getItem(AUTH_TOKEN_KEY)) return true;
+    const raw = localStorage.getItem(SYNC_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    const id = parsed?.state?.user?.id;
+    if (!id || id === 'guest') return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
 
 /** Load AccessibilityPage only on the client so Next.js SSR never runs its bundle (avoids "window is not defined"). */
 function AccessibilityRoute() {
@@ -58,21 +75,16 @@ function App() {
   });
   const syncWithServer = useSyncStore((state) => state.syncWithServer);
 
-  // Migration: existing users with persisted data should skip Showcase
+  // Migration: returning users (auth token or non-guest persisted user) skip Showcase.
+  // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
   // Skip on /showcase so logout → /showcase always shows the landing page
   useEffect(() => {
     if (hasEntered) return;
     if (location.pathname === '/showcase') return;
-    try {
-      const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.state?.user?.id) {
-          localStorage.setItem(ENTERED_KEY, 'true');
-          setHasEntered(true);
-        }
-      }
-    } catch (_) {}
+    if (hasPersistedRealSession()) {
+      localStorage.setItem(ENTERED_KEY, 'true');
+      setHasEntered(true);
+    }
   }, [hasEntered, location.pathname]);
 
   useEffect(() => {
@@ -94,7 +106,10 @@ function App() {
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
-    syncWithServer();
+    const hydrate = useSyncStore.getState().hydrateSessionFromToken;
+    Promise.resolve(typeof hydrate === 'function' ? hydrate() : null).finally(() => {
+      syncWithServer();
+    });
     const syncInterval = setInterval(syncWithServer, 30000);
     return () => {
       clearTimeout(resizeTimeout);
@@ -275,7 +290,7 @@ function App() {
   if (location.pathname === '/showcase') {
     return (
       <Suspense key="showcase" fallback={<PageFallback />}>
-        <Showcase onEnter={onEnterApp} />
+        <Showcase />
       </Suspense>
     );
   }
@@ -283,7 +298,7 @@ function App() {
   if (forceShowcase || !hasEntered) {
     return (
       <Suspense key="showcase-fallback" fallback={<PageFallback />}>
-        <Showcase onEnter={onEnterApp} />
+        <Showcase />
       </Suspense>
     );
   }

@@ -44,14 +44,16 @@ Use MongoDB Atlas as the backend database so users and data persist (no in-memor
 
 ## 6. Configure the KLIQ365 backend
 
-1. In the project root, create or edit `.env`.
+1. Create or edit **`backend/.env`** (recommended) or the **repo root** `.env`. The backend loads both; `backend/.env` overrides the root file on duplicate keys.
 2. Add:
    ```env
    MONGODB_URI=mongodb+srv://YOUR_USER:YOUR_PASSWORD@cluster0.xxxxx.mongodb.net/?retryWrites=true&w=majority
    MONGODB_DB_NAME=kliq365
+   JWT_SECRET=<use-a-long-random-string-in-production>
    ```
-   - Use your real URI from step 5.
+   - Use your real URI from step 5 (URL-encode special characters in the password).
    - `MONGODB_DB_NAME` is optional; default is `kliq365`.
+   - Copy `backend/.env.example` as a starting point.
 
 3. Restart the backend:
    ```bash
