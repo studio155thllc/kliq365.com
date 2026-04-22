@@ -23,13 +23,8 @@ export default function Showcase() {
       { threshold: 0.1 }
     );
 
-    const els = document.querySelectorAll('.fade-in');
-    els.forEach((el) => {
-      el.style.opacity = '0';
-      el.style.transform = 'translateY(30px)';
-      el.style.transition = 'all 0.6s ease-out';
-      observer.observe(el);
-    });
+    const els = document.querySelectorAll('.showcase-shell .fade-in');
+    els.forEach((el) => observer.observe(el));
 
     return () => {
       observer.disconnect();
@@ -41,10 +36,6 @@ export default function Showcase() {
       <SEOEnhanced
         title="KLIQ365 - All-in-One Social Platform for Feed, Live and Video"
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
-      />
-      <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
-        rel="stylesheet"
       />
 
       <style
@@ -76,6 +67,11 @@ export default function Showcase() {
         .showcase-footer-link { color: #9ca3af; text-decoration: none; font-size: 0.875rem; transition: color 0.3s; }
         .showcase-footer-link:hover { color: #67e8f9; }
         .showcase-shell { font-family: Outfit, sans-serif; background: #0a0a0f; color: #fff; min-height: 100vh; position: fixed; inset: 0; overflow: auto; z-index: 9999; }
+        /* Initial state in CSS (not after paint in JS) avoids visible→hidden flash and CLS */
+        .showcase-shell .fade-in { opacity: 0; transform: translateY(30px); transition: opacity 0.6s ease-out, transform 0.6s ease-out; }
+        @media (prefers-reduced-motion: reduce) {
+          .showcase-shell .fade-in { opacity: 1; transform: none; transition: none; }
+        }
         .showcase-bg { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
         .showcase-bg-bubble-blue { position: absolute; top: -20%; left: 20%; width: 600px; height: 600px; background: rgba(79,124,255,0.12); border-radius: 50%; filter: blur(120px); }
         .showcase-bg-bubble-purple { position: absolute; bottom: -10%; right: 20%; width: 500px; height: 500px; background: rgba(139,92,246,0.1); border-radius: 50%; filter: blur(120px); }

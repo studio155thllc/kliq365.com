@@ -18,6 +18,9 @@ export function CookieConsentBanner() {
 
   const setConsent = (value) => {
     localStorage.setItem(STORAGE_KEY, value);
+    if (typeof document !== 'undefined') {
+      document.documentElement.removeAttribute('data-cookie-banner');
+    }
     setVisible(false);
   };
 

@@ -160,7 +160,4 @@ requestAnimationFrame(() => {
       </HelmetProvider>
     </ErrorBoundary>
   );
-  queueMicrotask(() => {
-    document.getElementById('kliq-prerender-h1')?.remove();
-  });
 });
