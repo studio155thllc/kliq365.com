@@ -138,12 +138,25 @@ const NOT_FOUND_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+/** Consolidate duplicate home URLs for SEO (same as canonical /). Must run before isStaticLikePath — .html paths are otherwise treated as static and served 200. */
+function isIndexPageDuplicate(pathname) {
+  const p = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const lower = p.toLowerCase();
+  return lower === '/index.html' || lower === '/index.php';
+}
+
 export default function middleware(request) {
   const url = new URL(request.url);
   const pathname = url.pathname;
 
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return next();
+  }
+
+  if (isIndexPageDuplicate(pathname)) {
+    const dest = new URL(request.url);
+    dest.pathname = '/';
+    return Response.redirect(dest.toString(), 301);
   }
 
   if (isStaticLikePath(pathname)) {
