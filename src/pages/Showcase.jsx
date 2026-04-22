@@ -39,8 +39,7 @@ export default function Showcase() {
   return (
     <div className="showcase-shell">
       <SEOEnhanced
-        title="KLIQ365 · All-in-one app"
-        description="KLIQ365 showcase: video, live, games, shop and jobs. Explore and join free."
+        title="KLIQ365 - All-in-One Social Platform for Feed, Live and Video"
         keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
       />
       <link

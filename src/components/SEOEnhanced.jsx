@@ -31,7 +31,6 @@ export default function SEOEnhanced({ title, description, keywords }) {
       <meta property="og:site_name" content="KLIQ365" />
       <meta name="twitter:image" content={previewImage} />
       <meta name="twitter:site" content="@kliq365" />
-      <link rel="canonical" href={canonicalUrl} />
       {keywords && <meta name="keywords" content={keywords} />}
     </Helmet>
   );

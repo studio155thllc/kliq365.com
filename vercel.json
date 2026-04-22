@@ -9,6 +9,16 @@
   ],
   "redirects": [
     {
+      "source": "/index.html",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/index.php",
+      "destination": "/",
+      "permanent": true
+    },
+    {
       "source": "/((?!api|assets|_next|_vercel).*)",
       "has": [{ "type": "host", "value": "www.kliq365.com" }],
       "destination": "https://kliq365.com/$1",
