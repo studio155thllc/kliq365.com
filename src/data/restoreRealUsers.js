@@ -40,8 +40,7 @@ const realUsersData = [
     name: 'amiarr',
     role: 'user',
     email: 'amiarr@gmail.com',
-    username: 'amiarr',
-    profile_photo_url: '/amir-arrington.png',
+    username: 'amiarr',    profile_photo_url: '/amir-arrington.png',
   },
   {
     name: 'Adam Kastler',
