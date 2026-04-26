@@ -93,7 +93,7 @@ export default function Showcase() {
         .animate-wiggle { animation: wiggle 3s ease-in-out infinite; }
         .animate-spin-slow { animation: spin-slow 8s linear infinite; }
         .animate-dragon-move { animation: dragon-move 4s ease-in-out infinite; }
-        .showcase-nav-link { color: #9ca3af; text-decoration: none; font-weight: 500; transition: color 0.3s; }
+        .showcase-nav-link { color: #cbd5e1; text-decoration: none; font-weight: 500; transition: color 0.3s; }
         .showcase-nav-link:hover { color: #fff; }
         .showcase-btn { border-radius: 12px; cursor: pointer; text-decoration: none; display: inline-block; border: none; }
         .showcase-btn-secondary { padding: 0.75rem 1.5rem; font-weight: 600; background: transparent; border: 1px solid rgba(255,255,255,0.1); color: #fff; transition: background 0.3s; }
@@ -126,7 +126,7 @@ export default function Showcase() {
         .showcase-hero { position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8rem 2rem 4rem; text-align: center; }
         .showcase-section { position: relative; z-index: 1; padding: 6rem 2rem; }
         .showcase-section-title { text-align: center; font-size: 2.5rem; font-weight: 800; margin-bottom: 1rem; }
-        .showcase-section-subtitle { text-align: center; color: #9ca3af; font-size: 1.1rem; max-width: 600px; margin: 0 auto 4rem; }
+        .showcase-section-subtitle { text-align: center; color: #cbd5e1; font-size: 1.1rem; max-width: 600px; margin: 0 auto 4rem; }
         .showcase-footer { position: relative; z-index: 1; padding: 3rem 2rem; border-top: 1px solid rgba(255,255,255,0.1); }
         .showcase-footer-inner { max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; }
         .showcase-footer-links { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
@@ -244,7 +244,7 @@ export default function Showcase() {
         <p
           style={{
             fontSize: '1.2rem',
-            color: '#9ca3af',
+            color: '#cbd5e1',
             maxWidth: '600px',
             margin: '0 auto 2.5rem',
             lineHeight: 1.7,
@@ -252,6 +252,10 @@ export default function Showcase() {
         >
           KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, creator tools, and
           monetization together in one powerful social network. Built for creators, communities, and brands.
+        </p>
+        <p style={{ color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 1.25rem', lineHeight: 1.7 }}>
+          Your KLIQ365 profile is your social home: one place for posts, videos, live streams, marketplace content,
+          communities, and creator growth tools.
         </p>
         <div
           style={{
@@ -288,7 +292,7 @@ export default function Showcase() {
               e.currentTarget.style.boxShadow = 'none';
             }}
           >
-            Start Creating
+            Create Your Free Profile
           </Link>
         </div>
 
@@ -392,7 +396,7 @@ export default function Showcase() {
             >
               Meet Our Friendly Dragon! 🐉
             </h3>
-            <p style={{ color: '#9ca3af', lineHeight: 1.7 }}>
+            <p style={{ color: '#cbd5e1', lineHeight: 1.7 }}>
               Our adorable mascot represents the spirit of KLIQ365 - friendly, playful, and always
               ready to help you connect. Join the growing KLIQ365 community.
             </p>
@@ -498,7 +502,7 @@ export default function Showcase() {
               <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.75rem' }}>
                 {feature.title}
               </h3>
-              <p style={{ color: '#9ca3af', lineHeight: 1.6 }}>{feature.desc}</p>
+              <p style={{ color: '#cbd5e1', lineHeight: 1.6 }}>{feature.desc}</p>
             </div>
           ))}
         </div>
@@ -519,7 +523,7 @@ export default function Showcase() {
           ].map((item) => (
             <article key={item[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '20px', padding: '1.25rem' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>{item[0]}</h3>
-              <p style={{ color: '#9ca3af', marginTop: '0.65rem', lineHeight: 1.7 }}>{item[1]}</p>
+              <p style={{ color: '#cbd5e1', marginTop: '0.65rem', lineHeight: 1.7 }}>{item[1]}</p>
             </article>
           ))}
         </div>
@@ -540,7 +544,7 @@ export default function Showcase() {
         </h2>
         <p
           style={{
-            color: '#9ca3af',
+            color: '#cbd5e1',
             fontSize: '1.1rem',
             maxWidth: '600px',
             margin: '0 auto 4rem',
@@ -548,7 +552,7 @@ export default function Showcase() {
         >
           The best features from every platform, made better.
         </p>
-        <p style={{ color: '#9ca3af', maxWidth: '780px', margin: '0 auto 2rem', lineHeight: 1.7 }}>
+        <p style={{ color: '#cbd5e1', maxWidth: '780px', margin: '0 auto 2rem', lineHeight: 1.7 }}>
           Inspired by the most popular social experiences, KLIQ365 brings multiple creator and community tools into one
           unified platform.
         </p>
@@ -661,7 +665,7 @@ export default function Showcase() {
           ].map((faq) => (
             <article key={faq[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '18px', padding: '1rem 1.25rem' }}>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>{faq[0]}</h3>
-              <p style={{ color: '#9ca3af', marginTop: '0.55rem', lineHeight: 1.7 }}>{faq[1]}</p>
+              <p style={{ color: '#cbd5e1', marginTop: '0.55rem', lineHeight: 1.7 }}>{faq[1]}</p>
             </article>
           ))}
         </div>
@@ -716,7 +720,7 @@ export default function Showcase() {
           </h2>
           <p
             style={{
-              color: '#9ca3af',
+              color: '#cbd5e1',
               fontSize: '1.1rem',
               marginBottom: '2rem',
               position: 'relative',
