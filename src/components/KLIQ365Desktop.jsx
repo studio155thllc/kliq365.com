@@ -562,7 +562,7 @@ const KLIQ365Desktop = () => {
           <div>
             <div className="flex items-center justify-between mb-6">
               <div>
-                <h1 className={`text-3xl font-bold ${theme.text}`}>Live Now</h1>
+                <h1 className={`text-3xl font-bold ${theme.text}`}>Live now on KLIQ365</h1>
                 <p className={theme.textSecondary}>
                   {liveStreams.length} creators streaming
                 </p>

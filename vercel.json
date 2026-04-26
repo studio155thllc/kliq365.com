@@ -19,6 +19,146 @@
       "permanent": true
     },
     {
+      "source": "/old/page1",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/resources/keyword-guide",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/pricing/enterprise",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/careers/open-positions",
+      "destination": "/careers",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api-reference",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/docs/v1/endpoints",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/external/broken-resource",
+      "destination": "/community",
+      "permanent": true
+    },
+    {
+      "source": "/old/:slug*",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/about",
+      "destination": "/community",
+      "permanent": true
+    },
+    {
+      "source": "/portfolio",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/portfolio/:slug*",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/services/consulting",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/services",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/services/:slug*",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/products",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/products/old-feature",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/products/dashboard",
+      "destination": "/studio",
+      "permanent": true
+    },
+    {
+      "source": "/products/dashboard/",
+      "destination": "/studio",
+      "permanent": true
+    },
+    {
+      "source": "/products/pricing",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/products/:slug*",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/docs/getting-started",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/docs/api/",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/docs/:slug*",
+      "destination": "/help",
+      "permanent": true
+    },
+    {
+      "source": "/landing/promo-2024",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/landing/new",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/landing/promo-2024/",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
+      "source": "/landing/:slug*",
+      "destination": "/showcase",
+      "permanent": true
+    },
+    {
       "source": "/((?!api|assets|_next|_vercel).*)",
       "has": [{ "type": "host", "value": "www.kliq365.com" }],
       "destination": "https://kliq365.com/$1",
@@ -29,6 +169,7 @@
     {
       "source": "/api/(.*)",
       "headers": [
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains; preload" },
         { "key": "Access-Control-Allow-Origin", "value": "*" },
         { "key": "Access-Control-Allow-Methods", "value": "GET,DELETE,PATCH,POST,PUT,OPTIONS" },
         { "key": "Access-Control-Allow-Headers", "value": "X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version, Authorization" },
@@ -43,6 +184,7 @@
     {
       "source": "/(.*)",
       "headers": [
+        { "key": "Strict-Transport-Security", "value": "max-age=31536000; includeSubDomains; preload" },
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "X-XSS-Protection", "value": "1; mode=block" },
@@ -51,6 +193,12 @@
           "key": "Content-Security-Policy",
           "value": "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss: https://vitals.vercel-insights.com https://va.vercel-scripts.com; media-src 'self' blob: https:; worker-src 'self' blob:; frame-src 'self' https:; manifest-src 'self'; upgrade-insecure-requests"
         }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
       ]
     },
     {

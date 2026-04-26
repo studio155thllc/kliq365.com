@@ -212,7 +212,7 @@ export default function VideoCallRoom() {
             animate={{ opacity: 1, y: 0 }}
           >
             <div className="text-center space-y-2">
-              <h1 className="text-2xl md:text-3xl font-bold text-white">Video call</h1>
+              <h1 className="text-2xl md:text-3xl font-bold text-white">Video call room</h1>
               <p className="text-gray-400">Join to start the call. Share the link to invite others.</p>
             </div>
             <div className="flex flex-col sm:flex-row gap-4">

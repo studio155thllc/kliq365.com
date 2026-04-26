@@ -1,16 +1,17 @@
 import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { truncateMetaDescription } from '@/utils/seoMeta';
+import { getCanonicalUrl } from '@/utils/seoCanonical';
 
 /**
  * Sets page title and meta description/keywords for SEO.
  * Descriptions are capped at 155 characters by default (see `src/utils/seoMeta.js`).
  * Use inside HelmetProvider (e.g. Layout already wraps with HelmetProvider).
  */
-export default function SEOEnhanced({ title, description, keywords }) {
+export default function SEOEnhanced({ title, description, keywords, schemaObjects = [], breadcrumbItems = [] }) {
   const safeDescription = description ? truncateMetaDescription(description) : undefined;
   const canonicalUrl =
-    typeof window !== 'undefined' ? `https://kliq365.com${window.location.pathname}` : 'https://kliq365.com/';
+    typeof window !== 'undefined' ? getCanonicalUrl(window.location.pathname) : 'https://kliq365.com/';
   const previewImage = 'https://kliq365.com/kliq365_logo.png';
 
   return (
@@ -32,6 +33,25 @@ export default function SEOEnhanced({ title, description, keywords }) {
       <meta name="twitter:image" content={previewImage} />
       <meta name="twitter:site" content="@kliq365" />
       {keywords && <meta name="keywords" content={keywords} />}
+      {breadcrumbItems.length > 0 && (
+        <script type="application/ld+json">
+          {JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'BreadcrumbList',
+            itemListElement: breadcrumbItems.map((item, index) => ({
+              '@type': 'ListItem',
+              position: index + 1,
+              name: item.name,
+              item: `https://kliq365.com${item.path}`,
+            })),
+          })}
+        </script>
+      )}
+      {schemaObjects.map((schema, idx) => (
+        <script key={idx} type="application/ld+json">
+          {JSON.stringify(schema)}
+        </script>
+      ))}
     </Helmet>
   );
 }

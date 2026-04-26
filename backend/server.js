@@ -274,6 +274,12 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
             full_name: baseName,
             bio: '',
             avatar: '',
+            cover_image_url: '',
+            location: '',
+            categories: [],
+            is_public: true,
+            is_indexable: true,
+            followers_count: 0,
             role: 'user',
             verified: false,
           },
@@ -347,8 +353,18 @@ app.get('/api/auth/me', authMiddleware, (req, res) => {
 });
 
 // Update current user profile (avatar, name, bio, etc.). All authenticated accounts can change/add profile pics.
-const ALLOWED_PROFILE_FIELDS = ['avatar', 'name', 'username', 'bio', 'location', 'website', 'coverPhoto'];
-const PRISMA_PROFILE_FIELDS = ['avatar', 'name', 'username', 'bio']; // subset that exists on Prisma User model
+const ALLOWED_PROFILE_FIELDS = ['avatar', 'name', 'username', 'bio', 'location', 'website', 'coverPhoto', 'isPublic', 'isIndexable', 'categories'];
+const PRISMA_PROFILE_FIELD_MAP = {
+  avatar: 'avatar',
+  name: 'name',
+  username: 'username',
+  bio: 'bio',
+  location: 'location',
+  coverPhoto: 'cover_image_url',
+  isPublic: 'is_public',
+  isIndexable: 'is_indexable',
+  categories: 'categories',
+};
 app.patch('/api/auth/me', authMiddleware, async (req, res) => {
   try {
     const updates = {};
@@ -376,8 +392,8 @@ app.patch('/api/auth/me', authMiddleware, async (req, res) => {
     }
     if (prisma) {
       const prismaUpdates = {};
-      for (const key of PRISMA_PROFILE_FIELDS) {
-        if (updates[key] !== undefined) prismaUpdates[key] = updates[key];
+      for (const [requestKey, prismaKey] of Object.entries(PRISMA_PROFILE_FIELD_MAP)) {
+        if (updates[requestKey] !== undefined) prismaUpdates[prismaKey] = updates[requestKey];
       }
       if (Object.keys(prismaUpdates).length === 0) {
         const { password, ...out } = req.user;

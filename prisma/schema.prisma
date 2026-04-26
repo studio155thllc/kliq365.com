@@ -19,10 +19,17 @@ model User {
   username    String   @unique
   full_name   String?
   avatar      String?
+  cover_image_url String?
   bio         String?
+  location    String?
+  categories  String[] @default([])
+  is_public   Boolean  @default(true)
+  is_indexable Boolean @default(true)
+  followers_count Int  @default(0)
   role        String   @default("user")
   verified    Boolean  @default(false)
 
   created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
 }
 

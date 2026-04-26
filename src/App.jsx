@@ -26,6 +26,10 @@ const Privacy = lazy(() => import('./pages/Privacy'));
 const AppealsPage = lazy(() => import('./pages/AppealsPage'));
 const PrivacyAddendumPage = lazy(() => import('./pages/PrivacyAddendumPage'));
 const LawEnforcementPage = lazy(() => import('./pages/LawEnforcementPage'));
+const FeatureLandingPage = lazy(() => import('./pages/FeatureLandingPage'));
+const ComparisonLandingPage = lazy(() => import('./pages/ComparisonLandingPage'));
+const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage'));
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
@@ -134,6 +138,25 @@ function App() {
     </div>
   );
 
+  const featureSlugs = new Set([
+    'live-streaming-platform',
+    'short-form-video-platform',
+    'social-media-marketplace',
+    'creator-tools',
+    'social-gaming-platform',
+    'community-platform',
+    'messaging-platform',
+    'creator-monetization-platform',
+  ]);
+
+  const comparisonSlugs = new Set([
+    'instagram-alternative',
+    'tiktok-alternative',
+    'facebook-alternative',
+    'snapchat-alternative',
+    'bigo-live-alternative',
+  ]);
+
   // Add key prop to Suspense boundaries so React properly tracks route changes
   // This prevents removeChild errors when switching routes during animations
   if (location.pathname === '/login') {
@@ -189,6 +212,36 @@ function App() {
     return (
       <Suspense key="law-enforcement" fallback={<PageFallback />}>
         <LawEnforcementPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/blog') {
+    return (
+      <Suspense key="blog-index" fallback={<PageFallback />}>
+        <BlogIndexPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname.startsWith('/blog/')) {
+    const slug = location.pathname.replace('/blog/', '').replace(/\/$/, '');
+    return (
+      <Suspense key={`blog-post-${slug}`} fallback={<PageFallback />}>
+        <BlogPostPage slug={slug} />
+      </Suspense>
+    );
+  }
+  const rootSlug = location.pathname.replace(/^\//, '').replace(/\/$/, '');
+  if (featureSlugs.has(rootSlug)) {
+    return (
+      <Suspense key={`feature-${rootSlug}`} fallback={<PageFallback />}>
+        <FeatureLandingPage slug={rootSlug} />
+      </Suspense>
+    );
+  }
+  if (comparisonSlugs.has(rootSlug)) {
+    return (
+      <Suspense key={`comparison-${rootSlug}`} fallback={<PageFallback />}>
+        <ComparisonLandingPage slug={rootSlug} />
       </Suspense>
     );
   }

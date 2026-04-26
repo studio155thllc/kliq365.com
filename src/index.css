@@ -1,5 +1,5 @@
 /* Outfit is linked in index.html (early); avoid duplicate request + extra CLS from late font swap */
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=optional');
 
 @tailwind base;
 @tailwind components;

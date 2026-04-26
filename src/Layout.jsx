@@ -22,6 +22,7 @@ import ChatDropdown from './components/messages/ChatDropdown';
 import InstallPrompt from './components/mobile/InstallPrompt';
 import { UserProvider, useUser } from './components/UserContext';
 import { truncateMetaDescription } from '@/utils/seoMeta';
+import { getCanonicalUrl } from '@/utils/seoCanonical';
 import { useSyncStore } from './store/syncStore';
 
 // Concise titles (~≤50 chars) for SERP pixel limits; lead with page topic, then brand.
@@ -136,6 +137,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
   const siteMetaDescription = truncateMetaDescription(
     'KLIQ365: feed, live & video in one app. Join free.'
   );
+  const canonicalUrl = getCanonicalUrl(location.pathname);
 
   return (
     <HelmetProvider>
@@ -156,9 +158,11 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta name="author" content="KLIQ365" />
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
         <meta name="googlebot" content="index, follow" />
-        <link rel="canonical" href={`https://kliq365.com${location.pathname}`} />
+        <link rel="canonical" href={canonicalUrl} />
+        <link rel="alternate" href={canonicalUrl} hrefLang="en" />
+        <link rel="alternate" href={canonicalUrl} hrefLang="x-default" />
         <meta property="og:type" content="website" />
-        <meta property="og:url" content={`https://kliq365.com${location.pathname}`} />
+        <meta property="og:url" content={canonicalUrl} />
         <meta property="og:title" content="KLIQ365 · Social" />
         <meta property="og:description" content={siteMetaDescription} />
         <meta property="og:image" content="https://kliq365.com/kliq365_logo.png" />
@@ -166,7 +170,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta property="og:image:height" content="512" />
         <meta property="og:site_name" content="KLIQ365" />
         <meta name="twitter:card" content="summary_large_image" />
-        <meta name="twitter:url" content={`https://kliq365.com${location.pathname}`} />
+        <meta name="twitter:url" content={canonicalUrl} />
         <meta name="twitter:title" content="KLIQ365 · Social" />
         <meta name="twitter:description" content={siteMetaDescription} />
         <meta name="twitter:image" content="https://kliq365.com/kliq365_logo.png" />

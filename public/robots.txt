@@ -33,6 +33,20 @@ Allow: /appeals
 Allow: /accessibility
 Allow: /your-privacy-rights
 Allow: /law-enforcement
+Allow: /blog
+Allow: /live-streaming-platform
+Allow: /short-form-video-platform
+Allow: /social-media-marketplace
+Allow: /creator-tools
+Allow: /social-gaming-platform
+Allow: /community-platform
+Allow: /messaging-platform
+Allow: /creator-monetization-platform
+Allow: /instagram-alternative
+Allow: /tiktok-alternative
+Allow: /facebook-alternative
+Allow: /snapchat-alternative
+Allow: /bigo-live-alternative
 
 # Disallow private/authenticated areas
 Disallow: /admin/

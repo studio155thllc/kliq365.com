@@ -1698,7 +1698,7 @@ const DesktopApp = () => {
                 className="space-y-6"
               >
                 <div className="flex items-center justify-between">
-                  <h1 className={`text-xl font-bold ${theme.text}`}>Live Now</h1>
+                  <h1 className={`text-xl font-bold ${theme.text}`}>Live streams</h1>
                   <div className="flex items-center gap-3">
                     <Link to={`/live/room/${user?.username || 'my-stream'}`}>
                       <motion.button

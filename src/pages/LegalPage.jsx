@@ -127,7 +127,7 @@ const PAGES = {
       <p>We're always looking for talented people in engineering, product, design, marketing, and community. Check back for updates or send your resume to <a href="mailto:careers@kliq365.com" class="underline" style="color: ${KLIQ_STYLES.accentAlt}">careers@kliq365.com</a>.</p>
 
       <h2 class="text-xl font-semibold mt-6 mb-2" style="color: ${KLIQ_STYLES.accent}">Why KLIQ365?</h2>
-      <p>Work on a product used by millions. Collaborate with a friendly, driven team. Help shape the future of social connection.</p>
+      <p>Work on a product built for creators, communities, and brands. Collaborate with a friendly, driven team. Help shape the future of social connection.</p>
 
       <p class="mt-4">We're an equal opportunity employer. We celebrate diversity and are committed to an inclusive workplace.</p>
     `,

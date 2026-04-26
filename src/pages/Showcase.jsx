@@ -34,8 +34,47 @@ export default function Showcase() {
   return (
     <div className="showcase-shell">
       <SEOEnhanced
-        title="KLIQ365 - All-in-One Social Platform for Feed, Live and Video"
-        keywords="KLIQ365, social media platform, all-in-one social app, live streaming, short videos, reels, social networking, marketplace, gaming, jobs board, better than Instagram, TikTok alternative, Facebook alternative"
+        title="KLIQ365 · All-in-One Social Media Platform for Creators"
+        description="KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, short-form video, messaging, marketplace, gaming, and monetization."
+        keywords="all-in-one social media platform, creator social network, social media platform for creators, live streaming social platform, short-form video platform, social marketplace, creator monetization tools, online community platform, new social media platform"
+        breadcrumbItems={[
+          { name: 'Home', path: '/' },
+          { name: 'Features', path: '/showcase' },
+        ]}
+        schemaObjects={[
+          {
+            '@context': 'https://schema.org',
+            '@type': 'SoftwareApplication',
+            name: 'KLIQ365',
+            applicationCategory: 'SocialNetworkingApplication',
+            operatingSystem: 'Web, iOS, Android',
+            offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+            description:
+              'KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, messaging, marketplace, gaming, and monetization.',
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: [
+              {
+                '@type': 'Question',
+                name: 'What is KLIQ365?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'KLIQ365 is an all-in-one social media platform for creators, communities, brands, and modern online engagement.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Which features are included?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'KLIQ365 includes short-form video, live streaming, messaging, social marketplace, gaming, creator tools, and monetization features.',
+                },
+              },
+            ],
+          },
+        ]}
       />
 
       <style
@@ -113,6 +152,8 @@ export default function Showcase() {
             <img
               src={LOGO_URL}
               alt="KLIQ365"
+              width={52}
+              height={52}
               className="showcase-brand-logo"
             />
             <div className="showcase-brand-wordmark">
@@ -131,6 +172,9 @@ export default function Showcase() {
             <a href="#download" className="showcase-nav-link">
               Download
             </a>
+            <Link to="/blog" className="showcase-nav-link">
+              Blog
+            </Link>
           </nav>
           <div className="showcase-header-actions" style={{ display: 'flex', gap: '1rem' }}>
             <Link to="/login" className="showcase-btn showcase-btn-secondary">
@@ -194,7 +238,7 @@ export default function Showcase() {
               animation: 'gradient-shift 6s ease infinite',
             }}
           >
-            The Social Platform That Does It All
+            The All-in-One Social Media Platform for Creators and Communities
           </span>
         </h1>
         <p
@@ -206,8 +250,8 @@ export default function Showcase() {
             lineHeight: 1.7,
           }}
         >
-          KLIQ365 combines like features of Instagram, TikTok, Facebook, Snapchat & Bigo Live into one stunning
-          experience. Connect with our friendly dragon community!
+          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, creator tools, and
+          monetization together in one powerful social network. Built for creators, communities, and brands.
         </p>
         <div
           style={{
@@ -259,10 +303,10 @@ export default function Showcase() {
           }}
         >
           {[
-            { value: '50M+', label: 'Active Users' },
-            { value: '1B+', label: 'Posts Shared' },
-            { value: '99.9%', label: 'Uptime' },
-            { value: '150+', label: 'Countries' },
+            { value: 'Unified', label: 'Social Experience' },
+            { value: 'Creator', label: 'Growth Focus' },
+            { value: 'Community', label: 'First Platform' },
+            { value: 'Launch', label: 'Ready Architecture' },
           ].map((stat, i) => (
             <div
               key={i}
@@ -350,7 +394,7 @@ export default function Showcase() {
             </h3>
             <p style={{ color: '#9ca3af', lineHeight: 1.7 }}>
               Our adorable mascot represents the spirit of KLIQ365 - friendly, playful, and always
-              ready to help you connect. Join millions who've made KLIQ365 their social home!
+              ready to help you connect. Join the growing KLIQ365 community.
             </p>
           </div>
         </div>
@@ -460,6 +504,27 @@ export default function Showcase() {
         </div>
       </section>
 
+      <section className="showcase-section" id="why-kliq365">
+        <h2 className="showcase-section-title">Why KLIQ365</h2>
+        <p className="showcase-section-subtitle">
+          A professional all-in-one social media platform designed to help creators, communities, and brands grow with
+          clarity and consistency.
+        </p>
+        <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))' }}>
+          {[
+            ['Built for creators', 'Plan, publish, engage, and scale with creator-focused workflows.'],
+            ['Built for communities', 'Strengthen community culture with content, chat, and live interaction.'],
+            ['Built for brands', 'Use a social marketplace and structured discovery to support campaign goals.'],
+            ['Features at a glance', 'Short-form video, live streaming, messaging, gaming, marketplace, and monetization.'],
+          ].map((item) => (
+            <article key={item[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '20px', padding: '1.25rem' }}>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>{item[0]}</h3>
+              <p style={{ color: '#9ca3af', marginTop: '0.65rem', lineHeight: 1.7 }}>{item[1]}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
       {/* Comparison - compact */}
       <section
         id="comparison"
@@ -483,6 +548,10 @@ export default function Showcase() {
         >
           The best features from every platform, made better.
         </p>
+        <p style={{ color: '#9ca3af', maxWidth: '780px', margin: '0 auto 2rem', lineHeight: 1.7 }}>
+          Inspired by the most popular social experiences, KLIQ365 brings multiple creator and community tools into one
+          unified platform.
+        </p>
         <div
           className="fade-in"
           style={{
@@ -492,13 +561,16 @@ export default function Showcase() {
             backdropFilter: 'blur(20px)',
             border: '1px solid rgba(255,255,255,0.1)',
             borderRadius: '24px',
-            overflow: 'hidden',
+            overflowX: 'auto',
+            overflowY: 'hidden',
+            WebkitOverflowScrolling: 'touch',
           }}
         >
           <div
             style={{
               display: 'grid',
               gridTemplateColumns: '2fr repeat(6, 1fr)',
+              minWidth: '760px',
               alignItems: 'center',
               padding: '1rem 1.5rem',
               borderBottom: '1px solid rgba(255,255,255,0.1)',
@@ -548,6 +620,7 @@ export default function Showcase() {
               style={{
                 display: 'grid',
                 gridTemplateColumns: '2fr repeat(6, 1fr)',
+                minWidth: '760px',
                 alignItems: 'center',
                 padding: '1rem 1.5rem',
                 borderBottom: i < 8 ? '1px solid rgba(255,255,255,0.1)' : 'none',
@@ -574,6 +647,22 @@ export default function Showcase() {
                 </div>
               ))}
             </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="showcase-section" id="faq">
+        <h2 className="showcase-section-title">Frequently Asked Questions</h2>
+        <div style={{ maxWidth: '900px', margin: '0 auto', display: 'grid', gap: '1rem' }}>
+          {[
+            ['What is KLIQ365?', 'KLIQ365 is an all-in-one social media platform for creators, communities, and brands.'],
+            ['Who should use KLIQ365?', 'Creators, community builders, and digital brands that want connected content, communication, and growth tools.'],
+            ['Does KLIQ365 support creator monetization tools?', 'Yes. KLIQ365 includes creator monetization tools designed to support long-term growth.'],
+          ].map((faq) => (
+            <article key={faq[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '18px', padding: '1rem 1.25rem' }}>
+              <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>{faq[0]}</h3>
+              <p style={{ color: '#9ca3af', marginTop: '0.55rem', lineHeight: 1.7 }}>{faq[1]}</p>
+            </article>
           ))}
         </div>
       </section>
@@ -623,7 +712,7 @@ export default function Showcase() {
               zIndex: 1,
             }}
           >
-            Ready to Join the KLIQ? 🐉
+            Ready to Grow with KLIQ365?
           </h2>
           <p
             style={{
@@ -634,7 +723,7 @@ export default function Showcase() {
               zIndex: 1,
             }}
           >
-            Join millions of creators and connect like never before.
+            Join the growing KLIQ365 community. A new way to connect, create, and grow.
           </p>
           <div
             style={{
@@ -648,13 +737,13 @@ export default function Showcase() {
           >
             <>
               <a href="#download" className="showcase-cta-btn showcase-cta-btn-blue">
-                iOS App
-              </a>
-              <a href="#download" className="showcase-cta-btn showcase-cta-btn-blue">
-                Android App
+                Download App
               </a>
               <Link to="/register" className="showcase-cta-btn showcase-cta-btn-mint">
-                Web App
+                Get Started
+              </Link>
+              <Link to="/community-platform" className="showcase-cta-btn showcase-cta-btn-blue">
+                Join the Community
               </Link>
             </>
           </div>
@@ -685,20 +774,35 @@ export default function Showcase() {
             </div>
           </div>
           <p style={{ color: '#6b7280', fontSize: '0.9rem', textAlign: 'center' }}>
-            © 2026 KLIQ365 Inc. All rights reserved.
+            © 2026 KLIQ365. All rights reserved.
           </p>
           <div className="showcase-footer-links">
+            <Link to="/" className="showcase-footer-link">
+              Home
+            </Link>
+            <Link to="/showcase" className="showcase-footer-link">
+              Features
+            </Link>
+            <Link to="/instagram-alternative" className="showcase-footer-link">
+              Compare
+            </Link>
+            <Link to="/blog" className="showcase-footer-link">
+              Blog
+            </Link>
+            <Link to="/showcase#download" className="showcase-footer-link">
+              Download
+            </Link>
             <Link to="/privacy" className="showcase-footer-link">
-              Privacy
+              Privacy Policy
             </Link>
             <Link to="/terms" className="showcase-footer-link">
-              Terms
+              Terms of Service
             </Link>
             <Link to="/community" className="showcase-footer-link">
-              Community
+              Community Guidelines
             </Link>
             <Link to="/help" className="showcase-footer-link">
-              Help
+              Contact
             </Link>
             <Link to="/careers" className="showcase-footer-link">
               Careers

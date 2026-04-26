@@ -180,7 +180,7 @@ export default function VideoCallRoom() {
             <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center mb-6 shadow-lg shadow-indigo-500/30">
               <Video className="w-10 h-10 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-white mb-2">Video call</h1>
+            <h1 className="text-2xl font-bold text-white mb-2">Join a video call</h1>
             <p className="text-gray-400 text-sm mb-6">Join or share this link so others can join the same call</p>
             <div className="w-full flex items-center gap-2 rounded-xl bg-white/5 border border-white/10 px-4 py-3 mb-6">
               <Link2 className="w-4 h-4 text-gray-500 flex-shrink-0" />
