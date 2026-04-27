@@ -1,0 +1,32 @@
+KLIQ365 Cease-and-Desist Evidence Checklist
+
+1. Capture evidence for each URL
+- Full URL
+- Screenshot with visible URL and timestamp
+- Date/time collected (UTC and local)
+- Brief description of infringing use
+
+2. Preserve brand ownership proof
+- Domain ownership proof for kliq365.com
+- Business registration documents
+- Earliest public use evidence (website archive, social posts, product screenshots)
+- Existing trademark filings/registrations (if any)
+
+3. Send notices
+- Website legal/abuse contact
+- Hosting provider abuse contact
+- Domain registrar abuse contact
+- Platform-specific legal forms where applicable
+
+4. Track responses
+- Date sent
+- Recipient
+- Ticket/case number
+- Deadline (5 business days)
+- Outcome (removed/denied/no response)
+
+5. Escalate if no action
+- Follow-up demand
+- Registrar/host escalation
+- Search engine legal complaint
+- Counsel escalation
