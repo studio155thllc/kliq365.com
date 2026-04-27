@@ -165,6 +165,7 @@ function isIndexPageDuplicate(pathname) {
 function getLegacyRedirectPath(pathname) {
   const p = normalizePathname(pathname).toLowerCase();
 
+  if (p === '/home') return '/';
   if (p === '/resources/keyword-guide') return '/help';
   if (p === '/pricing/enterprise') return '/showcase';
   if (p === '/careers/open-positions') return '/careers';
