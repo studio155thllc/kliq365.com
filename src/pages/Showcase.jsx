@@ -34,7 +34,7 @@ export default function Showcase() {
   return (
     <div className="showcase-shell">
       <SEOEnhanced
-        title="KLIQ365 · All-in-One Social Media Platform for Creators"
+        title="The All-in-One Social Media Platform for Creators and Communities"
         description="KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, short-form video, messaging, marketplace, gaming, and monetization."
         keywords="all-in-one social media platform, creator social network, social media platform for creators, live streaming social platform, short-form video platform, social marketplace, creator monetization tools, online community platform, new social media platform"
         breadcrumbItems={[
@@ -154,6 +154,7 @@ export default function Showcase() {
               alt="KLIQ365"
               width={52}
               height={52}
+              decoding="async"
               className="showcase-brand-logo"
             />
             <div className="showcase-brand-wordmark">
@@ -194,6 +195,9 @@ export default function Showcase() {
           alt="KLIQ365 mascot — friendly dragon character"
           width={220}
           height={220}
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
           className="animate-bounce animate-dragon-move showcase-hero-mascot"
           style={{
             width: '220px',
@@ -227,19 +231,14 @@ export default function Showcase() {
             fontWeight: 900,
             lineHeight: 1.1,
             marginBottom: '1.5rem',
+            background: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #67e8f9, #6ee7b7)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+            backgroundSize: '300% 300%',
+            animation: 'gradient-shift 6s ease infinite',
           }}
         >
-          <span
-            style={{
-              background: 'linear-gradient(135deg, #4f7cff, #8b5cf6, #67e8f9, #6ee7b7)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundSize: '300% 300%',
-              animation: 'gradient-shift 6s ease infinite',
-            }}
-          >
-            The All-in-One Social Media Platform for Creators and Communities
-          </span>
+          The All-in-One Social Media Platform for Creators and Communities
         </h1>
         <p
           style={{
@@ -376,6 +375,8 @@ export default function Showcase() {
             alt="KLIQ365 mascot — friendly dragon character"
             width={240}
             height={240}
+            loading="lazy"
+            decoding="async"
             className="animate-wiggle animate-dragon-move"
             style={{
               width: '240px',
@@ -697,6 +698,8 @@ export default function Showcase() {
           <img
             src={LOGO_URL}
             alt="KLIQ365 logo watermark"
+            loading="lazy"
+            decoding="async"
             style={{
               position: 'absolute',
               bottom: '-20px',
@@ -760,7 +763,9 @@ export default function Showcase() {
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img
               src={LOGO_URL}
-              alt="KLIQ365"
+              alt="KLIQ365 social platform logo"
+              loading="lazy"
+              decoding="async"
               style={{ width: '48px', height: '48px', borderRadius: '50%' }}
             />
             <div style={{ fontSize: '1.6rem', fontWeight: 800 }}>

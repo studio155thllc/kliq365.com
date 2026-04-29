@@ -32,8 +32,8 @@ export default function GamesHub() {
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white">
       <SEOEnhanced
-        title="Games · KLIQ365"
-        description="Play chess, puzzles, and more on KLIQ365. Stockfish AI, invites, and saved games."
+        title="Play Games"
+        description="Play chess, puzzles, and social games on KLIQ365 with Stockfish AI support, friend invites, and progress-friendly game sessions."
         keywords="KLIQ365, games, chess, Stockfish, puzzles"
       />
       <header className="h-16 flex items-center px-4 md:px-6 border-b border-white/10">

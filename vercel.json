@@ -74,6 +74,11 @@
       "permanent": true
     },
     {
+      "source": "/about/:slug*",
+      "destination": "/community",
+      "permanent": true
+    },
+    {
       "source": "/portfolio",
       "destination": "/showcase",
       "permanent": true

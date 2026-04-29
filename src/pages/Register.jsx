@@ -133,7 +133,10 @@ export default function Register({ onRegisterSuccess }) {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0a0a0f] text-gray-900 dark:text-white font-[Outfit,sans-serif] flex flex-col">
-      <SEOEnhanced title="Sign up · KLIQ365" description="Create a free KLIQ365 account in minutes." />
+      <SEOEnhanced
+        title="Create your account"
+        description="Create your KLIQ365 account to start posting content, joining communities, messaging friends, and using creator-focused social tools."
+      />
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-[-20%] left-[20%] w-[600px] h-[600px] bg-[rgba(79,124,255,0.12)] rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[20%] w-[500px] h-[500px] bg-[rgba(139,92,246,0.1)] rounded-full blur-[120px]" />

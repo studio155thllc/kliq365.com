@@ -150,8 +150,8 @@ export default function KliqTubePage() {
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white font-['Outfit',sans-serif]">
       <SEOEnhanced
-        title="KliqTube · KLIQ365"
-        description="KliqTube: ad-free video, chronological feeds &amp; creators."
+        title="KliqTube — social video"
+        description="Discover KliqTube social video on KLIQ365 with ad-free playback, chronological discovery, creator support tools, and curated collections."
       />
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 

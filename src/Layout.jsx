@@ -198,12 +198,7 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
                 "foundingDate": "2025",
                 "applicationCategory": "SocialNetworkingApplication",
                 "operatingSystem": "Web, iOS, Android",
-                "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-                "sameAs": [
-                  "https://www.instagram.com/kliq365",
-                  "https://www.tiktok.com/@kliq365",
-                  "https://twitter.com/kliq365"
-                ]
+                "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
               },
               {
                 "@type": "WebSite",

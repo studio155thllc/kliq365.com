@@ -13,8 +13,8 @@ export default function Privacy() {
       fontFamily: 'system-ui, -apple-system, sans-serif'
     }}>
       <SEOEnhanced
-        title="Privacy · KLIQ365"
-        description="KLIQ365 privacy: data we collect, how we use it &amp; your rights."
+        title="Privacy Policy"
+        description="Read the KLIQ365 Privacy Policy to understand what data we collect, how it is used, how it is shared, and which rights you can exercise."
       />
       
       <div style={{ maxWidth: '800px', margin: '0 auto' }}>

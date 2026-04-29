@@ -126,7 +126,7 @@ export default function AccessibilityPage() {
         <h2 className="text-white">Resources</h2>
         <ul className="space-y-2">
           <li>
-            <a href="https://www.w3.org/WAI/" target="_blank" rel="noopener noreferrer">Web Accessibility Initiative (WAI)</a>
+            <a href="https://w3.org/WAI/" target="_blank" rel="noopener noreferrer">Web Accessibility Initiative (WAI)</a>
           </li>
           <li>
             <a href="https://www.ada.gov/" target="_blank" rel="noopener noreferrer">Americans with Disabilities Act (ADA)</a>

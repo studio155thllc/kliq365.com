@@ -174,7 +174,7 @@ function getLegacyRedirectPath(pathname) {
   if (p === '/external/broken-resource') return '/community';
   if (p === '/old/page1') return '/showcase';
   if (p === '/old' || p.startsWith('/old/')) return '/showcase';
-  if (p === '/about') return '/community';
+  if (p === '/about' || p.startsWith('/about/')) return '/community';
   if (p === '/portfolio' || p.startsWith('/portfolio/')) return '/showcase';
   if (p === '/services/consulting') return '/help';
   if (p === '/services' || p.startsWith('/services/')) return '/help';

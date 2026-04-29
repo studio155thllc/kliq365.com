@@ -171,7 +171,10 @@ export default function Login({ onLoginSuccess }) {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#0a0a0f] text-gray-900 dark:text-white font-[Outfit,sans-serif] flex flex-col">
-      <SEOEnhanced title="Log in · KLIQ365" description="Sign in to KLIQ365. Secure access to your feed &amp; messages." />
+      <SEOEnhanced
+        title="Welcome back"
+        description="Sign in to KLIQ365 to access your feed, messages, profile activity, creator tools, and account settings securely."
+      />
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-[-20%] left-[20%] w-[600px] h-[600px] bg-[rgba(79,124,255,0.12)] rounded-full blur-[120px]" />
         <div className="absolute bottom-[-10%] right-[20%] w-[500px] h-[500px] bg-[rgba(139,92,246,0.1)] rounded-full blur-[120px]" />
