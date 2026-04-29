@@ -34,7 +34,7 @@ export default function Showcase() {
   return (
     <div className="showcase-shell">
       <SEOEnhanced
-        title="The All-in-One Social Media Platform for Creators and Communities"
+        title="All-in-One Social Media Platform for Creators and Communities | KLIQ365"
         description="KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, short-form video, messaging, marketplace, gaming, and monetization."
         keywords="all-in-one social media platform, creator social network, social media platform for creators, live streaming social platform, short-form video platform, social marketplace, creator monetization tools, online community platform, new social media platform"
         breadcrumbItems={[

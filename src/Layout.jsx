@@ -159,8 +159,6 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
         <meta name="googlebot" content="index, follow" />
         <link rel="canonical" href={canonicalUrl} />
-        <link rel="alternate" href={canonicalUrl} hrefLang="en" />
-        <link rel="alternate" href={canonicalUrl} hrefLang="x-default" />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={canonicalUrl} />
         <meta property="og:title" content="KLIQ365 · Social" />

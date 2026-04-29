@@ -20,8 +20,6 @@ export default function SEOEnhanced({ title, description, keywords, schemaObject
       <meta property="og:type" content="website" />
       <meta property="og:url" content={canonicalUrl} />
       <link rel="canonical" href={canonicalUrl} />
-      <link rel="alternate" href={canonicalUrl} hrefLang="en" />
-      <link rel="alternate" href={canonicalUrl} hrefLang="x-default" />
       {title && <meta property="og:title" content={title} />}
       {title && <meta name="twitter:title" content={title} />}
       <meta name="twitter:card" content="summary_large_image" />
