@@ -11,21 +11,28 @@ export async function uploadFile(file, baseUrl = '') {
     ? (import.meta.env?.VITE_API_URL?.replace(/\/api\/?$/, '') || window.location.origin)
     : '';
   const base = baseUrl || defaultBase;
-  const url = `${base}/api/upload`.replace(/([^:]\/)\/+/g, '$1');
-  const formData = new FormData();
-  formData.append('file', file);
+  const join = (path) => `${base}${path}`.replace(/([^:]\/)\/+/g, '$1');
 
-  const headers = {};
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('auth_token');
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+  const post = (path) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const headers = {};
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('auth_token');
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+    }
+    return fetch(join(path), {
+      method: 'POST',
+      body: formData,
+      headers,
+    });
+  };
+
+  let res = await post('/api/upload');
+  // Local Express requires JWT for /api/upload; registration has no token yet.
+  if (res.status === 401) {
+    res = await post('/api/upload/register-avatar');
   }
-
-  const res = await fetch(url, {
-    method: 'POST',
-    body: formData,
-    headers,
-  });
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
@@ -35,4 +42,38 @@ export async function uploadFile(file, baseUrl = '') {
   const data = await res.json();
   if (!data.url) throw new Error('No URL in upload response');
   return data.url;
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+/**
+ * Registration: upload to Blob/hosted URL when possible; otherwise embed for offline-only signup.
+ * Server-side registration accepts only http(s) URLs — data URLs stay client-local (IndexedDB).
+ */
+export async function uploadRegistrationPhoto(file) {
+  if (!file || !file.type.startsWith('image/')) {
+    throw new Error('Please choose an image (JPEG, PNG, WebP, or GIF)');
+  }
+  if (file.size > 4 * 1024 * 1024) {
+    throw new Error('Image must be under 4 MB');
+  }
+  try {
+    return await uploadFile(file);
+  } catch (e) {
+    const msg = (e?.message || '').toLowerCase();
+    if (msg.includes('only jpeg') || msg.includes('400') || msg.includes('413') || msg.includes('entity too large')) {
+      throw e;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      throw new Error('Image must be under 2 MB when storing locally');
+    }
+    return readFileAsDataUrl(file);
+  }
 }

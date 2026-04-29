@@ -36,6 +36,15 @@ const pathToPage = (path) => {
   return segment || 'home';
 };
 
+/** Avatar for suggestion lists when `avatar` / blob URL is missing (matches Discover search fallback). */
+function suggestionAvatarSrc(u) {
+  const raw = u?.avatar || u?.coverPhoto || '';
+  const resolved = blobDisplayUrl(raw);
+  if (resolved) return resolved;
+  const label = encodeURIComponent(u?.name || u?.username || 'User');
+  return `https://ui-avatars.com/api/?name=${label}&background=6366f1&color=fff`;
+}
+
 const DesktopApp = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -1311,10 +1320,12 @@ const DesktopApp = () => {
                 </div>
                 {/* Main menu */}
                 <div className="py-2">
-                  <Link to="/admin/agents" className={`flex items-center justify-between px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text}`}>
-                    <span>Business Suite</span>
-                    <ExternalLink className="w-4 h-4 opacity-60" />
-                  </Link>
+                  {user?.role === 'admin' && (
+                    <Link to="/admin/agents" className={`flex items-center justify-between px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text}`}>
+                      <span>Business Suite</span>
+                      <ExternalLink className="w-4 h-4 opacity-60" />
+                    </Link>
+                  )}
                   <button onClick={() => { setShowEditProfile(true); }} className={`w-full flex items-center justify-between px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}>
                     <span>Settings & privacy</span>
                     <ChevronRight className="w-4 h-4 opacity-60" />
@@ -2138,7 +2149,7 @@ const DesktopApp = () => {
                       {u.username ? (
                         <Link to={`/user/${u.username}`} className="flex items-center gap-3 flex-1 min-w-0">
                           <div className="relative">
-                            <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                            <img src={suggestionAvatarSrc(u)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
                             {u.verified && (
                               <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
                                 <Check className="w-2.5 h-2.5 text-white" />
@@ -2153,7 +2164,7 @@ const DesktopApp = () => {
                       ) : (
                         <div className="flex items-center gap-3 flex-1 min-w-0">
                           <div className="relative">
-                            <img src={blobDisplayUrl(u.avatar)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
+                            <img src={suggestionAvatarSrc(u)} alt={u.name} className="w-11 h-11 rounded-full object-cover" />
                             {u.verified && (
                               <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-blue-500 rounded-full flex items-center justify-center">
                                 <Check className="w-2.5 h-2.5 text-white" />

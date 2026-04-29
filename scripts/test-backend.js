@@ -84,6 +84,7 @@ async function runTests() {
       password: testPassword,
       name: 'Backend Test User',
       username: 'testuser' + Date.now(),
+      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
     });
     if (ok && data.token && data.user) {
       token = data.token;

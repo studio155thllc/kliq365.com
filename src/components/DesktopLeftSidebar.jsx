@@ -10,7 +10,6 @@ import {
   ShoppingBag, Gamepad2, Calendar, Clock, Megaphone, BarChart3, LayoutDashboard,
   MessageSquare, Database, Heart,
 } from 'lucide-react';
-import { seedUsers } from '@/data';
 
 export function DesktopLeftSidebar({
   theme,
@@ -25,6 +24,7 @@ export function DesktopLeftSidebar({
   onThemeToggle,
 }) {
   const navigate = useNavigate();
+  const isAdmin = user?.role === 'admin';
 
   const navItems = [
     { id: 'home', path: '/', icon: Home, label: 'Home' },
@@ -47,7 +47,7 @@ export function DesktopLeftSidebar({
       { path: '/studio', icon: Zap, label: 'Creator Studio', gradient: 'from-amber-500 to-orange-500' },
       { path: '/collections', icon: Bookmark, label: 'Collections', gradient: 'from-violet-500 to-purple-500' },
       { path: '/reels', icon: Film, label: 'Reels', gradient: 'from-pink-500 to-rose-500' },
-      { path: '/admin/agents', icon: Bot, label: 'AI Tools', gradient: 'from-indigo-500 to-purple-500' },
+      ...(isAdmin ? [{ path: '/admin/agents', icon: Bot, label: 'AI Tools', gradient: 'from-indigo-500 to-purple-500' }] : []),
     ],
     connect: [
       { path: '/dating', icon: Heart, label: 'RealConnect Dating', gradient: 'from-rose-500 to-orange-500' },
@@ -66,8 +66,10 @@ export function DesktopLeftSidebar({
       { path: '/kliq-pro', icon: Megaphone, label: 'Ad Center', gradient: 'from-cyan-500 to-teal-500' },
       { path: '/kliq-pro', icon: BarChart3, label: 'Ads Manager', gradient: 'from-teal-500 to-emerald-500' },
       { path: '/kliq-pro', icon: LayoutDashboard, label: 'Dashboard', gradient: 'from-slate-500 to-gray-600' },
-      { path: '/admin/agents', icon: MessageSquare, label: 'Chat with AI', gradient: 'from-indigo-500 to-violet-500' },
-      ...(user?.role === 'admin' || seedUsers.some((u) => u.username === user?.username && u.role === 'admin')
+      ...(isAdmin
+        ? [{ path: '/admin/agents', icon: MessageSquare, label: 'Chat with AI', gradient: 'from-indigo-500 to-violet-500' }]
+        : []),
+      ...(isAdmin
         ? [{ path: '/admin/export', icon: Database, label: 'Data Export', gradient: 'from-rose-500 to-red-500' }]
         : []),
     ],
@@ -173,10 +175,6 @@ export function DesktopLeftSidebar({
           <Link to="/cookies" className="hover:underline hover:text-indigo-400 transition-colors">Cookies</Link>
           <span>·</span>
           <Link to="/more" className="hover:underline hover:text-indigo-400 transition-colors">More</Link>
-          <span>·</span>
-          <Link to="/admin/agents" className="hover:underline text-red-500 hover:text-red-400 transition-colors">admin</Link>
-          <span>·</span>
-          <Link to="/admin/export" className="hover:underline text-blue-500 hover:text-blue-400 transition-colors">Developer</Link>
         </div>
       </footer>
     </aside>

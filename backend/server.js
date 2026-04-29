@@ -151,7 +151,15 @@ const storage = multer.diskStorage({
     cb(null, file.fieldname + '-' + Date.now() + '-' + Math.round(Math.random() * 1E9) + ext);
   }
 });
-const upload = multer({ storage });
+const uploadImage = multer({
+  storage,
+  limits: { fileSize: 4 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = /^image\/(jpeg|png|webp|gif)$/i.test(file.mimetype || '');
+    if (ok) cb(null, true);
+    else cb(new Error('Only JPEG, PNG, WebP, or GIF images are allowed'));
+  },
+});
 
 const db = {
   // In-memory fallback store for entities not yet migrated to Postgres.
@@ -175,6 +183,19 @@ const db = {
   jobTemplates: [],
   jobPostingDrafts: [],
 };
+
+/** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
+function isValidProfilePhotoUrl(avatar) {
+  if (!avatar || typeof avatar !== 'string') return false;
+  const s = avatar.trim();
+  if (s.length < 16 || s.length > 4096) return false;
+  try {
+    const u = new URL(s);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 function normalizeEntityKey(entity) {
   const e = String(entity || '').trim().toLowerCase();
@@ -218,7 +239,14 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
       return res.status(403).json({ message: 'Registration is currently closed' });
     }
 
-    const { email, password, name, username } = req.body;
+    const { email, password, name, username, avatar } = req.body;
+
+    if (!isValidProfilePhotoUrl(avatar)) {
+      return res.status(400).json({
+        message: 'A profile photo is required. Upload a JPEG, PNG, WebP, or GIF before continuing.',
+      });
+    }
+    const avatarUrl = avatar.trim();
 
     const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
     const usersCol = await mongo.getCollection('users');
@@ -255,7 +283,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
         name: baseName,
         username: baseUsername,
         full_name: baseName,
-        avatar: null,
+        avatar: avatarUrl,
         bio: null,
         role: 'user',
         verified: false,
@@ -273,7 +301,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
             username: baseUsername,
             full_name: baseName,
             bio: '',
-            avatar: '',
+            avatar: avatarUrl,
             cover_image_url: '',
             location: '',
             categories: [],
@@ -303,7 +331,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
         username: baseUsername,
         full_name: baseName,
         bio: '',
-        avatar: '',
+        avatar: avatarUrl,
         created_at: new Date().toISOString(),
       };
     }
@@ -725,11 +753,29 @@ app.delete('/api/:entity/:id', authMiddleware, (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/api/upload', authMiddleware, upload.single('file'), (req, res) => {
+function respondUploadedFileUrl(req, res) {
   if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
   const base = req.protocol + '://' + req.get('host');
   const fileUrl = `${base}/uploads/${req.file.filename}`;
   res.json({ url: fileUrl, file_url: fileUrl });
+}
+
+/** Authenticated profile uploads */
+app.post('/api/upload', authMiddleware, uploadImage.single('file'), (req, res) => {
+  respondUploadedFileUrl(req, res);
+});
+
+/** Same as /api/upload but no JWT — used during registration before an account exists (rate-limited). */
+app.post('/api/upload/register-avatar', authLimit, uploadImage.single('file'), (req, res) => {
+  respondUploadedFileUrl(req, res);
+});
+
+app.use((err, req, res, next) => {
+  const msg = err && typeof err.message === 'string' ? err.message : '';
+  if (msg.includes('Only JPEG')) {
+    return res.status(400).json({ message: msg });
+  }
+  next(err);
 });
 
 app.post('/api/functions/invoke', authMiddleware, (req, res) => {
