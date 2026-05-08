@@ -6,6 +6,7 @@
 import { useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
+import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadFile } from '@/utils/upload';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import { apiClient } from '@/api/standaloneClient';
@@ -33,8 +34,8 @@ export function ProfilePhotoUpload({ avatar, size = 'md', showButton = true, cla
       setError('Please select an image (JPEG, PNG, WebP, or GIF)');
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setError('Image must be under 4 MB');
+    if (file.size > PROFILE_PHOTO_MAX_BYTES) {
+      setError(`Image must be under ${PROFILE_PHOTO_MAX_MB} MB`);
       return;
     }
     setError(null);

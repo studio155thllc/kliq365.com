@@ -4,12 +4,16 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import AgoraRTC from 'agora-rtc-sdk-ng';
-import { VideoOff, Video, MicOff, Mic, PhoneOff, MessageCircle, Send } from 'lucide-react';
+import { VideoOff, Video, MicOff, Mic, PhoneOff, MessageCircle, Send, PictureInPicture } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { Button } from '@/components/ui/button';
-
-const client = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
+import { loadAgoraRtc } from '@/lib/agoraLazy';
+import { useNavigatorOnline, useBeforeUnloadWhen } from '@/hooks/useRealtimeMediaGuards';
+import {
+  requestPiPFromContainer,
+  setCallMediaSessionMetadata,
+  clearCallMediaSessionMetadata,
+} from '@/lib/realtimeMediaHelpers';
 
 function RemoteVideoPlayer({ user }) {
   const containerRef = useRef(null);
@@ -40,8 +44,18 @@ export default function LiveStreamRoom() {
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const localPlayerRef = useRef(null);
+  const videoStageRef = useRef(null);
   const [videoMuted, setVideoMuted] = useState(false);
   const [audioMuted, setAudioMuted] = useState(false);
+  const [agoraConnectionState, setAgoraConnectionState] = useState('DISCONNECTED');
+  const online = useNavigatorOnline();
+  /** Loaded only when user taps Watch / Go Live (~1.5MB SDK). */
+  const agoraRef = useRef({ AgoraRTC: null, client: null });
+
+  useBeforeUnloadWhen(
+    joined,
+    'You are in a live stream. Leave before closing this tab.'
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -66,6 +80,14 @@ export default function LiveStreamRoom() {
   const joinChannel = async (asHost = false) => {
     if (!token || !appId) return;
     try {
+      if (!agoraRef.current.AgoraRTC) {
+        const AgoraRTC = await loadAgoraRtc();
+        agoraRef.current.AgoraRTC = AgoraRTC;
+        agoraRef.current.client = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
+      }
+      const AgoraRTC = agoraRef.current.AgoraRTC;
+      const client = agoraRef.current.client;
+
       const role = asHost ? 'host' : 'audience';
       const res = await fetch(
         `/api/agora/token?channel=${encodeURIComponent(channelName)}&uid=${(user?.id || '').replace(/\D/g, '').slice(0, 9) || Date.now() % 100000}&role=${asHost ? 'publisher' : 'subscriber'}`
@@ -89,6 +111,10 @@ export default function LiveStreamRoom() {
       if (!asHost) await client.setClientRole('audience');
       setIsHost(asHost);
       setJoined(true);
+      setCallMediaSessionMetadata({
+        title: asHost ? 'Live — broadcasting' : 'Live — watching',
+        subtitle: `#${channelName}`,
+      });
     } catch (err) {
       console.error('Join failed:', err);
     }
@@ -96,6 +122,8 @@ export default function LiveStreamRoom() {
 
   useEffect(() => {
     if (!joined) return;
+    const client = agoraRef.current?.client;
+    if (!client) return;
     const onUserPublished = async (agoraUser, mediaType) => {
       await client.subscribe(agoraUser, mediaType);
       setRemoteUsers((prev) => {
@@ -109,19 +137,27 @@ export default function LiveStreamRoom() {
       setRemoteUsers((prev) => prev.filter((u) => u.uid !== agoraUser.uid));
     };
 
+    const onConnectionStateChange = (curState) => {
+      setAgoraConnectionState(curState);
+    };
     client.on('user-published', onUserPublished);
     client.on('user-unpublished', onUserUnpublished);
+    client.on('connection-state-change', onConnectionStateChange);
+    setAgoraConnectionState(client.connectionState || 'CONNECTED');
 
     return () => {
       client.off('user-published', onUserPublished);
       client.off('user-unpublished', onUserUnpublished);
+      client.off('connection-state-change', onConnectionStateChange);
     };
   }, [joined]);
 
   const leaveChannel = async () => {
+    clearCallMediaSessionMetadata();
     localTrack.video?.close();
     localTrack.audio?.close();
-    await client.leave();
+    const client = agoraRef.current?.client;
+    if (client) await client.leave();
     setJoined(false);
     setLocalTrack({ video: null, audio: null });
     setRemoteUsers([]);
@@ -130,7 +166,8 @@ export default function LiveStreamRoom() {
 
   useEffect(() => {
     return () => {
-      client.leave().catch(() => {});
+      clearCallMediaSessionMetadata();
+      agoraRef.current?.client?.leave().catch(() => {});
     };
   }, []);
 
@@ -156,8 +193,29 @@ export default function LiveStreamRoom() {
     setChatInput('');
   };
 
+  const showReconnectBanner =
+    joined &&
+    (agoraConnectionState === 'RECONNECTING' || agoraConnectionState === 'CONNECTING');
+
+  const handlePiP = async () => {
+    const stage = videoStageRef.current;
+    const local = localPlayerRef.current;
+    const ok = stage && (await requestPiPFromContainer(stage));
+    if (!ok && local) await requestPiPFromContainer(local);
+  };
+
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white flex flex-col">
+      {joined && !online && (
+        <div className="px-4 py-2 text-center text-sm font-medium bg-red-600 text-white" role="alert">
+          No network connection. The stream may buffer or stop until you reconnect.
+        </div>
+      )}
+      {showReconnectBanner && (
+        <div className="px-4 py-2 text-center text-sm font-medium bg-amber-600/95 text-white" role="status">
+          Reconnecting to live stream…
+        </div>
+      )}
       {/* Header */}
       <header className="h-14 flex items-center justify-between px-4 border-b border-white/10">
         <button onClick={() => navigate('/live')} className="text-gray-400 hover:text-white">
@@ -198,7 +256,7 @@ export default function LiveStreamRoom() {
             </div>
           ) : (
             <>
-              <div className="flex gap-4 flex-wrap justify-center max-w-4xl">
+              <div ref={videoStageRef} className="flex gap-4 flex-wrap justify-center max-w-4xl">
                 {isHost && (
                   <div ref={localPlayerRef} className="w-64 h-48 rounded-xl overflow-hidden bg-gray-800" />
                 )}
@@ -206,6 +264,19 @@ export default function LiveStreamRoom() {
                   <RemoteVideoPlayer key={u.uid} user={u} />
                 ))}
               </div>
+              {(isHost || remoteUsers.length > 0) && typeof document !== 'undefined' && document.pictureInPictureEnabled && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  onClick={handlePiP}
+                  className="mt-4 border-white/20 text-white"
+                  aria-label="Picture in picture"
+                >
+                  <PictureInPicture className="w-4 h-4 mr-2" />
+                  Pop out video
+                </Button>
+              )}
               {isHost && (
                 <div className="flex gap-2 mt-4">
                   <Button

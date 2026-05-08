@@ -4,14 +4,17 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import AgoraRTC from 'agora-rtc-sdk-ng';
-import { VideoOff, Video, MicOff, Mic, PhoneOff, User } from 'lucide-react';
+import { VideoOff, Video, MicOff, Mic, PhoneOff, User, PictureInPicture } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSyncStore } from '@/store/syncStore';
 import { Button } from '@/components/ui/button';
-
-// RTC client for video calls (communication mode – everyone publishes and subscribes)
-const rtcClient = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+import { loadAgoraRtc } from '@/lib/agoraLazy';
+import { useNavigatorOnline, useBeforeUnloadWhen } from '@/hooks/useRealtimeMediaGuards';
+import {
+  requestPiPFromContainer,
+  setCallMediaSessionMetadata,
+  clearCallMediaSessionMetadata,
+} from '@/lib/realtimeMediaHelpers';
 
 function formatDuration(sec) {
   const m = Math.floor(sec / 60);
@@ -69,8 +72,27 @@ export default function VideoCallRoom() {
   const [audioMuted, setAudioMuted] = useState(false);
   const [callDuration, setCallDuration] = useState(0);
   const localPlayerRef = useRef(null);
+  const videoGridRef = useRef(null);
   const inChannelRef = useRef(false);
+  const intentionalLeaveRef = useRef(false);
   const timerRef = useRef(null);
+  const agoraRef = useRef({ AgoraRTC: null, client: null });
+  const online = useNavigatorOnline();
+  const [agoraConnectionState, setAgoraConnectionState] = useState('DISCONNECTED');
+
+  useBeforeUnloadWhen(
+    joined,
+    'You have an active video call. Leave the call before closing this tab.'
+  );
+
+  useEffect(() => {
+    return () => {
+      clearCallMediaSessionMetadata();
+      intentionalLeaveRef.current = true;
+      inChannelRef.current = false;
+      agoraRef.current?.client?.leave().catch(() => {});
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -102,9 +124,18 @@ export default function VideoCallRoom() {
   }, [channelName, user?.id]);
 
   useEffect(() => {
+    if (!joined) return;
+    timerRef.current = setInterval(() => setCallDuration((s) => s + 1), 1000);
+    return () => clearInterval(timerRef.current);
+  }, [joined]);
+
+  useEffect(() => {
+    if (!joined) return;
+    const client = agoraRef.current?.client;
+    if (!client) return;
     const onUserPublished = async (agoraUser, mediaType) => {
       if (!inChannelRef.current) return;
-      await rtcClient.subscribe(agoraUser, mediaType);
+      await client.subscribe(agoraUser, mediaType);
       setRemoteUsers((prev) => {
         if (prev.some((u) => u.uid === agoraUser.uid)) return prev;
         return [...prev, agoraUser];
@@ -113,24 +144,32 @@ export default function VideoCallRoom() {
     const onUserUnpublished = (agoraUser) => {
       setRemoteUsers((prev) => prev.filter((u) => u.uid !== agoraUser.uid));
     };
-    rtcClient.on('user-published', onUserPublished);
-    rtcClient.on('user-unpublished', onUserUnpublished);
-    return () => {
-      rtcClient.off('user-published', onUserPublished);
-      rtcClient.off('user-unpublished', onUserUnpublished);
+    client.on('user-published', onUserPublished);
+    client.on('user-unpublished', onUserUnpublished);
+    const onConnectionStateChange = (curState) => {
+      setAgoraConnectionState(curState);
     };
-  }, []);
+    client.on('connection-state-change', onConnectionStateChange);
+    setAgoraConnectionState(client.connectionState || 'CONNECTED');
 
-  useEffect(() => {
-    if (!joined) return;
-    timerRef.current = setInterval(() => setCallDuration((s) => s + 1), 1000);
-    return () => clearInterval(timerRef.current);
+    return () => {
+      client.off('user-published', onUserPublished);
+      client.off('user-unpublished', onUserUnpublished);
+      client.off('connection-state-change', onConnectionStateChange);
+    };
   }, [joined]);
 
   const joinCall = async () => {
     if (!appId) return;
     // Token can be null for Agora testing mode
     try {
+      if (!agoraRef.current.AgoraRTC) {
+        const AgoraRTC = await loadAgoraRtc();
+        agoraRef.current.AgoraRTC = AgoraRTC;
+        agoraRef.current.client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+      }
+      const AgoraRTC = agoraRef.current.AgoraRTC;
+      const rtcClient = agoraRef.current.client;
       const uid = (user?.id || '').replace(/\D/g, '').slice(0, 9) || 0;
       await rtcClient.join(appId, channelName, token || null, uid);
       const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
@@ -140,19 +179,27 @@ export default function VideoCallRoom() {
       setLocalAudioTrack(audioTrack);
       if (localPlayerRef.current) videoTrack.play(localPlayerRef.current);
       inChannelRef.current = true;
+      intentionalLeaveRef.current = false;
       setJoined(true);
+      setCallMediaSessionMetadata({
+        title: 'Video call',
+        subtitle: `#${channelName}`,
+      });
     } catch (err) {
       console.error('Join call failed:', err);
     }
   };
 
   const leaveCall = async () => {
+    intentionalLeaveRef.current = true;
     inChannelRef.current = false;
+    clearCallMediaSessionMetadata();
     localVideoTrack?.close();
     localAudioTrack?.close();
     setLocalVideoTrack(null);
     setLocalAudioTrack(null);
-    await rtcClient.leave();
+    const rtcClient = agoraRef.current?.client;
+    if (rtcClient) await rtcClient.leave();
     setRemoteUsers([]);
     setJoined(false);
     navigate(-1);
@@ -172,8 +219,36 @@ export default function VideoCallRoom() {
     }
   };
 
+  const showReconnectBanner =
+    joined &&
+    (agoraConnectionState === 'RECONNECTING' ||
+      agoraConnectionState === 'CONNECTING');
+
+  const handlePiP = async () => {
+    const grid = videoGridRef.current;
+    const local = localPlayerRef.current;
+    const ok = grid && (await requestPiPFromContainer(grid));
+    if (!ok && local) await requestPiPFromContainer(local);
+  };
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-[#0a0a0f]">
+      {joined && !online && (
+        <div
+          className="relative z-[110] px-4 py-2 text-center text-sm font-medium bg-red-600 text-white"
+          role="alert"
+        >
+          No network connection. Audio and video may drop until you are back online.
+        </div>
+      )}
+      {showReconnectBanner && (
+        <div
+          className="relative z-[110] px-4 py-2 text-center text-sm font-medium bg-amber-600/95 text-white"
+          role="status"
+        >
+          Reconnecting to call…
+        </div>
+      )}
       {/* Gradient mesh background */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-0 left-1/4 w-[80vw] h-[80vw] max-w-[800px] bg-indigo-600/20 rounded-full blur-[120px]" />
@@ -241,7 +316,10 @@ export default function VideoCallRoom() {
         ) : (
           <>
             {/* Video grid – remote users */}
-            <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0 overflow-auto">
+            <div
+              ref={videoGridRef}
+              className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 min-h-0 overflow-auto"
+            >
               <AnimatePresence mode="popLayout">
                 {remoteUsers.length === 0 && (
                   <motion.div
@@ -303,6 +381,19 @@ export default function VideoCallRoom() {
               >
                 {audioMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
               </Button>
+              {typeof document !== 'undefined' && document.pictureInPictureEnabled && (
+                <Button
+                  variant="outline"
+                  size="icon"
+                  type="button"
+                  onClick={handlePiP}
+                  className="h-14 w-14 rounded-full border-2 border-white/20 text-white hover:bg-white/10"
+                  aria-label="Picture in picture"
+                  title="Pop out video (browser PiP)"
+                >
+                  <PictureInPicture className="w-6 h-6" />
+                </Button>
+              )}
               <Button
                 onClick={leaveCall}
                 className="h-14 w-14 rounded-full bg-red-500 hover:bg-red-600 text-white"

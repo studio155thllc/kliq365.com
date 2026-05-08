@@ -9,6 +9,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { ThemeSync } from './components/ThemeSync';
 import App from './App';
+import IncomingCallsShell from './components/call/IncomingCallsShell';
 import './index.css';
 
 function dedupeMetaByName(name) {
@@ -151,6 +152,7 @@ requestAnimationFrame(() => {
         <BrowserRouter>
           <>
             <ThemeSync />
+            <IncomingCallsShell />
             <App />
             <CookieConsentBanner />
             <Analytics />

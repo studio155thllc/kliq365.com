@@ -29,7 +29,11 @@ function createLimiters(redisClient) {
     ...(apiStore ? { store: apiStore } : {}),
     skip: (req) => {
       const u = String(req.originalUrl || '');
-      return u.includes('/api/health') || u.includes('/api/agora/token');
+      return (
+        u.includes('/api/health') ||
+        u.includes('/api/agora/token') ||
+        u.includes('/api/calls/incoming')
+      );
     },
   });
 

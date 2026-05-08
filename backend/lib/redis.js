@@ -14,7 +14,12 @@ async function connectRedis() {
     return null;
   }
   try {
-    client = createClient({ url });
+    client = createClient({
+      url,
+      socket: {
+        connectTimeout: Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000,
+      },
+    });
     client.on('error', (err) => console.warn('Redis:', err.message));
     await client.connect();
     ready = true;

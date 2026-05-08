@@ -24,11 +24,14 @@ const prisma = require('./prismaClient');
 const mongo = require('./db/mongo');
 const { createLimiters } = require('./lib/rateLimits');
 const { connectRedis, getRedis, cacheGet, cacheSet, invalidateUsersListCache, USERS_LIST_CACHE_KEY } = require('./lib/redis');
+const callsAndPush = require('./lib/callsAndPush');
 
 const app = express();
 if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS) || 1);
 }
+const compression = require('compression');
+app.use(compression({ threshold: 2048 }));
 const PORT = process.env.PORT || 3001;
 const isProduction = process.env.NODE_ENV === 'production';
 const DEFAULT_JWT_SECRET = 'your-secret-key-change-this-in-production';
@@ -151,9 +154,12 @@ const storage = multer.diskStorage({
     cb(null, file.fieldname + '-' + Date.now() + '-' + Math.round(Math.random() * 1E9) + ext);
   }
 });
+/** Match `src/constants/profileUpload.js` PROFILE_PHOTO_MAX_BYTES */
+const PROFILE_UPLOAD_MAX_BYTES = 15 * 1024 * 1024;
+
 const uploadImage = multer({
   storage,
-  limits: { fileSize: 4 * 1024 * 1024 },
+  limits: { fileSize: PROFILE_UPLOAD_MAX_BYTES },
   fileFilter: (req, file, cb) => {
     const ok = /^image\/(jpeg|png|webp|gif)$/i.test(file.mimetype || '');
     if (ok) cb(null, true);
@@ -450,6 +456,24 @@ function escapeRegex(s) {
   return String(s || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/** Find user by internal id (Mongo `id`, Prisma `id`, or in-memory). */
+async function findUserDocById(userId) {
+  const id = String(userId || '').trim();
+  if (!id) return null;
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol) {
+    return usersCol.findOne({ id });
+  }
+  if (prisma) {
+    try {
+      return await prisma.user.findUnique({ where: { id } });
+    } catch {
+      return null;
+    }
+  }
+  return db.users.find((u) => u.id === id) || null;
+}
+
 /** Find user by username (case-insensitive). */
 async function findUserDocByUsername(username) {
   const un = String(username || '').trim().toLowerCase();
@@ -689,6 +713,95 @@ app.post('/api/posts', authMiddleware, async (req, res) => {
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
+});
+
+/** ---- Video/voice call signaling + push device registry (before /api/:entity wildcard) ---- */
+
+app.post('/api/push/register', authMiddleware, (req, res) => {
+  const { token, platform } = req.body || {};
+  const r = callsAndPush.registerPushToken(req.user.id, token, platform);
+  if (!r.ok) return res.status(400).json({ message: 'Invalid token' });
+  res.json({ ok: true });
+});
+
+app.delete('/api/push/register', authMiddleware, (req, res) => {
+  const token = req.body?.token || req.query?.token;
+  callsAndPush.removePushToken(req.user.id, token);
+  res.json({ ok: true });
+});
+
+app.post('/api/calls/invite', authMiddleware, async (req, res) => {
+  try {
+    const { calleeUsername, calleeUserId, channelName } = req.body || {};
+    let callee = null;
+    if (calleeUserId) {
+      callee = await findUserDocById(calleeUserId);
+    } else if (calleeUsername) {
+      callee = await findUserDocByUsername(calleeUsername);
+    }
+    if (!callee) {
+      return res.status(404).json({ message: 'Callee not found' });
+    }
+    if (callee.id === req.user.id) {
+      return res.status(400).json({ message: 'Cannot call yourself' });
+    }
+    const callerName = req.user.name || req.user.full_name || req.user.username || 'Someone';
+    const invite = callsAndPush.createInvite({
+      callerId: req.user.id,
+      callerName,
+      calleeId: callee.id,
+      channelName,
+    });
+    const pushResult = await callsAndPush.notifyIncomingCall(callee.id, {
+      callerName,
+      channelName: invite.channelName,
+      callId: invite.callId,
+    });
+    res.json({
+      callId: invite.callId,
+      channelName: invite.channelName,
+      callee: { id: callee.id, username: callee.username, name: callee.name || callee.full_name },
+      push: pushResult,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/calls/incoming', authMiddleware, (req, res) => {
+  const incoming = callsAndPush.getIncomingForCallee(req.user.id);
+  res.json({ incoming });
+});
+
+app.post('/api/calls/:callId/accept', authMiddleware, (req, res) => {
+  const result = callsAndPush.acceptInvite(req.params.callId, req.user.id);
+  if (!result.ok) {
+    const status = result.error === 'forbidden' ? 403 : 404;
+    return res.status(status).json({ message: 'Call not available' });
+  }
+  res.json({
+    ok: true,
+    channelName: result.call.channelName,
+    callId: result.call.callId,
+  });
+});
+
+app.post('/api/calls/:callId/decline', authMiddleware, (req, res) => {
+  const result = callsAndPush.declineInvite(req.params.callId, req.user.id);
+  if (!result.ok) {
+    const status = result.error === 'forbidden' ? 403 : 404;
+    return res.status(status).json({ message: 'Call not available' });
+  }
+  res.json({ ok: true });
+});
+
+app.post('/api/calls/:callId/end', authMiddleware, (req, res) => {
+  const result = callsAndPush.endInvite(req.params.callId, req.user.id);
+  if (!result.ok) {
+    const status = result.error === 'forbidden' ? 403 : 404;
+    return res.status(status).json({ message: 'Call not found' });
+  }
+  res.json({ ok: true });
 });
 
 app.get('/api/:entity', authMiddleware, (req, res) => {

@@ -3,8 +3,7 @@ const ORIGIN = 'https://kliq365.com';
 const EXACT_INDEXABLE_PATHS = new Set([
   '/',
   '/showcase',
-  '/login',
-  '/register',
+  '/blog',
   '/appeals',
   '/accessibility',
   '/your-privacy-rights',
@@ -28,7 +27,6 @@ const EXACT_INDEXABLE_PATHS = new Set([
   '/collections',
   '/kliq-pro',
   '/dating',
-  '/blog',
   '/live-streaming-platform',
   '/short-form-video-platform',
   '/social-media-marketplace',
@@ -55,14 +53,33 @@ function normalizePath(pathname) {
 }
 
 function isDynamicIndexablePath(pathname) {
-  return (
-    pathname.startsWith('/live/room') ||
-    pathname.startsWith('/groups/room') ||
-    pathname.startsWith('/games/chess') ||
-    pathname.startsWith('/call') ||
-    pathname.startsWith('/studio/') ||
-    pathname.startsWith('/blog/')
-  );
+  // Keep dynamic indexing narrow to prevent low-quality/private app URLs in GSC.
+  return pathname.startsWith('/blog/');
+}
+
+const NOINDEX_PREFIXES = [
+  '/api',
+  '/admin',
+  '/settings',
+  '/messages',
+  '/notifications',
+  '/call',
+  '/live/room',
+  '/groups/room',
+  '/games/chess',
+  '/user/',
+  '/profile',
+];
+
+export function isIndexablePath(pathname) {
+  const normalized = normalizePath(pathname);
+  if (EXACT_INDEXABLE_PATHS.has(normalized) || isDynamicIndexablePath(normalized)) {
+    return true;
+  }
+  if (NOINDEX_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    return false;
+  }
+  return false;
 }
 
 export function getCanonicalPath(pathname) {

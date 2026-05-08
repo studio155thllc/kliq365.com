@@ -4,7 +4,6 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import AgoraRTC from 'agora-rtc-sdk-ng';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   VideoOff, Video, MicOff, Mic, PhoneOff, User, Copy, Link2,
@@ -12,8 +11,7 @@ import {
 } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { Button } from '@/components/ui/button';
-
-const rtcClient = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+import { loadAgoraRtc } from '@/lib/agoraLazy';
 
 function RemoteTile({ user, isFocused }) {
   const containerRef = useRef(null);
@@ -67,30 +65,9 @@ export default function VideoCallRoom() {
   const [copied, setCopied] = useState(false);
   const localVideoRef = useRef(null);
   const inChannelRef = useRef(false);
+  const agoraRef = useRef({ AgoraRTC: null, client: null });
 
   const uid = parseInt((user?.id || '').replace(/\D/g, '').slice(0, 9) || String(Date.now() % 100000), 10) || Math.floor(Math.random() * 100000);
-
-  useEffect(() => {
-    const onUserPublished = async (agoraUser, mediaType) => {
-      if (!inChannelRef.current) return;
-      await rtcClient.subscribe(agoraUser, mediaType);
-      setRemoteUsers((prev) => {
-        if (prev.some((u) => u.uid === agoraUser.uid)) return prev;
-        return [...prev, agoraUser];
-      });
-    };
-    const onUserUnpublished = (agoraUser) => {
-      agoraUser.videoTrack?.close();
-      agoraUser.audioTrack?.close();
-      setRemoteUsers((prev) => prev.filter((u) => u.uid !== agoraUser.uid));
-    };
-    rtcClient.on('user-published', onUserPublished);
-    rtcClient.on('user-unpublished', onUserUnpublished);
-    return () => {
-      rtcClient.off('user-published', onUserPublished);
-      rtcClient.off('user-unpublished', onUserUnpublished);
-    };
-  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -112,10 +89,42 @@ export default function VideoCallRoom() {
     return () => { mounted = false; };
   }, [channelName, uid]);
 
+  useEffect(() => {
+    if (!joined) return;
+    const rtcClient = agoraRef.current?.client;
+    if (!rtcClient) return;
+    const onUserPublished = async (agoraUser, mediaType) => {
+      if (!inChannelRef.current) return;
+      await rtcClient.subscribe(agoraUser, mediaType);
+      setRemoteUsers((prev) => {
+        if (prev.some((u) => u.uid === agoraUser.uid)) return prev;
+        return [...prev, agoraUser];
+      });
+    };
+    const onUserUnpublished = (agoraUser) => {
+      agoraUser.videoTrack?.close();
+      agoraUser.audioTrack?.close();
+      setRemoteUsers((prev) => prev.filter((u) => u.uid !== agoraUser.uid));
+    };
+    rtcClient.on('user-published', onUserPublished);
+    rtcClient.on('user-unpublished', onUserUnpublished);
+    return () => {
+      rtcClient.off('user-published', onUserPublished);
+      rtcClient.off('user-unpublished', onUserUnpublished);
+    };
+  }, [joined]);
+
   const joinCall = async () => {
     if (!token || !appId) return;
     setConnecting(true);
     try {
+      if (!agoraRef.current.AgoraRTC) {
+        const AgoraRTC = await loadAgoraRtc();
+        agoraRef.current.AgoraRTC = AgoraRTC;
+        agoraRef.current.client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+      }
+      const AgoraRTC = agoraRef.current.AgoraRTC;
+      const rtcClient = agoraRef.current.client;
       await rtcClient.join(appId, channelName, token, uid);
       const audioTrack = await AgoraRTC.createMicrophoneAudioTrack();
       const videoTrack = await AgoraRTC.createCameraVideoTrack();
@@ -138,7 +147,8 @@ export default function VideoCallRoom() {
     localTracks.video?.close();
     localTracks.audio?.close();
     setLocalTracks({ video: null, audio: null });
-    await rtcClient.leave();
+    const rtcClient = agoraRef.current?.client;
+    if (rtcClient) await rtcClient.leave();
     setRemoteUsers([]);
     setJoined(false);
     navigate(-1);

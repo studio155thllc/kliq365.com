@@ -5,7 +5,30 @@
   "installCommand": "npm ci",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/auth/:path*",
+      "destination": "/api/k365-proxy?path=auth/:path*"
+    },
+    {
+      "source": "/api/calls/:path*",
+      "destination": "/api/k365-proxy?path=calls/:path*"
+    },
+    {
+      "source": "/api/push/:path*",
+      "destination": "/api/k365-proxy?path=push/:path*"
+    },
+    {
+      "source": "/api/users",
+      "destination": "/api/k365-proxy?path=users"
+    },
+    {
+      "source": "/api/follow",
+      "destination": "/api/k365-proxy?path=follow"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
   ],
   "redirects": [
     {

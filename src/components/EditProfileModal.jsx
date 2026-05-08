@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Camera, Sparkles, MapPin, Globe } from 'lucide-react';
+import { PROFILE_PHOTO_MAX_BYTES } from '@/constants/profileUpload';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { uploadFile } from '@/utils/upload';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -93,7 +94,7 @@ export function EditProfileModal({ open, onClose, user, updateUser, theme: theme
   const handleCoverChange = async (e) => {
     const file = e.target?.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
-    if (file.size > 4 * 1024 * 1024) return;
+    if (file.size > PROFILE_PHOTO_MAX_BYTES) return;
     setCoverUploading(true);
     try {
       const url = await uploadFile(file);

@@ -4,17 +4,21 @@
  */
 import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import AgoraRTC from 'agora-rtc-sdk-ng';
 import { motion } from 'framer-motion';
 import {
   VideoOff, Video, MicOff, Mic, PhoneOff, MessageCircle, Send, Users,
-  Radio, ChevronLeft, Crown, Sparkles, Gift, Share2, Settings2
+  Radio, ChevronLeft, Crown, Sparkles, Gift, Share2, Settings2, PictureInPicture
 } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { seedGroups, seedUsers } from '@/data';
 import { Button } from '@/components/ui/button';
-
-const client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' }); // rtc = multi-publisher
+import { loadAgoraRtc } from '@/lib/agoraLazy';
+import { useNavigatorOnline, useBeforeUnloadWhen } from '@/hooks/useRealtimeMediaGuards';
+import {
+  requestPiPFromContainer,
+  setCallMediaSessionMetadata,
+  clearCallMediaSessionMetadata,
+} from '@/lib/realtimeMediaHelpers';
 
 function RemoteVideoPlayer({ user, isHost }) {
   const containerRef = useRef(null);
@@ -71,6 +75,12 @@ export default function GroupRoom() {
   const [audioMuted, setAudioMuted] = useState(false);
   const [participantCount, setParticipantCount] = useState(group.viewers || 1);
   const localPlayerRef = useRef(null);
+  const videoStageRef = useRef(null);
+  const agoraRef = useRef({ AgoraRTC: null, client: null });
+  const [agoraConnectionState, setAgoraConnectionState] = useState('DISCONNECTED');
+  const online = useNavigatorOnline();
+
+  useBeforeUnloadWhen(joined, 'You are in a group room. Leave before closing this tab.');
   const channelName = `group-${group.slug || 'default'}`;
   const agoraUid = parseInt((user?.id || '').replace(/\D/g, '').slice(0, 9) || String(Date.now() % 100000), 10) || Math.floor(Math.random() * 100000);
 
@@ -97,6 +107,14 @@ export default function GroupRoom() {
   const joinChannel = async (withVideo = true) => {
     if (!token || !appId) return;
     try {
+      if (!agoraRef.current.AgoraRTC) {
+        const AgoraRTC = await loadAgoraRtc();
+        agoraRef.current.AgoraRTC = AgoraRTC;
+        agoraRef.current.client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+      }
+      const AgoraRTC = agoraRef.current.AgoraRTC;
+      const client = agoraRef.current.client;
+
       await client.join(appId, channelName, token, agoraUid);
       await client.setClientRole('host'); // All can publish in rtc mode
 
@@ -113,6 +131,10 @@ export default function GroupRoom() {
       setIsHost(true);
       setJoined(true);
       setParticipantCount((c) => c + 1);
+      setCallMediaSessionMetadata({
+        title: 'Group room',
+        subtitle: group.name || channelName,
+      });
     } catch (err) {
       console.error('Join failed:', err);
     }
@@ -120,6 +142,8 @@ export default function GroupRoom() {
 
   useEffect(() => {
     if (!joined) return;
+    const client = agoraRef.current?.client;
+    if (!client) return;
     const onUserPublished = async (agoraUser, mediaType) => {
       await client.subscribe(agoraUser, mediaType);
       setRemoteUsers((prev) => {
@@ -135,19 +159,27 @@ export default function GroupRoom() {
       setParticipantCount((c) => Math.max(1, c - 1));
     };
 
+    const onConnectionStateChange = (curState) => {
+      setAgoraConnectionState(curState);
+    };
     client.on('user-published', onUserPublished);
     client.on('user-unpublished', onUserUnpublished);
+    client.on('connection-state-change', onConnectionStateChange);
+    setAgoraConnectionState(client.connectionState || 'CONNECTED');
 
     return () => {
       client.off('user-published', onUserPublished);
       client.off('user-unpublished', onUserUnpublished);
+      client.off('connection-state-change', onConnectionStateChange);
     };
   }, [joined]);
 
   const leaveChannel = async () => {
+    clearCallMediaSessionMetadata();
     localTrack.video?.close();
     localTrack.audio?.close();
-    await client.leave();
+    const client = agoraRef.current?.client;
+    if (client) await client.leave();
     setJoined(false);
     setLocalTrack({ video: null, audio: null });
     setRemoteUsers([]);
@@ -156,7 +188,8 @@ export default function GroupRoom() {
 
   useEffect(() => {
     return () => {
-      client.leave().catch(() => {});
+      clearCallMediaSessionMetadata();
+      agoraRef.current?.client?.leave().catch(() => {});
     };
   }, []);
 
@@ -188,9 +221,30 @@ export default function GroupRoom() {
   const adminUser = seedUsers.find((u) => u.username === group.admin);
   const canShowVideo = group.type !== 'voice';
 
+  const showReconnectBanner =
+    joined &&
+    (agoraConnectionState === 'RECONNECTING' || agoraConnectionState === 'CONNECTING');
+
+  const handlePiP = async () => {
+    const stage = videoStageRef.current;
+    const local = localPlayerRef.current;
+    const ok = stage && (await requestPiPFromContainer(stage));
+    if (!ok && local) await requestPiPFromContainer(local);
+  };
+
   return (
     <div className="min-h-screen bg-[#0a0a0f] text-white flex flex-col">
       {/* Header - Bigo-style premium */}
+      {joined && !online && (
+        <div className="px-4 py-2 text-center text-sm font-medium bg-red-600 text-white z-50" role="alert">
+          No network connection. Voice and video may stop until you reconnect.
+        </div>
+      )}
+      {showReconnectBanner && (
+        <div className="px-4 py-2 text-center text-sm font-medium bg-amber-600/95 text-white z-50" role="status">
+          Reconnecting to room…
+        </div>
+      )}
       <header className="h-16 flex items-center justify-between px-4 md:px-6 border-b border-white/10 bg-gradient-to-r from-black/80 via-indigo-950/30 to-purple-950/30 backdrop-blur-xl shadow-lg shadow-black/20">
         <button
           onClick={() => (joined ? leaveChannel() : navigate('/groups'))}
@@ -288,7 +342,10 @@ export default function GroupRoom() {
           ) : (
             <div className="flex-1 flex flex-col min-h-0">
               {/* Video grid - Bigo 4/6/9 seat style */}
-              <div className="flex-1 grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-5 min-h-0 content-start overflow-auto p-1">
+              <div
+                ref={videoStageRef}
+                className="flex-1 grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-5 min-h-0 content-start overflow-auto p-1"
+              >
                 {canShowVideo && localTrack.video && (
                   <div className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-indigo-900/50 to-purple-900/50 border-2 border-indigo-500/60 shadow-xl shadow-indigo-500/20">
                     <div ref={localPlayerRef} className="w-full h-full" />
@@ -303,7 +360,23 @@ export default function GroupRoom() {
                 ))}
               </div>
               {/* Controls */}
-              <div className="flex items-center justify-center gap-3 mt-4 py-3">
+              <div className="flex items-center justify-center gap-3 mt-4 py-3 flex-wrap">
+                {typeof document !== 'undefined' &&
+                  document.pictureInPictureEnabled &&
+                  canShowVideo &&
+                  (localTrack.video || remoteUsers.length > 0) && (
+                    <Button
+                      variant="outline"
+                      size="lg"
+                      type="button"
+                      onClick={handlePiP}
+                      className="border-white/20 text-white rounded-xl"
+                      aria-label="Picture in picture"
+                      title="Pop out video"
+                    >
+                      <PictureInPicture className="w-5 h-5" />
+                    </Button>
+                  )}
                 {canShowVideo && localTrack.video && (
                   <Button variant="outline" size="lg" onClick={toggleVideo} className="border-white/20 text-white rounded-xl">
                     {videoMuted ? <VideoOff className="w-5 h-5" /> : <Video className="w-5 h-5" />}

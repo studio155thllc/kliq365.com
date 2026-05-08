@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag, Gamepad2,
-  Radio, Video, ChevronRight, ChevronLeft, Sparkles, Crown, Gift, Music, Camera, Mic, X, Check,
+  Radio, Video, ChevronRight, ChevronLeft, Sparkles, Crown, Gift, Music, Camera, Mic, X, Check, Phone,
   Briefcase, Calendar, Pin, PinOff, Database, Bot,
   Star, Globe, Moon, Sun, Menu, Flame, Diamond, Shield, Share2, Eye, ThumbsUp, FolderPlus,
   MessageSquare, ArrowUp, ArrowDown, Volume2, VolumeX, Maximize2, Minimize2,
@@ -2001,6 +2001,12 @@ const DesktopApp = () => {
                     label: 'Live',
                     color: 'red',
                     onClick: () => navigate('/live'),
+                  },
+                  {
+                    icon: Phone,
+                    label: 'Call',
+                    color: 'indigo',
+                    onClick: () => navigate('/call/start'),
                   },
                   {
                     icon: Camera,

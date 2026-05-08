@@ -5,7 +5,7 @@ import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
   Video, Gift, Eye, Share2, Volume2, VolumeX,
-  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
@@ -1337,6 +1337,21 @@ const MobileApp = () => {
               }}
             >
               {isFollowingViewUser ? 'Following' : 'Follow'}
+            </motion.button>
+          )}
+          {viewUser.username && !isOwnProfileRoute && (
+            <motion.button
+              type="button"
+              className="mt-3 px-8 py-2.5 rounded-xl font-semibold text-white flex items-center justify-center gap-2"
+              style={{ background: 'linear-gradient(135deg, #059669, #10b981)' }}
+              whileTap={{ scale: 0.95 }}
+              onClick={() =>
+                navigate(`/call/start?u=${encodeURIComponent(viewUser.username)}`)
+              }
+              aria-label="Start video call"
+            >
+              <Phone className="w-4 h-4" />
+              Call
             </motion.button>
           )}
           {viewUser.username && isOwnProfileRoute && (

@@ -22,7 +22,7 @@ import ChatDropdown from './components/messages/ChatDropdown';
 import InstallPrompt from './components/mobile/InstallPrompt';
 import { UserProvider, useUser } from './components/UserContext';
 import { truncateMetaDescription } from '@/utils/seoMeta';
-import { getCanonicalUrl } from '@/utils/seoCanonical';
+import { getCanonicalUrl, isIndexablePath } from '@/utils/seoCanonical';
 import { useSyncStore } from './store/syncStore';
 
 // Concise titles (~≤50 chars) for SERP pixel limits; lead with page topic, then brand.
@@ -138,6 +138,10 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
     'KLIQ365: feed, live & video in one app. Join free.'
   );
   const canonicalUrl = getCanonicalUrl(location.pathname);
+  const indexable = isIndexablePath(location.pathname);
+  const robots = indexable
+    ? 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    : 'noindex, nofollow, noarchive';
 
   return (
     <HelmetProvider>
@@ -156,8 +160,8 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
         <meta name="description" content={siteMetaDescription} />
         <meta name="keywords" content="KLIQ365, social media, social network, connect friends, share photos, live streaming, videos, posts, messaging" />
         <meta name="author" content="KLIQ365" />
-        <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-        <meta name="googlebot" content="index, follow" />
+        <meta name="robots" content={robots} />
+        <meta name="googlebot" content={robots} />
         <link rel="canonical" href={canonicalUrl} />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={canonicalUrl} />

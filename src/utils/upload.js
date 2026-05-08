@@ -1,3 +1,5 @@
+import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
+
 /**
  * Client helper: upload a File to /api/upload (Vercel Blob).
  * Use as uploadFile in Profile/Members or any component that needs to send files.
@@ -61,8 +63,8 @@ export async function uploadRegistrationPhoto(file) {
   if (!file || !file.type.startsWith('image/')) {
     throw new Error('Please choose an image (JPEG, PNG, WebP, or GIF)');
   }
-  if (file.size > 4 * 1024 * 1024) {
-    throw new Error('Image must be under 4 MB');
+  if (file.size > PROFILE_PHOTO_MAX_BYTES) {
+    throw new Error(`Image must be under ${PROFILE_PHOTO_MAX_MB} MB`);
   }
   try {
     return await uploadFile(file);
@@ -70,9 +72,6 @@ export async function uploadRegistrationPhoto(file) {
     const msg = (e?.message || '').toLowerCase();
     if (msg.includes('only jpeg') || msg.includes('400') || msg.includes('413') || msg.includes('entity too large')) {
       throw e;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      throw new Error('Image must be under 2 MB when storing locally');
     }
     return readFileAsDataUrl(file);
   }

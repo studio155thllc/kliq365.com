@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
+import { prefetchAgoraRtc, scheduleAgoraWarmup } from '@/lib/agoraLazy';
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -21,6 +22,7 @@ const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const KliqProPage = lazy(() => import('./pages/KliqProPage'));
 const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
+const StartCallPage = lazy(() => import('./pages/StartCallPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
 const Privacy = lazy(() => import('./pages/Privacy'));
 const AppealsPage = lazy(() => import('./pages/AppealsPage'));
@@ -91,6 +93,23 @@ function App() {
     }
   }, [hasEntered, location.pathname]);
 
+  // Near live/call/group video — fetch Agora immediately (Meta-style “warm path”).
+  useEffect(() => {
+    const path = location.pathname || '';
+    if (
+      /^\/live(\/|$)/.test(path) ||
+      /^\/call(\/|$)/.test(path) ||
+      /^\/groups\/room(\/|$)/.test(path)
+    ) {
+      prefetchAgoraRtc();
+    }
+  }, [location.pathname]);
+
+  // Everyone else: warm RTC SDK after idle so joining later is fast without blocking first paint.
+  useEffect(() => {
+    return scheduleAgoraWarmup({ timeoutMs: 8000 });
+  }, []);
+
   useEffect(() => {
     let resizeTimeout;
     const checkMobile = () => {
@@ -114,11 +133,30 @@ function App() {
     Promise.resolve(typeof hydrate === 'function' ? hydrate() : null).finally(() => {
       syncWithServer();
     });
-    const syncInterval = setInterval(syncWithServer, 30000);
+
+    const SYNC_MS_VISIBLE = 30000;
+    const SYNC_MS_HIDDEN = 120000;
+    let syncTimer = null;
+
+    const scheduleSync = () => {
+      const ms = document.hidden ? SYNC_MS_HIDDEN : SYNC_MS_VISIBLE;
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = setInterval(syncWithServer, ms);
+    };
+
+    scheduleSync();
+
+    const onVisibility = () => {
+      scheduleSync();
+      if (!document.hidden) syncWithServer();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       clearTimeout(resizeTimeout);
       window.removeEventListener('resize', checkMobile);
-      clearInterval(syncInterval);
+      if (syncTimer) clearInterval(syncTimer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [syncWithServer]);
 
@@ -329,6 +367,13 @@ function App() {
     return (
       <Suspense key="chess" fallback={<PageFallback />}>
         <ChessGame />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/call/start' && hasEntered) {
+    return (
+      <Suspense key="call-start" fallback={<PageFallback />}>
+        <StartCallPage />
       </Suspense>
     );
   }

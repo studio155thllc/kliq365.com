@@ -1,21 +1,20 @@
-# KLIQ365 Robots.txt
-# Canonical domain: https://kliq365.com (non-www)
-
 User-agent: *
 Allow: /
-
-# Disallow private/authenticated areas
 Disallow: /admin/
 Disallow: /api/
 Disallow: /settings/
-Disallow: /*.json$
-Disallow: /*?*token=
-Disallow: /*?*auth=
+Disallow: /call/
+Disallow: /live/room/
+Disallow: /groups/room/
+Disallow: /messages/
+Disallow: /notifications/
+Disallow: /profile
+Disallow: /user/
 Disallow: /node_modules/
+Disallow: /*.json$
 
 Sitemap: https://kliq365.com/sitemap.xml
 
-# Block AI training crawlers
 User-agent: GPTBot
 Disallow: /
 

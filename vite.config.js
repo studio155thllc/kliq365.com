@@ -59,7 +59,27 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       sourcemap: false,
-      chunkSizeWarningLimit: 1500,
+      chunkSizeWarningLimit: 2000,
+      /** Faster JS on modern browsers; smaller bundles than ES2015 default */
+      target: 'es2022',
+      cssMinify: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return;
+            if (/[/\\]react(?:-dom)?[/\\]|[/\\]scheduler[/\\]|[/\\]react-router/.test(id)) {
+              return 'vendor-react';
+            }
+            if (id.includes('framer-motion')) return 'vendor-motion';
+            if (id.includes('agora-rtc-sdk-ng')) return 'vendor-agora';
+            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('@radix-ui')) return 'vendor-radix';
+            if (id.includes('recharts')) return 'vendor-charts';
+            if (id.includes('zustand') || id.includes('@tanstack/react-query')) return 'vendor-state';
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

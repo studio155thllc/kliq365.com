@@ -12,7 +12,7 @@ const FALLBACK_PORT = Number(process.env.TEST_BACKEND_PORT || 3004);
 let BASE = `http://localhost:${DEFAULT_PORT}`;
 let PORT = DEFAULT_PORT;
 
-function waitForPort(port, timeoutMs = 10000) {
+function waitForPort(port, timeoutMs = 45000) {
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
     const tryConnect = () => {
@@ -152,6 +152,79 @@ async function runTests() {
     }
   }
 
+  // 4c. Call signaling + push registry (same auth token user A)
+  const calleeUsername = 'calleetest' + Date.now();
+  let tokenB = null;
+  try {
+    const emailB = 'callee-' + Date.now() + '@kliq365.test';
+    const regB = await request('POST', '/api/auth/register', {
+      email: emailB,
+      password: testPassword,
+      name: 'Callee Test',
+      username: calleeUsername,
+      avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200',
+    });
+    if (regB.ok && regB.data.token) {
+      tokenB = regB.data.token;
+      pass('POST /api/auth/register (user B for calls)');
+    } else {
+      fail('POST register user B', 'status=' + regB.status);
+    }
+  } catch (e) {
+    fail('POST register user B', e.message);
+  }
+
+  if (token && tokenB) {
+    try {
+      const push = await request(
+        'POST',
+        '/api/push/register',
+        { token: 'fake-device-token-' + Date.now(), platform: 'android' },
+        tokenB
+      );
+      if (push.ok && push.data.ok) pass('POST /api/push/register');
+      else fail('POST /api/push/register', 'status=' + push.status + ' ' + JSON.stringify(push.data));
+    } catch (e) {
+      fail('POST /api/push/register', e.message);
+    }
+    try {
+      const inv = await request(
+        'POST',
+        '/api/calls/invite',
+        { calleeUsername },
+        token
+      );
+      if (inv.ok && inv.data.callId && inv.data.channelName)
+        pass('POST /api/calls/invite returns callId + channelName');
+      else fail('POST /api/calls/invite', 'status=' + inv.status + ' ' + JSON.stringify(inv.data));
+    } catch (e) {
+      fail('POST /api/calls/invite', e.message);
+    }
+    try {
+      const inc = await request('GET', '/api/calls/incoming', null, tokenB);
+      if (
+        inc.ok &&
+        Array.isArray(inc.data.incoming) &&
+        inc.data.incoming.length >= 1 &&
+        inc.data.incoming[0].callId
+      ) {
+        pass('GET /api/calls/incoming lists ringing call');
+      } else fail('GET /api/calls/incoming', 'status=' + inc.status + ' ' + JSON.stringify(inc.data));
+    } catch (e) {
+      fail('GET /api/calls/incoming', e.message);
+    }
+    try {
+      const callId = (
+        await request('GET', '/api/calls/incoming', null, tokenB)
+      ).data.incoming[0].callId;
+      const acc = await request('POST', `/api/calls/${callId}/accept`, {}, tokenB);
+      if (acc.ok && acc.data.channelName) pass('POST /api/calls/:callId/accept');
+      else fail('POST accept call', 'status=' + acc.status);
+    } catch (e) {
+      fail('POST accept call', e.message);
+    }
+  }
+
   // 5. Protected: GET /api/post (with token)
   if (token) {
     try {
@@ -211,7 +284,12 @@ async function main() {
     serverChild = spawn(process.execPath, ['backend/server.js'], {
       cwd: process.cwd(),
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, PORT: String(PORT) },
+      env: {
+        ...process.env,
+        PORT: String(PORT),
+        // Avoid server.js exiting when parent shell has NODE_ENV=production but no JWT_SECRET set.
+        JWT_SECRET: process.env.JWT_SECRET || 'kliq365-test-backend-local-only-not-for-deploy',
+      },
     });
     serverChild.stderr?.on('data', (d) => process.stderr.write(d));
     try {

@@ -7,6 +7,7 @@ import { PLACEHOLDER_AVATAR } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 import { apiClient } from '@/api/standaloneClient';
 import { putUser } from '@/data/kliq365Db';
+import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadRegistrationPhoto } from '@/utils/upload';
 
 const ACCEPT_PHOTO = 'image/jpeg,image/png,image/webp,image/gif';
@@ -68,8 +69,8 @@ export default function Register({ onRegisterSuccess }) {
       e.target.value = '';
       return;
     }
-    if (f.size > 4 * 1024 * 1024) {
-      setError('Image must be under 4 MB.');
+    if (f.size > PROFILE_PHOTO_MAX_BYTES) {
+      setError(`Image must be under ${PROFILE_PHOTO_MAX_MB} MB.`);
       e.target.value = '';
       return;
     }
@@ -282,7 +283,7 @@ export default function Register({ onRegisterSuccess }) {
                     {photoFile ? 'Change photo' : 'Choose photo'}
                   </button>
                   <p className="text-xs text-gray-500 dark:text-[#6b7280] mt-2">
-                    Required for new accounts. JPEG, PNG, WebP, or GIF · max 4 MB
+                    Required for new accounts. JPEG, PNG, WebP, or GIF · max {PROFILE_PHOTO_MAX_MB} MB
                   </p>
                 </div>
               </div>

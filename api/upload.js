@@ -14,7 +14,8 @@ function parseForm(req) {
   return new Promise((resolve, reject) => {
     const form = formidable({
       uploadDir: os.tmpdir(),
-      maxFileSize: 4 * 1024 * 1024, // 4 MB to stay under Vercel limit
+      // Match src/constants/profileUpload.js — raise Vercel function memory/body limit if uploads fail with 413.
+      maxFileSize: 15 * 1024 * 1024,
       keepExtensions: true,
     });
     form.parse(req, (err, fields, files) => {
