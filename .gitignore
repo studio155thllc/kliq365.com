@@ -59,3 +59,9 @@ ios/*.xcodeproj/project.xcworkspace/xcuserdata/
 .DS_Store
 
 .vercel
+
+# Local scratch / HTTP debug dumps (repo root — do not commit)
+/body.txt
+/hdr.txt
+/resp.txt
+.tmp-*
