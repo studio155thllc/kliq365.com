@@ -60,10 +60,10 @@ ios/*.xcodeproj/project.xcworkspace/xcuserdata/
 
 .vercel
 
-# Local scratch / HTTP debug dumps (do not commit)
-body.txt
-hdr.txt
-resp.txt
+# Local scratch / HTTP debug dumps (repo root — do not commit)
+/body.txt
+/hdr.txt
+/resp.txt
 .tmp-*
 
 # Local diligence memo exports / tooling (do not commit)
