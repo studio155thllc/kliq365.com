@@ -67,6 +67,6 @@ ios/*.xcodeproj/project.xcworkspace/xcuserdata/
 .tmp-*
 
 # Local diligence memo exports / tooling (do not commit)
-docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.md
-docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.pdf
-scripts/export_memo_pdf.py
+/docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.md
+/docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.pdf
+/scripts/export_memo_pdf.py
