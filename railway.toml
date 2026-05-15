@@ -3,8 +3,9 @@
 
 [build]
 builder = "nixpacks"
-# Install dependencies only (skip `vite build`); the hosted API does not need the SPA bundle on Railway.
-buildCommand = "npm ci"
+# Nixpacks already runs `npm ci` in the install phase. Do NOT set buildCommand to `npm ci` again (EBUSY on node_modules/.cache).
+# Skip `npm run build` (Vite SPA) — this service is API-only.
+buildCommand = "true"
 
 [deploy]
 startCommand = "node backend/server.js"
