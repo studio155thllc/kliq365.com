@@ -35,12 +35,25 @@ app.use(compression({ threshold: 2048 }));
 const PORT = process.env.PORT || 3001;
 const isProduction = process.env.NODE_ENV === 'production';
 const DEFAULT_JWT_SECRET = 'your-secret-key-change-this-in-production';
-const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
+/** Railway sets this when the service runs on their platform (used for safe bootstrapping only). */
+const runningOnRailway = Boolean(process.env.RAILWAY_PROJECT_ID || process.env.RAILWAY_ENVIRONMENT);
 
-if (isProduction && JWT_SECRET === DEFAULT_JWT_SECRET) {
-  console.error('❌ Production requires a strong JWT_SECRET. Set JWT_SECRET in the environment and restart.');
-  process.exit(1);
+if (
+  isProduction &&
+  (!process.env.JWT_SECRET || process.env.JWT_SECRET === DEFAULT_JWT_SECRET)
+) {
+  if (runningOnRailway) {
+    process.env.JWT_SECRET = crypto.randomBytes(32).toString('base64url');
+    console.warn(
+      '⚠️ Railway: JWT_SECRET was missing or still the dev default. Generated an ephemeral secret for this process. Add a stable JWT_SECRET in Railway → Variables so logins survive restarts and redeploys.',
+    );
+  } else {
+    console.error('❌ Production requires a strong JWT_SECRET. Set JWT_SECRET in the environment and restart.');
+    process.exit(1);
+  }
 }
+
+const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
 
 // Create uploads directory
 const uploadsDir = path.join(__dirname, 'uploads');
@@ -1094,8 +1107,11 @@ async function seedUsersIfEmpty() {
     }
   };
 
-  const server = app.listen(PORT, () => {
-    console.log(`🚀 KLIQ365 backend running on http://localhost:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`);
+  const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
+  const server = app.listen(PORT, listenHost, () => {
+    console.log(
+      `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
+    );
     console.log(`📁 Uploads: ${uploadsDir}`);
     console.log(`👥 Users: ${db.users.length}`);
   });

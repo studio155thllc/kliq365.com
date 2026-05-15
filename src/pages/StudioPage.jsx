@@ -18,6 +18,7 @@ import {
   Shield,
   Zap,
   Heart,
+  Radio,
 } from 'lucide-react';
 
 const STUDIO_SECTIONS = [
@@ -27,6 +28,7 @@ const STUDIO_SECTIONS = [
     items: [
       { icon: Video, label: 'KliqTube Hub', path: '/kliqtube', desc: 'Upload and manage videos' },
       { icon: Music, label: 'Music', path: '/studio/music', desc: 'Audio collections' },
+      { icon: Radio, label: 'Kliq Radio', path: '/radio', desc: 'Personalized stations — AI-style discovery (MVP)' },
       { icon: Image, label: 'Art & Photography', path: '/collections', desc: 'Curate your work' },
       { icon: BookOpen, label: 'My Collections', path: '/collections', desc: 'Saved videos, music, art' },
     ],

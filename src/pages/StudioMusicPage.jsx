@@ -86,6 +86,12 @@ export default function StudioMusicPage() {
                   Explore KliqTube
                 </Link>
                 <Link
+                  to="/radio"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/10 font-semibold hover:bg-white/15 border border-white/10"
+                >
+                  Kliq Radio
+                </Link>
+                <Link
                   to="/collections"
                   className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/10 font-semibold hover:bg-white/15 border border-white/10"
                 >

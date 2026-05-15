@@ -19,11 +19,29 @@ function dedupeMetaByName(name) {
   metas.slice(1).forEach((node) => node.remove());
 }
 
+function dedupeMetaByProperty(property) {
+  if (typeof document === 'undefined') return;
+  const metas = Array.from(document.querySelectorAll(`meta[property="${property}"]`));
+  if (metas.length <= 1) return;
+  metas.slice(1).forEach((node) => node.remove());
+}
+
+function dedupeLinkRel(rel) {
+  if (typeof document === 'undefined') return;
+  const links = Array.from(document.querySelectorAll(`link[rel="${rel}"]`));
+  if (links.length <= 1) return;
+  links.slice(1).forEach((node) => node.remove());
+}
+
 // Suppress non-critical removeChild DOM cleanup errors
 if (typeof window !== 'undefined') {
-  // Keep one crawl-safe description/twitter description tag before Helmet updates.
+  // One tag each — Helmet owns SEO after hydration (avoids Sitechecker "multiple canonical" / OG mismatch).
   dedupeMetaByName('description');
   dedupeMetaByName('twitter:description');
+  dedupeMetaByName('robots');
+  dedupeMetaByProperty('og:url');
+  dedupeMetaByProperty('og:title');
+  dedupeLinkRel('canonical');
 
   // Patch Node.removeChild to gracefully handle already-removed nodes
   const originalRemoveChild = Node.prototype.removeChild;

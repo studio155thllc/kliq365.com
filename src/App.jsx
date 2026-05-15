@@ -17,6 +17,7 @@ const GamesHub = lazy(() => import('./pages/GamesHub'));
 const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
 const StudioPage = lazy(() => import('./pages/StudioPage'));
 const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
+const KliqRadioPage = lazy(() => import('./pages/KliqRadioPage'));
 const StudioSectionPage = lazy(() => import('./pages/StudioSectionPage'));
 const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
 const KliqProPage = lazy(() => import('./pages/KliqProPage'));
@@ -324,6 +325,13 @@ function App() {
     return (
       <Suspense key="studio" fallback={<PageFallback />}>
         <StudioPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/radio' && hasEntered) {
+    return (
+      <Suspense key="kliq-radio" fallback={<PageFallback />}>
+        <KliqRadioPage />
       </Suspense>
     );
   }

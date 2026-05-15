@@ -28,7 +28,7 @@ export async function proxyApi(req, res, apiPath) {
   if (!base) {
     return res.status(503).json({
       message:
-        'Sign-in service is not configured. In Vercel → Settings → Environment Variables, set KLIQ365_BACKEND_URL to your API origin (e.g. https://api.example.com) where Express serves /api/auth/*.',
+        'Sign-in service is not configured. On Vercel: Project → Settings → Environment Variables → add KLIQ365_BACKEND_URL (e.g. your Railway URL https://YOUR-SERVICE.up.railway.app with no trailing slash). Enable it for Production, save, then Redeploy. Or set VITE_API_URL at build time to point the browser straight at your API (see .env.example).',
     });
   }
 

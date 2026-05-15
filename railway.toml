@@ -1,0 +1,13 @@
+# Railway config-as-code: https://docs.railway.app/reference/config-as-code
+# API: `npm start` / `node backend/server.js`. Do not run `npm run start:spa` (Vite preview) on Railway.
+
+[build]
+builder = "nixpacks"
+# Install dependencies only (skip `vite build`); the hosted API does not need the SPA bundle on Railway.
+buildCommand = "npm ci"
+
+[deploy]
+startCommand = "node backend/server.js"
+healthcheckPath = "/api/health"
+healthcheckTimeout = 300
+restartPolicyType = "ON_FAILURE"

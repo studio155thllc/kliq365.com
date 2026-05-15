@@ -24,6 +24,7 @@ const EXACT_INDEXABLE_PATHS = new Set([
   '/kliqtube',
   '/studio',
   '/studio/music',
+  '/radio',
   '/collections',
   '/kliq-pro',
   '/dating',
@@ -93,3 +94,14 @@ export function getCanonicalPath(pathname) {
 export function getCanonicalUrl(pathname) {
   return `${ORIGIN}${getCanonicalPath(pathname)}`;
 }
+
+/** Static marketing/app paths for sitemap.xml (excludes dynamic /blog/:slug — add via blog slugs). */
+export function getIndexableStaticPaths() {
+  return [...EXACT_INDEXABLE_PATHS].sort((a, b) => {
+    if (a === '/') return -1;
+    if (b === '/') return 1;
+    return a.localeCompare(b);
+  });
+}
+
+export { ORIGIN };
