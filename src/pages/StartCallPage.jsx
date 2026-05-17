@@ -1,15 +1,19 @@
 /**
- * Start a 1:1 call — sends signaling invite + opens the shared Agora room for the caller.
+ * Start a 1:1 call — signaling invite when possible, or shared room by username.
  */
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Phone, ArrowLeft } from 'lucide-react';
 import { inviteCall } from '@/lib/callsApi';
+import { useSyncStore } from '@/store/syncStore';
 import { Button } from '@/components/ui/button';
 
 export default function StartCallPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const user = useSyncStore((s) => s.user);
+  const realUsers = useSyncStore((s) => s.realUsers) || [];
+  const resolveProfileByUsername = useSyncStore((s) => s.resolveProfileByUsername);
   const [username, setUsername] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -26,11 +30,34 @@ export default function StartCallPage() {
       setError('Enter a username.');
       return;
     }
+    if (user?.username && u.toLowerCase() === String(user.username).toLowerCase()) {
+      setError('You cannot call yourself.');
+      return;
+    }
     setError('');
     setLoading(true);
     try {
-      const data = await inviteCall({ calleeUsername: u });
+      const localMatch = realUsers.find(
+        (ru) => (ru.username || '').toLowerCase() === u.toLowerCase(),
+      );
+      if (!localMatch) {
+        await resolveProfileByUsername(u).catch(() => {});
+      }
+      const refreshed = useSyncStore.getState().realUsers || [];
+      const match =
+        refreshed.find((ru) => (ru.username || '').toLowerCase() === u.toLowerCase()) ||
+        localMatch;
+
+      const data = await inviteCall({
+        calleeUsername: u,
+        calleeUserId: match?.id,
+        callerId: user?.id,
+      });
       const ch = data.channelName || '';
+      if (!ch) {
+        setError('Could not create a call room. Try again.');
+        return;
+      }
       navigate(`/call/${encodeURIComponent(ch)}`);
     } catch (err) {
       setError(err.message || 'Could not start call');
@@ -58,7 +85,8 @@ export default function StartCallPage() {
         </div>
         <h1 className="text-2xl font-bold text-center mb-2">Call someone</h1>
         <p className="text-gray-400 text-center text-sm mb-8">
-          Enter their Kliq365 username. They get a notification (mobile) and can accept from this app.
+          Enter their Kliq365 username. If they have the app open, they can get a ring notification;
+          otherwise share the room link after you join.
         </p>
         <form onSubmit={submit} className="w-full space-y-4">
           <label className="block text-sm text-gray-400" htmlFor="callee-username">
@@ -73,7 +101,11 @@ export default function StartCallPage() {
             placeholder="@friend"
             className="w-full rounded-xl bg-white/10 border border-white/15 px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && (
+            <p className="text-sm text-red-400" role="alert">
+              {error}
+            </p>
+          )}
           <Button
             type="submit"
             disabled={loading}

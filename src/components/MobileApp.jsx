@@ -5,7 +5,7 @@ import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
   Video, Gift, Eye, Share2, Volume2, VolumeX,
-  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone, Radio
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
@@ -319,6 +319,10 @@ const MobileApp = () => {
                 key={story.id}
                 className="flex flex-col items-center gap-1.5 flex-shrink-0"
                 onClick={() => {
+                  if (story.isLive && story.username) {
+                    navigate(`/live/room/${encodeURIComponent(story.username)}`);
+                    return;
+                  }
                   if (profileUrl) navigate(profileUrl);
                   else if (!story.isOwn || story.hasStory) {
                     setActiveStory(story);
@@ -454,35 +458,6 @@ const MobileApp = () => {
               </motion.div>
             );
           })}
-          <footer className="px-4 pt-8 pb-28">
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]" style={{ color: theme.textMuted }}>
-              <Link to="/privacy" className="hover:underline" style={{ color: theme.textMuted }}>Privacy</Link>
-              <span>·</span>
-              <Link to="/consumer-health-privacy" className="hover:underline" style={{ color: theme.textMuted }}>Consumer Health Privacy</Link>
-              <span>·</span>
-              <Link to="/terms" className="hover:underline" style={{ color: theme.textMuted }}>Terms</Link>
-              <span>·</span>
-              <Link to="/copyright" className="hover:underline" style={{ color: theme.textMuted }}>Copyright</Link>
-              <span>·</span>
-              <Link to="/community" className="hover:underline" style={{ color: theme.textMuted }}>Community</Link>
-              <span>·</span>
-              <Link to="/help" className="hover:underline" style={{ color: theme.textMuted }}>Help</Link>
-              <span>·</span>
-              <Link to="/careers" className="hover:underline" style={{ color: theme.textMuted }}>Careers</Link>
-              <span>·</span>
-              <Link to="/advertising" className="hover:underline" style={{ color: theme.textMuted }}>Advertising</Link>
-              <span>·</span>
-              <Link to="/ad-choices" className="hover:underline" style={{ color: theme.textMuted }}>Ad Choices</Link>
-              <span>·</span>
-              <Link to="/cookies" className="hover:underline" style={{ color: theme.textMuted }}>Cookies</Link>
-              <span>·</span>
-              <Link to="/appeals" className="hover:underline" style={{ color: theme.textMuted }}>Appeals</Link>
-              <span>·</span>
-              <Link to="/accessibility" className="hover:underline" style={{ color: theme.textMuted }}>Accessibility</Link>
-              <span>·</span>
-              <Link to="/more" className="hover:underline" style={{ color: theme.textMuted }}>More</Link>
-            </div>
-          </footer>
         </div>
       </div>
     </div>
@@ -860,7 +835,7 @@ const MobileApp = () => {
             <p className="text-sm" style={{ color: theme.textMuted }}>Tap Edit Profile to add your bio</p>
           )}
         </div>
-        <div className="flex gap-2 mb-4">
+        <div className="flex gap-2 mb-3">
           <motion.button
             onClick={() => setShowEditProfile(true)}
             className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white"
@@ -877,6 +852,18 @@ const MobileApp = () => {
             Share Profile
           </motion.button>
         </div>
+        <motion.button
+          type="button"
+          onClick={() =>
+            navigate(`/live/room/${encodeURIComponent(user?.username || 'my-stream')}`)
+          }
+          className="w-full mb-4 py-2.5 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2"
+          style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}
+          whileTap={{ scale: 0.95 }}
+        >
+          <Radio className="w-4 h-4" />
+          Go Live
+        </motion.button>
         <motion.button
           onClick={() => {
             if (typeof logout === 'function') logout();
@@ -899,7 +886,7 @@ const MobileApp = () => {
         <button className="flex-1 py-3 flex justify-center"><Film className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
         <button className="flex-1 py-3 flex justify-center"><Bookmark className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
       </div>
-      <div className="grid grid-cols-3 gap-0.5 pb-24">
+      <div className="grid grid-cols-3 gap-0.5 pb-8">
         {(feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name))).length > 0
           ? feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name)).map((post) => (
             <div key={post.id} className="aspect-square">
@@ -918,6 +905,13 @@ const MobileApp = () => {
             </div>
           ))}
       </div>
+      <p className="px-4 py-4 pb-28 text-center text-[11px]" style={{ color: theme.textMuted }}>
+        <Link to="/privacy" className="hover:underline">Privacy</Link>
+        {' · '}
+        <Link to="/terms" className="hover:underline">Terms</Link>
+        {' · '}
+        <Link to="/help" className="hover:underline">Help</Link>
+      </p>
     </div>
   );
 

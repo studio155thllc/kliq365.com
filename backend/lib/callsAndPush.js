@@ -26,6 +26,18 @@ function pruneExpired() {
   }
 }
 
+function buildDeterministicCallChannel(callerId, calleeKey) {
+  const a = String(callerId || 'u')
+    .replace(/\W/g, '')
+    .slice(0, 16);
+  const b = String(calleeKey || 'room')
+    .toLowerCase()
+    .replace(/^@/, '')
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 32);
+  return `kliq-${a}-${b}`.slice(0, 64);
+}
+
 function createInvite({ callerId, callerName, calleeId, channelName: preferredChannel }) {
   pruneExpired();
   const callId = crypto.randomUUID();
@@ -198,6 +210,7 @@ async function notifyIncomingCall(calleeUserId, { callerName, channelName, callI
 }
 
 module.exports = {
+  buildDeterministicCallChannel,
   createInvite,
   getIncomingForCallee,
   getCall,

@@ -752,13 +752,31 @@ app.post('/api/calls/invite', authMiddleware, async (req, res) => {
     } else if (calleeUsername) {
       callee = await findUserDocByUsername(calleeUsername);
     }
+    const callerName = req.user.name || req.user.full_name || req.user.username || 'Someone';
+    const calleeKey = String(calleeUsername || callee?.username || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, '');
+
     if (!callee) {
-      return res.status(404).json({ message: 'Callee not found' });
+      if (!calleeKey) {
+        return res.status(400).json({ message: 'Username required' });
+      }
+      const roomChannel =
+        channelName && String(channelName).trim()
+          ? String(channelName).trim().slice(0, 128)
+          : callsAndPush.buildDeterministicCallChannel(req.user.id, calleeKey);
+      return res.json({
+        callId: null,
+        channelName: roomChannel,
+        callee: { id: null, username: calleeKey },
+        push: { sent: 0, skipped: 'callee_not_registered' },
+        inviteOnly: true,
+      });
     }
     if (callee.id === req.user.id) {
       return res.status(400).json({ message: 'Cannot call yourself' });
     }
-    const callerName = req.user.name || req.user.full_name || req.user.username || 'Someone';
     const invite = callsAndPush.createInvite({
       callerId: req.user.id,
       callerName,
