@@ -18,10 +18,6 @@
       "destination": "/api/k365-proxy?path=push/:path*"
     },
     {
-      "source": "/api/users",
-      "destination": "/api/k365-proxy?path=users"
-    },
-    {
       "source": "/api/follow",
       "destination": "/api/k365-proxy?path=follow"
     },

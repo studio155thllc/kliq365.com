@@ -2,8 +2,40 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
-import { fetchPostEntities } from '@/api/postsApi';
+import { fetchPostEntities, fetchUsersList, createPostEntity } from '@/api/postsApi';
 import { getApiBaseUrl } from '@/api/standaloneClient';
+import { queryClientInstance } from '@/lib/query-client';
+
+const FEED_PAGE_SIZE = 20;
+
+/** Dedupe posts by id, prefer first occurrence (remote usually listed first). */
+function dedupePostsById(list) {
+  const seen = new Set();
+  const out = [];
+  for (const p of list) {
+    if (!p || p.id == null) continue;
+    const id = String(p.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(p);
+  }
+  return out;
+}
+
+function isRemoteApiEnabled() {
+  const explicitlyOff = import.meta.env?.VITE_REMOTE_API_ENABLED === 'false';
+  const explicitlyOn = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
+  const apiUrl = import.meta.env?.VITE_API_URL;
+  const hasExplicitApiUrl = typeof apiUrl === 'string' && apiUrl.trim().length > 0;
+  const isProdBuild = import.meta.env.PROD === true;
+  return (
+    !explicitlyOff &&
+    (explicitlyOn || hasExplicitApiUrl || import.meta.env.DEV === true || isProdBuild)
+  );
+}
+
+/** Single in-flight sync so App interval + hydrate + React Query don't double-fetch. */
+let syncInFlight = null;
 
 /** Map Mongo/API post shape → feed shape (DesktopApp / MobileApp expect `user`, `createdAt`, `media[]`). */
 function normalizeApiPostForFeed(p) {
@@ -123,7 +155,12 @@ export const useSyncStore = create(
 
       // Remote posts from backend API (not persisted)
       remotePosts: [],
-      
+      /** Cursor for next feed page (ISO created_at); null when exhausted / unknown */
+      feedNextCursor: null,
+      feedHasMore: false,
+      feedLoading: false,
+      feedLoadingMore: false,
+
       // Stories data
       stories: [],
       
@@ -273,13 +310,8 @@ export const useSyncStore = create(
         if (inList || isSelf) return true;
         if (typeof window === 'undefined') return false;
         try {
-          const apiBase = getApiBaseUrl();
-          if (!apiBase) return false;
-          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
-          if (!res.ok) return false;
-          const list = await res.json().catch(() => []);
-          const arr = Array.isArray(list) ? list : [];
-          const found = arr.find((u) => (u.username || '').toLowerCase() === un);
+          const list = await fetchUsersList();
+          const found = list.find((u) => (u.username || '').toLowerCase() === un);
           if (!found) return false;
           const mapped = mapApiUserToSync(found);
           if (mapped) get().addRealUser(mapped);
@@ -293,7 +325,120 @@ export const useSyncStore = create(
         posts: [post, ...state.posts] 
       })),
 
-      setRemotePosts: (remotePosts) => set({ remotePosts }),
+      /**
+       * Optimistic local add + optional backend POST (when authenticated).
+       * Returns the local post; remote id may differ after sync.
+       */
+      publishPost: async (post) => {
+        const local = {
+          ...post,
+          id: post.id || `post-${Date.now()}`,
+          createdAt: post.createdAt || Date.now(),
+        };
+        set((state) => ({ posts: [local, ...state.posts] }));
+        try {
+          if (typeof localStorage !== 'undefined' && localStorage.getItem('auth_token')) {
+            const created = await createPostEntity({
+              content: local.content || '',
+              media: Array.isArray(local.media) ? local.media : [],
+              visibility: local.visibility || 'public',
+            });
+            const normalized = normalizeApiPostForFeed(created);
+            if (normalized) {
+              set((state) => ({
+                posts: state.posts.filter((p) => p.id !== local.id),
+                remotePosts: dedupePostsById([normalized, ...(state.remotePosts || [])]),
+              }));
+              queryClientInstance.setQueryData(['feed', 'posts'], (old) => {
+                if (!old?.pages?.length) {
+                  return {
+                    pages: [{ posts: [created], nextCursor: null }],
+                    pageParams: [null],
+                  };
+                }
+                const pages = old.pages.map((page, i) =>
+                  i === 0
+                    ? { ...page, posts: [created, ...(page.posts || [])] }
+                    : page
+                );
+                return { ...old, pages };
+              });
+              return normalized;
+            }
+          }
+        } catch (err) {
+          console.warn('publishPost: remote create failed, kept local', err?.message || err);
+        }
+        return local;
+      },
+
+      setRemotePosts: (remotePosts) =>
+        set({ remotePosts: dedupePostsById(remotePosts || []) }),
+
+      applyUsersFromApi: (list) => {
+        const arr = Array.isArray(list) ? list : [];
+        const incoming = arr.map(mapApiUserToSync).filter(Boolean);
+        if (!incoming.length) return;
+        set((state) => ({
+          realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
+        }));
+      },
+
+      /** First page (replace). Used by sync + React Query. */
+      applyFeedPage: (rawPosts, nextCursor, { append = false } = {}) => {
+        const normalized = (rawPosts || []).map(normalizeApiPostForFeed).filter(Boolean);
+        set((state) => {
+          const merged = append
+            ? dedupePostsById([...(state.remotePosts || []), ...normalized])
+            : dedupePostsById(normalized);
+          return {
+            remotePosts: merged,
+            feedNextCursor: nextCursor || null,
+            feedHasMore: Boolean(nextCursor),
+            feedLoading: false,
+            feedLoadingMore: false,
+          };
+        });
+      },
+
+      loadMoreRemotePosts: async () => {
+        if (!isRemoteApiEnabled()) return false;
+        const { feedNextCursor, feedHasMore, feedLoadingMore, feedLoading } = get();
+        if (!feedHasMore || !feedNextCursor || feedLoadingMore || feedLoading) return false;
+        set({ feedLoadingMore: true });
+        const cursor = feedNextCursor;
+        try {
+          const data = await fetchPostEntities({
+            limit: FEED_PAGE_SIZE,
+            cursor,
+          });
+          const raw = Array.isArray(data?.posts)
+            ? data.posts
+            : Array.isArray(data?.items)
+              ? data.items
+              : [];
+          const nextCursor = data?.nextCursor || null;
+          get().applyFeedPage(raw, nextCursor, { append: true });
+          // Keep React Query infinite cache aligned so remounts don't drop pages
+          queryClientInstance.setQueryData(['feed', 'posts'], (old) => {
+            if (!old?.pages) {
+              return {
+                pages: [{ posts: raw, nextCursor }],
+                pageParams: [cursor],
+              };
+            }
+            return {
+              pages: [...old.pages, { posts: raw, nextCursor }],
+              pageParams: [...(old.pageParams || []), cursor],
+            };
+          });
+          return true;
+        } catch (err) {
+          set({ feedLoadingMore: false });
+          console.warn('loadMoreRemotePosts:', err?.message || err);
+          return false;
+        }
+      },
       
       updatePost: (postId, updates) => set((state) => ({
         posts: state.posts.map(p => 
@@ -459,56 +604,60 @@ export const useSyncStore = create(
         profileShowcase: { ...state.profileShowcase, showcase_enabled: enabled }
       })),
       
-      // Sync with server – remote posts + public user directory when API is available
+      // Sync with server – one posts page + users in parallel; deduped in-flight.
       syncWithServer: async () => {
-        const explicitlyOff = import.meta.env?.VITE_REMOTE_API_ENABLED === 'false';
-        const explicitlyOn = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
-        const apiUrl = import.meta.env?.VITE_API_URL;
-        const hasExplicitApiUrl = typeof apiUrl === 'string' && apiUrl.trim().length > 0;
-        const isProdBuild = import.meta.env.PROD === true;
-        // Same-origin /api (Vite proxy, Vercel serverless, or external API URL). Production builds sync unless explicitly disabled.
-        const API_ENABLED =
-          !explicitlyOff &&
-          (explicitlyOn || hasExplicitApiUrl || import.meta.env.DEV === true || isProdBuild);
-        if (!API_ENABLED) {
+        if (!isRemoteApiEnabled()) return true;
+        if (syncInFlight) return syncInFlight;
+
+        syncInFlight = (async () => {
+          set({ feedLoading: true });
+          const postsPromise = fetchPostEntities({ limit: FEED_PAGE_SIZE })
+            .then((data) => {
+              const raw = Array.isArray(data?.posts)
+                ? data.posts
+                : Array.isArray(data?.items)
+                  ? data.items
+                  : [];
+              get().applyFeedPage(raw, data?.nextCursor || null, { append: false });
+            })
+            .catch((err) => {
+              set({ feedLoading: false });
+              const status = err?.status;
+              const message = err?.message || String(err) || '';
+              if (
+                status !== 503 &&
+                status !== 0 &&
+                !message.includes('CORS') &&
+                !message.includes('Failed to fetch')
+              ) {
+                console.warn('Sync posts:', message);
+              }
+            });
+
+          const usersPromise = (async () => {
+            try {
+              if (typeof window === 'undefined') return;
+              const apiBase = getApiBaseUrl();
+              if (!apiBase && !import.meta.env.PROD) return;
+              const list = await fetchUsersList();
+              const incoming = list.map(mapApiUserToSync).filter(Boolean);
+              if (incoming.length) {
+                set((state) => ({
+                  realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
+                }));
+              }
+            } catch (_) {
+              /* optional — static deploys / missing backend */
+            }
+          })();
+
+          await Promise.all([postsPromise, usersPromise]);
           return true;
-        }
+        })().finally(() => {
+          syncInFlight = null;
+        });
 
-        try {
-          const data = await fetchPostEntities();
-          const raw = Array.isArray(data?.posts)
-            ? data.posts
-            : Array.isArray(data?.items)
-              ? data.items
-              : [];
-          const normalized = raw.map(normalizeApiPostForFeed).filter(Boolean);
-          set({ remotePosts: normalized });
-        } catch (err) {
-          const status = err?.status;
-          const message = err?.message || String(err) || '';
-          if (status !== 503 && status !== 0 && !message.includes('CORS') && !message.includes('Failed to fetch')) {
-            console.warn('Sync:', message);
-          }
-        }
-
-        try {
-          if (typeof window === 'undefined') return true;
-          const apiBase = getApiBaseUrl();
-          if (!apiBase) return true;
-          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
-          if (!res.ok) return true;
-          const list = await res.json().catch(() => []);
-          const arr = Array.isArray(list) ? list : [];
-          const incoming = arr.map(mapApiUserToSync).filter(Boolean);
-          if (incoming.length) {
-            set((state) => ({
-              realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
-            }));
-          }
-        } catch (_) {
-          /* optional — static deploys have no /api */
-        }
-        return true;
+        return syncInFlight;
       },
 
       /** Restore active session into syncStore when `auth_token` exists. */
@@ -539,8 +688,16 @@ export const useSyncStore = create(
       version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
-        const { remotePosts, sessionStats, ...rest } = state;
-        return rest; // Don't persist remote posts or session stats
+        const {
+          remotePosts,
+          sessionStats,
+          feedNextCursor,
+          feedHasMore,
+          feedLoading,
+          feedLoadingMore,
+          ...rest
+        } = state;
+        return rest; // Don't persist remote feed or session stats
       },
       migrate: (persistedState, version) => {
         if (!persistedState) return undefined;

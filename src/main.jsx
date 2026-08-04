@@ -2,12 +2,15 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { migrateDataToDb } from './data/migrateToDb';
 import ErrorBoundary from './components/ErrorBoundary';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { ThemeSync } from './components/ThemeSync';
+import { queryClientInstance } from './lib/query-client';
+import RemoteDataBridge from './components/RemoteDataBridge';
 import App from './App';
 import IncomingCallsShell from './components/call/IncomingCallsShell';
 import './index.css';
@@ -167,16 +170,19 @@ requestAnimationFrame(() => {
   root.render(
     <ErrorBoundary>
       <HelmetProvider>
-        <BrowserRouter>
-          <>
-            <ThemeSync />
-            <IncomingCallsShell />
-            <App />
-            <CookieConsentBanner />
-            <Analytics />
-            <SpeedInsights />
-          </>
-        </BrowserRouter>
+        <QueryClientProvider client={queryClientInstance}>
+          <BrowserRouter>
+            <>
+              <ThemeSync />
+              <RemoteDataBridge />
+              <IncomingCallsShell />
+              <App />
+              <CookieConsentBanner />
+              <Analytics />
+              <SpeedInsights />
+            </>
+          </BrowserRouter>
+        </QueryClientProvider>
       </HelmetProvider>
     </ErrorBoundary>
   );

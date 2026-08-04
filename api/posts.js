@@ -1,26 +1,12 @@
-// Public posts API for KLIQ365.
-// Simple stub that returns an empty list until a real backend is wired up.
+/**
+ * Proxy /api/posts → Express backend (replaces empty stub that blocked the real feed).
+ */
+import { proxyApi, corsHeaders } from './_lib/proxyBackend.js';
 
-export default function handler(req, res) {
-  // Basic CORS headers – public, no credentials
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, X-Requested-With'
-  );
-  res.setHeader('Access-Control-Max-Age', '86400');
-
+export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
-    // Preflight success
-    return res.status(200).end();
+    corsHeaders(res);
+    return res.status(204).end();
   }
-
-  if (req.method === 'GET') {
-    // Temporary stub response – just an empty list
-    return res.status(200).json({ posts: [] });
-  }
-
-  return res.status(405).json({ error: 'Method not allowed' });
+  await proxyApi(req, res, '/posts');
 }
-

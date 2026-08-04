@@ -13,6 +13,8 @@ import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import SEOEnhanced from '@/components/SEOEnhanced';
+import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
+import { MobileLegalFooter, MOBILE_LEGAL_FOOTER_HEIGHT_PX } from './MobileLegalFooter';
 
 const pathToPage = (path) => {
   const p = (path || '').replace(/^\//, '');
@@ -71,6 +73,10 @@ const MobileApp = () => {
   const posts = useSyncStore((state) => state.posts);
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
   const addPost = useSyncStore((state) => state.addPost);
+  const publishPost = useSyncStore((state) => state.publishPost);
+  const loadMoreRemotePosts = useSyncStore((state) => state.loadMoreRemotePosts);
+  const feedHasMore = useSyncStore((state) => state.feedHasMore);
+  const feedLoadingMore = useSyncStore((state) => state.feedLoadingMore);
   const updatePost = useSyncStore((state) => state.updatePost);
   const notifications = useSyncStore((state) => state.notifications) || [];
   const settings = useSyncStore((state) => state.settings) || {};
@@ -308,7 +314,7 @@ const MobileApp = () => {
         })()}
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-hide">
+      <div className="flex-1 overflow-y-auto scrollbar-hide pb-36">
         <div className="px-4 py-3">
           <div className="flex gap-3 overflow-x-auto scrollbar-hide">
             {stories.map((story) => {
@@ -352,7 +358,7 @@ const MobileApp = () => {
           </div>
         </div>
 
-        <div className="pb-24">
+        <div className="pb-8">
           {feedPosts.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <div className="w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))' }}>
@@ -362,7 +368,16 @@ const MobileApp = () => {
               <p className="text-sm mb-6 max-w-[260px] mx-auto" style={{ color: theme.textSecondary }}>Post something or follow people to see their posts here.</p>
               <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
             </div>
-          ) : feedPosts.map((post, index) => {
+          ) : (
+            <VirtualizedFeed
+              items={feedPosts}
+              estimatedItemHeight={520}
+              hasMore={feedHasMore}
+              loadingMore={feedLoadingMore}
+              onEndReached={() => {
+                if (feedHasMore && !feedLoadingMore) loadMoreRemotePosts?.();
+              }}
+              renderItem={(post, index) => {
             const isLiked = likedPosts.has(post.id);
             const isSaved = savedPosts.has(post.id);
             return (
@@ -371,7 +386,7 @@ const MobileApp = () => {
                 className="mb-4 px-3"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
+                transition={{ delay: Math.min(index, 6) * 0.05 }}
               >
                 <div className="p-[1px] rounded-3xl bg-gradient-to-br from-indigo-500/40 via-purple-500/30 to-pink-500/40 shadow-[0_12px_35px_rgba(15,23,42,0.7)]">
                   <div className="rounded-[1.4rem]" style={{ background: theme.bgSecondary, border: `1px solid ${theme.border}` }}>
@@ -457,7 +472,22 @@ const MobileApp = () => {
                 </div>
               </motion.div>
             );
-          })}
+          }}
+            />
+          )}
+          {feedHasMore && (
+            <div className="px-6 pb-6 flex justify-center">
+              <button
+                type="button"
+                disabled={feedLoadingMore}
+                onClick={() => loadMoreRemotePosts?.()}
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
+                style={{ background: theme.bgSecondary, color: theme.text, border: `1px solid ${theme.border}` }}
+              >
+                {feedLoadingMore ? 'Loading…' : 'Load more'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -729,7 +759,7 @@ const MobileApp = () => {
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-1 pb-24 scrollbar-hide">
+        <div className="flex-1 overflow-y-auto px-1 pb-36 scrollbar-hide">
           {/* Featured hero cards - MySpace style */}
           {contentTab === 'Featured' && discoverUsers.length === 0 && (
             <div className="px-4 py-12 text-center">
@@ -796,7 +826,7 @@ const MobileApp = () => {
   };
 
   const ProfileScreen = () => (
-    <div className="h-full overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
+    <div className="h-full overflow-y-auto scrollbar-hide pb-36" style={{ background: theme.bg }}>
       <div className="px-4 py-3 flex items-center justify-between">
         <span className="text-lg font-bold" style={{ color: theme.text }}>{user.username}</span>
         <div className="flex items-center gap-3">
@@ -905,13 +935,6 @@ const MobileApp = () => {
             </div>
           ))}
       </div>
-      <p className="px-4 py-4 pb-28 text-center text-[11px]" style={{ color: theme.textMuted }}>
-        <Link to="/privacy" className="hover:underline">Privacy</Link>
-        {' · '}
-        <Link to="/terms" className="hover:underline">Terms</Link>
-        {' · '}
-        <Link to="/help" className="hover:underline">Help</Link>
-      </p>
     </div>
   );
 
@@ -1207,7 +1230,7 @@ const MobileApp = () => {
           <motion.button key={f.id} onClick={() => setGroupsFilter(f.id)} className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" style={{ background: groupsFilter === f.id ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.08)', color: groupsFilter === f.id ? 'white' : theme.text }} whileTap={{ scale: 0.95 }}>{f.label}</motion.button>
         ))}
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-24 scrollbar-hide">
+      <div className="flex-1 overflow-y-auto px-4 pb-36 scrollbar-hide">
         {liveGroupsMobile.length > 0 && (
           <div className="mb-5">
             <p className="text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-2" style={{ color: theme.textMuted }}>
@@ -1362,6 +1385,9 @@ const MobileApp = () => {
     );
   };
 
+  const showBottomChrome = !['reels', 'messages', 'notifications', 'user'].includes(activeTab);
+  const bottomNavOffset = `${MOBILE_LEGAL_FOOTER_HEIGHT_PX}px`;
+
   const renderScreen = () => {
     if (activeTab === 'user' && viewUserUsername) return <UserProfileScreen />;
     switch (activeTab) {
@@ -1441,9 +1467,9 @@ const MobileApp = () => {
                 </div>
                 <motion.button
                   onClick={() => {
-                    if (!createPostContent.trim() || typeof addPost !== 'function') return;
+                    if (!createPostContent.trim()) return;
                     const now = Date.now();
-                    addPost({
+                    const payload = {
                       id: `post-${now}`,
                       createdAt: now,
                       user: { name: user?.name ?? '', username: user?.username ?? 'user', avatar: user?.avatar, verified: user?.verified },
@@ -1454,7 +1480,9 @@ const MobileApp = () => {
                       shares: 0,
                       views: 0,
                       timestamp: 'Just now',
-                    });
+                    };
+                    if (typeof publishPost === 'function') publishPost(payload);
+                    else if (typeof addPost === 'function') addPost(payload);
                     incrementPostsCreatedThisSession?.();
                     setCreatePostContent('');
                     setShowCreatePost(false);
@@ -1471,10 +1499,11 @@ const MobileApp = () => {
           </motion.div>
         )}
       </AnimatePresence>
-      {!['reels', 'messages', 'notifications', 'user'].includes(activeTab) && (
+      {showBottomChrome && <MobileLegalFooter theme={theme} visible />}
+      {showBottomChrome && (
         <div
-          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 md:pb-4"
-          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+          className="absolute left-0 right-0 px-4 pt-4 pb-2 md:pb-4 z-40"
+          style={{ bottom: bottomNavOffset }}
         >
           <div className="absolute inset-x-0 bottom-0 h-24 pointer-events-none" style={{ background: `linear-gradient(to top, ${theme.bg} 60%, transparent)` }} />
           <div className="relative flex items-center justify-around max-w-[320px] mx-auto py-2.5 px-4 rounded-3xl border border-white/10 shadow-2xl" style={{ background: `${theme.bgSecondary}ee`, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
@@ -1515,10 +1544,17 @@ const MobileApp = () => {
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50 hidden md:block" aria-hidden />
 
       {/* Ad-Free badge */}
-      <div className="absolute bottom-24 right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))', border: '1px solid rgba(16,185,129,0.4)' }}>
+      <motion.div
+        className="absolute right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full"
+        style={{
+          bottom: `calc(${MOBILE_LEGAL_FOOTER_HEIGHT_PX}px + 5.75rem)`,
+          background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))',
+          border: '1px solid rgba(16,185,129,0.4)',
+        }}
+      >
         <Shield className="w-3.5 h-3.5 text-emerald-400" />
         <span className="text-[10px] font-bold text-emerald-300">Ad-Free</span>
-      </div>
+      </motion.div>
 
       {/* Story Viewer Modal */}
       <AnimatePresence mode="wait">

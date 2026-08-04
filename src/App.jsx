@@ -1,7 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
-import { prefetchAgoraRtc, scheduleAgoraWarmup } from '@/lib/agoraLazy';
+import { prefetchAgoraRtc } from '@/lib/agoraLazy';
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -80,8 +80,6 @@ function App() {
     if (typeof window === 'undefined') return false;
     return localStorage.getItem(ENTERED_KEY) === 'true';
   });
-  const syncWithServer = useSyncStore((state) => state.syncWithServer);
-
   // Migration: returning users (auth token or non-guest persisted user) skip Showcase.
   // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
   // Skip on /showcase so logout → /showcase always shows the landing page
@@ -94,7 +92,7 @@ function App() {
     }
   }, [hasEntered, location.pathname]);
 
-  // Near live/call/group video — fetch Agora immediately (Meta-style “warm path”).
+  // Load Agora only on live/call/group video routes — never on home (saves ~390KB JS).
   useEffect(() => {
     const path = location.pathname || '';
     if (
@@ -105,11 +103,6 @@ function App() {
       prefetchAgoraRtc();
     }
   }, [location.pathname]);
-
-  // Everyone else: warm RTC SDK after idle so joining later is fast without blocking first paint.
-  useEffect(() => {
-    return scheduleAgoraWarmup({ timeoutMs: 8000 });
-  }, []);
 
   useEffect(() => {
     let resizeTimeout;
@@ -130,36 +123,17 @@ function App() {
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
+    // Auth hydrate only — feed/users come from RemoteDataBridge (React Query, deduped).
     const hydrate = useSyncStore.getState().hydrateSessionFromToken;
-    Promise.resolve(typeof hydrate === 'function' ? hydrate() : null).finally(() => {
-      syncWithServer();
-    });
-
-    const SYNC_MS_VISIBLE = 30000;
-    const SYNC_MS_HIDDEN = 120000;
-    let syncTimer = null;
-
-    const scheduleSync = () => {
-      const ms = document.hidden ? SYNC_MS_HIDDEN : SYNC_MS_VISIBLE;
-      if (syncTimer) clearInterval(syncTimer);
-      syncTimer = setInterval(syncWithServer, ms);
-    };
-
-    scheduleSync();
-
-    const onVisibility = () => {
-      scheduleSync();
-      if (!document.hidden) syncWithServer();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
+    if (typeof hydrate === 'function') {
+      Promise.resolve(hydrate()).catch(() => {});
+    }
 
     return () => {
       clearTimeout(resizeTimeout);
       window.removeEventListener('resize', checkMobile);
-      if (syncTimer) clearInterval(syncTimer);
-      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [syncWithServer]);
+  }, []);
 
   const onEnterApp = () => {
     localStorage.setItem(ENTERED_KEY, 'true');

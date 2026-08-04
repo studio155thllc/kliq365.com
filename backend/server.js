@@ -25,6 +25,7 @@ const mongo = require('./db/mongo');
 const { createLimiters } = require('./lib/rateLimits');
 const { connectRedis, getRedis, cacheGet, cacheSet, invalidateUsersListCache, USERS_LIST_CACHE_KEY } = require('./lib/redis');
 const callsAndPush = require('./lib/callsAndPush');
+const { optimizeImageFile } = require('./lib/optimizeImage');
 
 const app = express();
 if (process.env.NODE_ENV === 'production') {
@@ -897,21 +898,33 @@ app.delete('/api/:entity/:id', authMiddleware, (req, res) => {
   res.json({ success: true });
 });
 
-function respondUploadedFileUrl(req, res) {
+async function respondUploadedFileUrl(req, res) {
   if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
+  try {
+    const optimized = await optimizeImageFile(req.file.path, req.file.mimetype);
+    req.file.filename = optimized.filename;
+    req.file.path = optimized.filepath;
+    req.file.mimetype = optimized.mimetype;
+  } catch (err) {
+    console.warn('Upload optimize skipped:', err?.message || err);
+  }
   const base = req.protocol + '://' + req.get('host');
   const fileUrl = `${base}/uploads/${req.file.filename}`;
-  res.json({ url: fileUrl, file_url: fileUrl });
+  res.json({
+    url: fileUrl,
+    file_url: fileUrl,
+    contentType: req.file.mimetype,
+  });
 }
 
 /** Authenticated profile uploads */
-app.post('/api/upload', authMiddleware, uploadImage.single('file'), (req, res) => {
-  respondUploadedFileUrl(req, res);
+app.post('/api/upload', authMiddleware, uploadImage.single('file'), (req, res, next) => {
+  respondUploadedFileUrl(req, res).catch(next);
 });
 
 /** Same as /api/upload but no JWT — used during registration before an account exists (rate-limited). */
-app.post('/api/upload/register-avatar', authLimit, uploadImage.single('file'), (req, res) => {
-  respondUploadedFileUrl(req, res);
+app.post('/api/upload/register-avatar', authLimit, uploadImage.single('file'), (req, res, next) => {
+  respondUploadedFileUrl(req, res).catch(next);
 });
 
 app.use((err, req, res, next) => {

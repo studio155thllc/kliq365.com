@@ -20,17 +20,38 @@ export function getCanonicalOrigin() {
   return origin;
 }
 
-/** Fetch posts from KLIQ365 backend (via /api/posts). */
-export async function fetchPostEntities(params = {}) {
-  const qs = new URLSearchParams(params).toString();
-  const apiBase = getApiBaseUrl() || (typeof window !== 'undefined' ? `${getCanonicalOrigin()}/api` : '');
-  const url = `${apiBase}/posts${qs ? `?${qs}` : ''}`;
-  
+function apiRoot() {
+  return getApiBaseUrl() || (typeof window !== 'undefined' ? `${getCanonicalOrigin()}/api` : '');
+}
+
+function authHeaders(extra = {}) {
+  const headers = { 'Content-Type': 'application/json', ...extra };
   try {
-    const res = await fetch(url, { 
-      headers: { 'Content-Type': 'application/json' },
-      // Don't follow redirects - if API doesn't exist, fail gracefully
-      redirect: 'error'
+    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch (_) {
+    /* ignore */
+  }
+  return headers;
+}
+
+/** Fetch posts from KLIQ365 backend (via /api/posts). Supports limit + cursor pagination. */
+export async function fetchPostEntities(params = {}) {
+  const qs = new URLSearchParams();
+  if (params.limit != null) qs.set('limit', String(params.limit));
+  if (params.cursor) qs.set('cursor', String(params.cursor));
+  // Allow any extra query keys
+  for (const [k, v] of Object.entries(params)) {
+    if (k === 'limit' || k === 'cursor' || v == null) continue;
+    qs.set(k, String(v));
+  }
+  const q = qs.toString();
+  const url = `${apiRoot()}/posts${q ? `?${q}` : ''}`;
+
+  try {
+    const res = await fetch(url, {
+      headers: authHeaders(),
+      redirect: 'error',
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -41,7 +62,6 @@ export async function fetchPostEntities(params = {}) {
     }
     return data;
   } catch (err) {
-    // Handle network errors, CORS errors, and 503s gracefully
     if (err.name === 'TypeError' && err.message.includes('Failed to fetch')) {
       const networkErr = new Error('Network error - API endpoint may not be available');
       networkErr.status = 0;
@@ -52,13 +72,46 @@ export async function fetchPostEntities(params = {}) {
   }
 }
 
+/** Create a post on the backend (requires auth). */
+export async function createPostEntity({ content = '', media = [], visibility = 'public' } = {}) {
+  const url = `${apiRoot()}/posts`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ content, media, visibility }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `Failed to create post: ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+/** Public user directory. */
+export async function fetchUsersList() {
+  const url = `${apiRoot()}/users`;
+  const res = await fetch(url, { headers: { 'Content-Type': 'application/json' } });
+  const data = await res.json().catch(() => []);
+  if (!res.ok) {
+    const err = new Error(
+      (data && data.message) || `Failed to fetch users: ${res.status}`
+    );
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return Array.isArray(data) ? data : [];
+}
+
 /** Update a post via KLIQ365 backend (via /api/posts). */
 export async function updatePostEntity(entityId, updateData) {
-  const apiBase = getApiBaseUrl() || (typeof window !== 'undefined' ? `${getCanonicalOrigin()}/api` : '');
-  const url = `${apiBase}/posts`;
+  const url = `${apiRoot()}/posts`;
   const res = await fetch(url, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify({ entityId, ...updateData }),
   });
   const data = await res.json().catch(() => ({}));
@@ -70,4 +123,3 @@ export async function updatePostEntity(entityId, updateData) {
   }
   return data;
 }
-

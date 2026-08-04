@@ -27,6 +27,7 @@ import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
 import SEOEnhanced from '@/components/SEOEnhanced';
+import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
 
 const pathToPage = (path) => {
   const p = (path || '').replace(/^\//, '');
@@ -89,6 +90,10 @@ const DesktopApp = () => {
   const likedPosts = new Set(likedPostIds);
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const addPost = useSyncStore((state) => state.addPost);
+  const publishPost = useSyncStore((state) => state.publishPost);
+  const loadMoreRemotePosts = useSyncStore((state) => state.loadMoreRemotePosts);
+  const feedHasMore = useSyncStore((state) => state.feedHasMore);
+  const feedLoadingMore = useSyncStore((state) => state.feedLoadingMore);
   const updatePost = useSyncStore((state) => state.updatePost);
   const addComment = useSyncStore((state) => state.addComment);
   const postComments = useSyncStore((state) => state.postComments) || {};
@@ -2068,27 +2073,39 @@ const DesktopApp = () => {
               </div>
             </motion.section>
 
-            {/* Feed Posts */}
+            {/* Feed Posts — windowed + cursor pagination */}
             <section className="space-y-6" aria-labelledby="home-feed-heading">
               <h2 id="home-feed-heading" className={`text-lg font-bold mb-2 ${theme.text}`}>
                 Feed
               </h2>
-              {posts.map((post, index) => (
-                <PostCard key={post.id} post={post} index={index} />
-              ))}
+              <VirtualizedFeed
+                items={posts}
+                className="space-y-6"
+                hasMore={feedHasMore}
+                loadingMore={feedLoadingMore}
+                onEndReached={() => {
+                  if (feedHasMore && !feedLoadingMore) loadMoreRemotePosts?.();
+                }}
+                renderItem={(post, index) => <PostCard post={post} index={index} />}
+              />
             </section>
 
             {/* Load More */}
+            {(feedHasMore || posts.length > 0) && (
             <div className="flex justify-center py-8">
               <motion.button
-                className={`px-8 py-3 rounded-2xl ${darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-100 hover:bg-gray-200'} ${theme.text} font-semibold transition-colors flex items-center gap-2`}
+                type="button"
+                disabled={!feedHasMore || feedLoadingMore}
+                onClick={() => loadMoreRemotePosts?.()}
+                className={`px-8 py-3 rounded-2xl ${darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-100 hover:bg-gray-200'} ${theme.text} font-semibold transition-colors flex items-center gap-2 disabled:opacity-50`}
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
               >
-                <span>Load More</span>
+                <span>{feedLoadingMore ? 'Loading…' : feedHasMore ? 'Load More' : 'You are all caught up'}</span>
                 <ChevronRight className="w-5 h-5" />
               </motion.button>
             </div>
+            )}
               </>
             )}
           </div>
@@ -2285,7 +2302,7 @@ const DesktopApp = () => {
               onClick={() => {
                 if (createPostContent.trim()) {
                   const now = Date.now();
-                  addPost({
+                  const payload = {
                     id: `post-${now}`,
                     createdAt: now,
                     user: { name: user?.name ?? '', username: user?.username ?? 'user', avatar: user?.avatar, verified: user?.verified },
@@ -2296,7 +2313,9 @@ const DesktopApp = () => {
                     shares: 0,
                     views: 0,
                     timestamp: 'Just now',
-                  });
+                  };
+                  if (typeof publishPost === 'function') publishPost(payload);
+                  else addPost(payload);
                   incrementPostsCreatedThisSession?.();
                   setCreatePostContent('');
                   setShowCreatePost(false);

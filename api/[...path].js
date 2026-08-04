@@ -2,7 +2,7 @@ import { proxyApi, corsHeaders } from './_lib/proxyBackend.js';
 
 /**
  * Catch-all API proxy to Express backend for Hobby plan limits.
- * Keeps custom serverless handlers (upload/blob/ai/agora/posts/version/ok) as dedicated files.
+ * Keeps custom serverless handlers (upload/blob/ai/agora/posts/users/version/ok) as dedicated files.
  */
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {

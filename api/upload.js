@@ -1,6 +1,6 @@
 /**
  * Vercel serverless: POST /api/upload
- * Accepts multipart/form-data with field "file". Uploads to Vercel Blob and returns { url }.
+ * Accepts multipart/form-data with field "file". Optimizes images, uploads to Vercel Blob.
  *
  * Requires: BLOB_READ_WRITE_TOKEN in Vercel env (create a Blob store in Project → Storage).
  * Limit: 4.5 MB per request (Vercel body limit). For larger files use client uploads.
@@ -9,6 +9,8 @@ import { put } from '@vercel/blob';
 import formidable from 'formidable';
 import fs from 'fs';
 import os from 'os';
+import path from 'path';
+import { optimizeImageBuffer } from './_lib/optimizeImage.js';
 
 function parseForm(req) {
   return new Promise((resolve, reject) => {
@@ -45,20 +47,35 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'No file in field "file"' });
     }
 
-    const name = file.originalFilename || `upload-${Date.now()}`;
-    const pathname = `uploads/${Date.now()}-${name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    const buffer = fs.readFileSync(file.filepath);
+    const originalName = file.originalFilename || `upload-${Date.now()}`;
+    let buffer = fs.readFileSync(file.filepath);
     fs.unlinkSync(file.filepath);
 
-    // Use 'public' for a Public Blob store (direct <img> URLs). Use 'private' for a Private store (then use /api/serve-blob).
+    const optimized = await optimizeImageBuffer(buffer, file.mimetype);
+    buffer = optimized.buffer;
+
+    let safeName = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (optimized.ext) {
+      const base = path.basename(safeName, path.extname(safeName));
+      safeName = `${base}${optimized.ext}`;
+    }
+
+    const pathname = `uploads/${Date.now()}-${safeName}`;
+
+    // Public Blob store → CDN URLs for <img>. Private store → use /api/serve-blob.
     const blob = await put(pathname, buffer, {
       access: 'public',
-      contentType: file.mimetype || undefined,
+      contentType: optimized.contentType || file.mimetype || undefined,
       addRandomSuffix: true,
     });
 
     res.setHeader('Content-Type', 'application/json');
-    return res.status(200).json({ url: blob.url, pathname: blob.pathname });
+    return res.status(200).json({
+      url: blob.url,
+      pathname: blob.pathname,
+      contentType: optimized.contentType,
+      optimized: Boolean(optimized.ext),
+    });
   } catch (err) {
     console.error('Upload error:', err);
     return res.status(500).json({
@@ -67,3 +84,9 @@ export default async function handler(req, res) {
     });
   }
 }
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
