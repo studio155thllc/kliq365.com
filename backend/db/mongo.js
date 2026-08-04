@@ -62,26 +62,61 @@ function getDb() {
   return db;
 }
 
+function getClient() {
+  return client;
+}
+
 async function getCollection(name) {
   const database = await connect();
   return database ? database.collection(name) : null;
 }
 
+/** Lightweight ping for /api/health (false if URI unset or unreachable). */
+async function ping() {
+  if (!uri || connectDisabled) return { ok: false, configured: Boolean(uri && String(uri).trim()) };
+  try {
+    const database = await connect();
+    if (!database) return { ok: false, configured: true };
+    await database.command({ ping: 1 });
+    return { ok: true, configured: true };
+  } catch (err) {
+    return { ok: false, configured: true, error: err?.message || String(err) };
+  }
+}
+
 /**
  * Create indexes for collections used in hot paths (safe to call on every startup).
+ * Feed, profile, and follow lookups stay O(log n) as volume grows.
  */
 async function ensureIndexes() {
   if (!uri) return;
   try {
     const database = await connect();
     if (!database) return;
+
     const posts = database.collection('posts');
-    await posts.createIndex({ created_at: -1 });
+    await posts.createIndex({ created_at: -1 }, { name: 'posts_created_at_desc' });
+    await posts.createIndex({ author_id: 1, created_at: -1 }, { name: 'posts_author_created' });
+    await posts.createIndex({ author_username: 1, created_at: -1 }, { name: 'posts_author_username_created' });
+    await posts.createIndex({ id: 1 }, { name: 'posts_id', unique: true, sparse: true });
+
+    const users = database.collection('users');
+    await users.createIndex({ email: 1 }, { name: 'users_email', unique: true, sparse: true });
+    await users.createIndex({ username: 1 }, { name: 'users_username', unique: true, sparse: true });
+    await users.createIndex({ id: 1 }, { name: 'users_id', unique: true, sparse: true });
+
     const follows = database.collection('follows');
-    await follows.createIndex({ follower_id: 1, followee_username: 1 }, { unique: true });
+    await follows.createIndex(
+      { follower_id: 1, followee_username: 1 },
+      { name: 'follows_pair', unique: true }
+    );
+    await follows.createIndex({ followee_username: 1 }, { name: 'follows_followee' });
+    await follows.createIndex({ follower_id: 1 }, { name: 'follows_follower' });
+
+    console.log('✅ MongoDB indexes ensured (posts, users, follows)');
   } catch (err) {
     console.warn('MongoDB ensureIndexes:', err.message);
   }
 }
 
-module.exports = { connect, getDb, getCollection, ensureIndexes };
+module.exports = { connect, getDb, getClient, getCollection, ensureIndexes, ping };

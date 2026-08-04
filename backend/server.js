@@ -23,7 +23,20 @@ if (envPortBeforeDotenv !== undefined) process.env.PORT = envPortBeforeDotenv;
 const prisma = require('./prismaClient');
 const mongo = require('./db/mongo');
 const { createLimiters } = require('./lib/rateLimits');
-const { connectRedis, getRedis, cacheGet, cacheSet, invalidateUsersListCache, USERS_LIST_CACHE_KEY } = require('./lib/redis');
+const {
+  connectRedis,
+  getRedis,
+  cacheGet,
+  cacheSet,
+  invalidateUsersListCache,
+  invalidateFeedCache,
+  getFeedCacheGen,
+  feedPageCacheKey,
+  feedCacheTtlSec,
+  USERS_LIST_CACHE_KEY,
+  ping: redisPing,
+} = require('./lib/redis');
+const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = require('./lib/metrics');
 const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
 
@@ -92,31 +105,66 @@ app.get('/', (req, res) => {
       `<h1 style="font-size:1.25rem">KLIQ365 API</h1>` +
       `<p>This server exposes <code>/api/*</code> only. The web app is not served here.</p>` +
       `<p>Open the app: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a></p>` +
-      `<p>Probe: <a href="/api/health"><code>GET /api/health</code></a></p>` +
+      `<p>Probe: <a href="/api/health"><code>GET /api/health</code></a> · <a href="/api/metrics"><code>GET /api/metrics</code></a></p>` +
       `</body></html>`
   );
 });
 
 let { apiLimiter, authLimiter } = createLimiters(null);
+app.use('/api', metricsMiddleware);
 app.use('/api', (req, res, next) => apiLimiter(req, res, next));
 
 function authLimit(req, res, next) {
   return authLimiter(req, res, next);
 }
 
+function serializePost(p) {
+  if (!p || typeof p !== 'object') return p;
+  const out = { ...p };
+  if (out._id != null) out._id = String(out._id);
+  return out;
+}
+
 /** Public probe for scripts / load balancers. Must stay before `/api/:entity` wildcards. */
-app.get('/api/health', (req, res) => {
-  res.json({
+app.get('/api/health', async (req, res) => {
+  const [mongoStatus, redisStatus] = await Promise.all([mongo.ping(), redisPing()]);
+  const deep = String(req.query.deep || '') === '1' || String(req.query.deep || '') === 'true';
+  const body = {
     ok: true,
     follow: true,
     redis: !!getRedis(),
+    redis_ok: redisStatus.ok,
+    mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+    mongo_ok: mongoStatus.ok || !mongoStatus.configured,
     region:
       process.env.REGION ||
       process.env.FLY_REGION ||
       process.env.VERCEL_REGION ||
       process.env.AWS_REGION ||
       undefined,
-    mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+    uptime_sec: metricsSnapshot().uptime_sec,
+    feed_cache_ttl_sec: feedCacheTtlSec(),
+  };
+  if (deep) {
+    body.mongo_detail = mongoStatus;
+    body.redis_detail = redisStatus;
+  }
+  // Degraded if a configured dependency is down
+  if ((mongoStatus.configured && !mongoStatus.ok) || (redisStatus.configured && !redisStatus.ok)) {
+    body.ok = false;
+    return res.status(503).json(body);
+  }
+  return res.json(body);
+});
+
+/** Per-instance counters for ops (RSS, cache hits, posts created). */
+app.get('/api/metrics', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    ...metricsSnapshot(),
+    redis: !!getRedis(),
+    mongo_configured: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
   });
 });
 
@@ -618,20 +666,31 @@ app.delete('/api/follow', authMiddleware, async (req, res) => {
   }
 });
 
+function usersCacheTtlSec() {
+  if (process.env.API_USERS_CACHE_TTL_SEC != null && String(process.env.API_USERS_CACHE_TTL_SEC).trim() !== '') {
+    return Math.max(0, Number(process.env.API_USERS_CACHE_TTL_SEC) || 0);
+  }
+  // Default short TTL when Redis is up so suggestions/directory scale.
+  return getRedis() ? 20 : 0;
+}
+
 app.get('/api/users', async (req, res) => {
   // Public: list all users (profiles only, no passwords)
   try {
-    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    metricsInc('users_list_reads');
+    const cacheTtl = usersCacheTtlSec();
     const cacheKey = USERS_LIST_CACHE_KEY;
     if (cacheTtl > 0 && getRedis()) {
       const hit = await cacheGet(cacheKey);
       if (hit) {
         try {
+          res.setHeader('X-Cache', 'HIT');
           return res.json(JSON.parse(hit));
         } catch (_) {
           /* fall through */
         }
       }
+      res.setHeader('X-Cache', 'MISS');
     }
 
     const usersCol = await mongo.getCollection('users');
@@ -659,7 +718,7 @@ app.get('/api/users', async (req, res) => {
   } catch (err) {
     console.error('Failed to list users:', err.message);
     const fallback = db.users.map(({ password, ...u }) => u);
-    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    const cacheTtl = usersCacheTtlSec();
     if (cacheTtl > 0 && getRedis()) {
       await cacheSet(USERS_LIST_CACHE_KEY, JSON.stringify(fallback), Math.min(cacheTtl, 30));
     }
@@ -668,35 +727,61 @@ app.get('/api/users', async (req, res) => {
 });
 
 // Posts (scalable MVP): persist to MongoDB when configured, otherwise fallback to memory.
-// Supports cursor pagination by created_at (descending).
+// Supports cursor pagination by created_at (descending) + Redis short-TTL page cache.
 app.get('/api/posts', async (req, res) => {
   try {
+    metricsInc('feed_reads');
     const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
     const cursor = req.query.cursor ? String(req.query.cursor) : null; // ISO timestamp
+    const ttl = feedCacheTtlSec();
 
-    const postsCol = await mongo.getCollection('posts');
-    if (postsCol) {
-      const query = cursor ? { created_at: { $lt: cursor } } : {};
-      const items = await postsCol
-        .find(query)
-        .sort({ created_at: -1 })
-        .limit(limit)
-        .toArray();
-      const nextCursor = items.length ? items[items.length - 1].created_at : null;
-      // Back-compat: existing frontend expects { posts: [...] }
-      return res.json({ posts: items, items, nextCursor });
+    if (ttl > 0 && getRedis()) {
+      const gen = await getFeedCacheGen();
+      const key = feedPageCacheKey(gen, limit, cursor);
+      const hit = await cacheGet(key);
+      if (hit) {
+        try {
+          metricsInc('feed_cache_hits');
+          res.setHeader('X-Cache', 'HIT');
+          return res.json(JSON.parse(hit));
+        } catch (_) {
+          /* fall through */
+        }
+      }
+      metricsInc('feed_cache_misses');
+      res.setHeader('X-Cache', 'MISS');
+
+      const payload = await loadFeedPage(limit, cursor);
+      await cacheSet(key, JSON.stringify(payload), ttl);
+      return res.json(payload);
     }
 
-    const items = [...db.posts]
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-      .filter((p) => (cursor ? String(p.created_at) < cursor : true))
-      .slice(0, limit);
-    const nextCursor = items.length ? items[items.length - 1].created_at : null;
-    res.json({ posts: items, items, nextCursor });
+    res.setHeader('X-Cache', 'BYPASS');
+    return res.json(await loadFeedPage(limit, cursor));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
+async function loadFeedPage(limit, cursor) {
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) {
+    const query = cursor ? { created_at: { $lt: cursor } } : {};
+    const items = (
+      await postsCol.find(query).sort({ created_at: -1 }).limit(limit).toArray()
+    ).map(serializePost);
+    const nextCursor = items.length ? items[items.length - 1].created_at : null;
+    return { posts: items, items, nextCursor };
+  }
+
+  const items = [...db.posts]
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+    .filter((p) => (cursor ? String(p.created_at) < cursor : true))
+    .slice(0, limit)
+    .map(serializePost);
+  const nextCursor = items.length ? items[items.length - 1].created_at : null;
+  return { posts: items, items, nextCursor };
+}
 
 app.post('/api/posts', authMiddleware, async (req, res) => {
   try {
@@ -719,10 +804,14 @@ app.post('/api/posts', authMiddleware, async (req, res) => {
     if (postsCol) {
       await postsCol.insertOne(post);
       db.posts.unshift(post);
+      metricsInc('posts_created');
+      await invalidateFeedCache();
       return res.json(post);
     }
 
     db.posts.unshift(post);
+    metricsInc('posts_created');
+    await invalidateFeedCache();
     res.json(post);
   } catch (err) {
     res.status(500).json({ message: err.message });
