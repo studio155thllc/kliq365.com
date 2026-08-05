@@ -1,7 +1,8 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
 import { prefetchAgoraRtc } from '@/lib/agoraLazy';
+import { lazyWithRetry as lazy } from '@/lib/lazyWithRetry';
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));

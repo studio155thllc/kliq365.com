@@ -1,10 +1,10 @@
 import React from 'react';
+import { isChunkLoadError, CHUNK_RELOAD_KEY } from '@/lib/lazyWithRetry';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false, error: null };
-    this.reloadAttempted = false;
   }
 
   static getDerivedStateFromError(error) {
@@ -19,6 +19,20 @@ class ErrorBoundary extends React.Component {
       // Don't show error UI - let React retry
       return { hasError: false };
     }
+
+    // After a deploy, stale tabs request old hashed chunks. Reload once to pick up new index.html.
+    if (typeof window !== 'undefined' && isChunkLoadError(error)) {
+      try {
+        if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+          sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          window.location.reload();
+          return { hasError: false };
+        }
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
     return { hasError: true, error };
   }
 
@@ -38,13 +52,30 @@ class ErrorBoundary extends React.Component {
 
   render() {
     if (this.state.hasError && this.state.error) {
+      const chunkFail = isChunkLoadError(this.state.error);
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] text-white p-6">
-          <div className="text-center">
+          <div className="text-center max-w-md">
             <h1 className="text-2xl font-bold mb-4">Something went wrong</h1>
-            <p className="text-gray-400 mb-6">{this.state.error.message}</p>
+            <p className="text-gray-400 mb-2">
+              {chunkFail
+                ? 'KLIQ365 was updated. Reload to get the latest version.'
+                : this.state.error.message}
+            </p>
+            {chunkFail && (
+              <p className="text-gray-500 text-sm mb-6">
+                Tip: hard-refresh (Ctrl+Shift+R) if Reload does not help.
+              </p>
+            )}
+            {!chunkFail && <div className="mb-6" />}
             <button
+              type="button"
               onClick={() => {
+                try {
+                  sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+                } catch (_) {
+                  /* ignore */
+                }
                 this.setState({ hasError: false, error: null });
                 window.location.reload();
               }}

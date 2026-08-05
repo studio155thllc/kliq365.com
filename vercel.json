@@ -22,7 +22,7 @@
       "destination": "/api/k365-proxy?path=follow"
     },
     {
-      "source": "/((?!api/).*)",
+      "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ],
