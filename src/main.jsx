@@ -11,6 +11,7 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { ThemeSync } from './components/ThemeSync';
 import { queryClientInstance } from './lib/query-client';
 import RemoteDataBridge from './components/RemoteDataBridge';
+import OfficialDomainGuard from './components/OfficialDomainGuard';
 import App from './App';
 import IncomingCallsShell from './components/call/IncomingCallsShell';
 import './index.css';
@@ -171,17 +172,19 @@ requestAnimationFrame(() => {
     <ErrorBoundary>
       <HelmetProvider>
         <QueryClientProvider client={queryClientInstance}>
-          <BrowserRouter>
-            <>
-              <ThemeSync />
-              <RemoteDataBridge />
-              <IncomingCallsShell />
-              <App />
-              <CookieConsentBanner />
-              <Analytics />
-              <SpeedInsights />
-            </>
-          </BrowserRouter>
+          <OfficialDomainGuard>
+            <BrowserRouter>
+              <>
+                <ThemeSync />
+                <RemoteDataBridge />
+                <IncomingCallsShell />
+                <App />
+                <CookieConsentBanner />
+                <Analytics />
+                <SpeedInsights />
+              </>
+            </BrowserRouter>
+          </OfficialDomainGuard>
         </QueryClientProvider>
       </HelmetProvider>
     </ErrorBoundary>

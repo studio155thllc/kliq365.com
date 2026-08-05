@@ -2,6 +2,7 @@ import React from 'react';
 import { Helmet } from 'react-helmet-async';
 import { truncateMetaDescription } from '@/utils/seoMeta';
 import { getCanonicalUrl, isIndexablePath } from '@/utils/seoCanonical';
+import { getOrganizationSchema } from '@/constants/officialBrand';
 
 /**
  * Sets page title and meta description/keywords for SEO.
@@ -41,6 +42,8 @@ export default function SEOEnhanced({ title, description, keywords, schemaObject
       <meta name="twitter:image" content={previewImage} />
       <meta name="twitter:site" content="@kliq365" />
       {keywords && <meta name="keywords" content={keywords} />}
+      {/* Always emit Organization pointing at official domain (anti-impersonation signal). */}
+      <script type="application/ld+json">{JSON.stringify(getOrganizationSchema())}</script>
       {breadcrumbItems.length > 0 && (
         <script type="application/ld+json">
           {JSON.stringify({

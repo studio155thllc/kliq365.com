@@ -33,6 +33,7 @@ const FeatureLandingPage = lazy(() => import('./pages/FeatureLandingPage'));
 const ComparisonLandingPage = lazy(() => import('./pages/ComparisonLandingPage'));
 const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
+const OfficialBrandPage = lazy(() => import('./pages/OfficialBrandPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
@@ -197,6 +198,13 @@ function App() {
     return (
       <Suspense key="admin-agents" fallback={<PageFallback />}>
         <AdminAgents />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/official' || location.pathname === '/verify') {
+    return (
+      <Suspense key="official" fallback={<PageFallback />}>
+        <OfficialBrandPage />
       </Suspense>
     );
   }

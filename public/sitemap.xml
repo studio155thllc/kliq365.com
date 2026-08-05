@@ -193,6 +193,12 @@
     <priority>0.6</priority>
   </url>
   <url>
+    <loc>https://kliq365.com/official</loc>
+    <lastmod>2026-08-05</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
     <loc>https://kliq365.com/privacy</loc>
     <lastmod>2026-08-05</lastmod>
     <changefreq>monthly</changefreq>

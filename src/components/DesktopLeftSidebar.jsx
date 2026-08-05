@@ -174,6 +174,8 @@ export function DesktopLeftSidebar({
           <span>·</span>
           <Link to="/cookies" className="hover:underline hover:text-indigo-400 transition-colors">Cookies</Link>
           <span>·</span>
+          <Link to="/official" className="hover:underline hover:text-indigo-400 transition-colors">Official</Link>
+          <span>·</span>
           <Link to="/more" className="hover:underline hover:text-indigo-400 transition-colors">More</Link>
         </div>
       </footer>

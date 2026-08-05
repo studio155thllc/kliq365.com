@@ -28,6 +28,11 @@
   ],
   "redirects": [
     {
+      "source": "/verify",
+      "destination": "/official",
+      "permanent": true
+    },
+    {
       "source": "/home",
       "destination": "/",
       "permanent": true

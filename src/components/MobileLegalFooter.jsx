@@ -14,6 +14,7 @@ const MOBILE_LEGAL_LINKS = [
   { to: '/cookies', label: 'Cookies' },
   { to: '/appeals', label: 'Appeals' },
   { to: '/accessibility', label: 'Accessibility' },
+  { to: '/official', label: 'Official' },
   { to: '/more', label: 'More' },
 ];
 
