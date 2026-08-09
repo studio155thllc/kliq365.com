@@ -103,19 +103,20 @@ function LayoutContent({ children, currentPageName, onLogout, onLoginRedirect })
   }, [currentPageName]);
 
   useEffect(() => {
-    registerServiceWorker();
-  }, []);
-
-  const registerServiceWorker = async () => {
-    if ('serviceWorker' in navigator) {
+    // Do not install a caching SW for the SPA — it pins stale Vite chunks after deploy.
+    // Register kill-switch once so any prior SW clears caches and unregisters itself.
+    (async () => {
+      if (!('serviceWorker' in navigator)) return;
       try {
-        await navigator.serviceWorker.register('/sw.js');
-        console.log('Service Worker registered');
-      } catch (error) {
-        console.error('Service Worker registration failed:', error);
+        const regs = await navigator.serviceWorker.getRegistrations();
+        if (regs.length) {
+          await navigator.serviceWorker.register('/sw.js');
+        }
+      } catch (_) {
+        /* ignore */
       }
-    }
-  };
+    })();
+  }, []);
 
   const toggleDarkMode = () => updateSettings({ theme: darkMode ? 'light' : 'dark' });
 

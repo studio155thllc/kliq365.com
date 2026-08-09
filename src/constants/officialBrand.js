@@ -7,7 +7,7 @@ export const OFFICIAL_BRAND = {
   legalName: 'KLIQ365',
   officialUrl: 'https://kliq365.com',
   officialHosts: ['kliq365.com', 'www.kliq365.com'],
-  reportEmail: 'security@kliq365.com',
+  reportEmail: 'privacy@kliq365.com',
   privacyEmail: 'privacy@kliq365.com',
   verifyPath: '/official',
 };

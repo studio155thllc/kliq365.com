@@ -159,6 +159,17 @@ import('./data/restoreRealUsers.js').then((module) => {
   console.warn('KLIQ365: Could not restore/load users:', err.message);
 });
 
+// Strip one-time cache-bust query from hard reloads after stale chunk recovery.
+try {
+  const u = new URL(window.location.href);
+  if (u.searchParams.has('_kliq_reload')) {
+    u.searchParams.delete('_kliq_reload');
+    window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+  }
+} catch (_) {
+  /* ignore */
+}
+
 // Mount into static #main from index.html so href="#main" resolves before React (WCAG 2.4.1). Use a div, not <main>, because routes render their own <main>.
 const mainEl = document.getElementById('main');
 if (!mainEl) {

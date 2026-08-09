@@ -9,14 +9,14 @@ Code cannot make fake domains “impossible” on the open internet. This stack 
 | Official hosts only (blocks typosquat clones of the SPA) | `OfficialDomainGuard` in `src/main.jsx` |
 | Public verify page | https://kliq365.com/official |
 | Machine-readable brand file | `/.well-known/kliq365-brand.json` |
-| Security / abuse contact | `/.well-known/security.txt` → `security@kliq365.com` |
+| Security / abuse contact | `/.well-known/security.txt` → `privacy@kliq365.com` |
 | Organization schema always points at kliq365.com | `getOrganizationSchema()` |
 
 Allowed hosts for the SPA: `kliq365.com`, `www.kliq365.com`, `localhost`, `*.vercel.app`, plus optional `VITE_ALLOWED_HOSTS`.
 
 ## What you must do operationally
 
-1. **Mailbox** — Create `security@kliq365.com` (alias is fine) and monitor it.
+1. **Mailbox** — Monitor `privacy@kliq365.com` (used for abuse/phishing reports). Optionally add `security@kliq365.com` as a forwarder.
 2. **Domain defense (GoDaddy / registrar)**
    - Enable domain lock + 2FA on the registrar account.
    - Consider buying high-risk typosquats if available (`kliqs365.com`, `kliq365.net`, `kliq-365.com`, etc.) and redirect them to `https://kliq365.com`.

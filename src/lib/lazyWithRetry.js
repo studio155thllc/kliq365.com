@@ -1,4 +1,5 @@
 import { lazy } from 'react';
+import { hardReloadApp } from '@/lib/clearStaleAppCaches';
 
 const CHUNK_RELOAD_KEY = 'kliq365-chunk-reload';
 
@@ -10,8 +11,7 @@ function isChunkLoadError(err) {
 }
 
 /**
- * Like React.lazy, but one hard reload when a hashed chunk 404s after deploy
- * (stale tab still pointing at old /assets/* filenames).
+ * Like React.lazy, but hard-reloads (clearing SW/caches) when a hashed chunk 404s after deploy.
  */
 export function lazyWithRetry(factory) {
   return lazy(async () => {
@@ -28,8 +28,7 @@ export function lazyWithRetry(factory) {
         try {
           if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
             sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
-            window.location.reload();
-            // Keep Suspense pending until reload
+            await hardReloadApp();
             return new Promise(() => {});
           }
         } catch (_) {

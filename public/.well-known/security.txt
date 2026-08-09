@@ -1,13 +1,14 @@
 # KLIQ365 security contact — RFC 9116
 # https://kliq365.com/.well-known/security.txt
 
-Contact: mailto:security@kliq365.com
+Contact: mailto:privacy@kliq365.com
 Contact: https://kliq365.com/official
-Expires: 2027-08-05T00:00:00.000Z
+Expires: 2027-08-09T00:00:00.000Z
 Preferred-Languages: en
 Canonical: https://kliq365.com/.well-known/security.txt
 Policy: https://kliq365.com/official
 Hiring: https://kliq365.com/careers
 
 # Report phishing / impersonation of KLIQ365 (typosquat domains, fake apps, clone sites)
-# to security@kliq365.com with the URL and evidence.
+# to privacy@kliq365.com with the URL and evidence.
+# Optional alias: create security@kliq365.com at your mail host and forward here.
