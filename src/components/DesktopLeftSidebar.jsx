@@ -8,7 +8,7 @@ import {
   Home, Search, Video, Film, Radio, Zap, Bookmark, MessageCircle, Bell, User,
   Crown, ChevronRight, ExternalLink, LogOut, Bot, UserPlus, Users, Rss,
   ShoppingBag, Gamepad2, Calendar, Clock, Megaphone, BarChart3, LayoutDashboard,
-  MessageSquare, Database, Heart,
+  MessageSquare, Database, Heart, Shield,
 } from 'lucide-react';
 
 export function DesktopLeftSidebar({
@@ -71,6 +71,9 @@ export function DesktopLeftSidebar({
         : []),
       ...(isAdmin
         ? [{ path: '/admin/export', icon: Database, label: 'Data Export', gradient: 'from-rose-500 to-red-500' }]
+        : []),
+      ...(isAdmin
+        ? [{ path: '/admin/security', icon: Shield, label: 'Security Center', gradient: 'from-emerald-500 to-teal-500' }]
         : []),
     ],
   };
@@ -175,6 +178,8 @@ export function DesktopLeftSidebar({
           <Link to="/cookies" className="hover:underline hover:text-indigo-400 transition-colors">Cookies</Link>
           <span>·</span>
           <Link to="/official" className="hover:underline hover:text-indigo-400 transition-colors">Official</Link>
+          <span>·</span>
+          <Link to="/trust" className="hover:underline hover:text-indigo-400 transition-colors">Trust</Link>
           <span>·</span>
           <Link to="/more" className="hover:underline hover:text-indigo-400 transition-colors">More</Link>
         </div>

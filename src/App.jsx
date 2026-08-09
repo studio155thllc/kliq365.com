@@ -35,6 +35,8 @@ const ComparisonLandingPage = lazy(() => import('./pages/ComparisonLandingPage')
 const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
 const OfficialBrandPage = lazy(() => import('./pages/OfficialBrandPage'));
+const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
+const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
@@ -199,6 +201,20 @@ function App() {
     return (
       <Suspense key="admin-agents" fallback={<PageFallback />}>
         <AdminAgents />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/admin/security' && hasEntered) {
+    return (
+      <Suspense key="admin-security" fallback={<PageFallback />}>
+        <AdminSecurityCenter />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/trust') {
+    return (
+      <Suspense key="trust" fallback={<PageFallback />}>
+        <TrustCenterPage />
       </Suspense>
     );
   }

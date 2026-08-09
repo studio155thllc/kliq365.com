@@ -5,6 +5,7 @@ const EXACT_INDEXABLE_PATHS = new Set([
   '/showcase',
   '/blog',
   '/official',
+  '/trust',
   '/appeals',
   '/accessibility',
   '/your-privacy-rights',

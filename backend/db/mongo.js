@@ -17,8 +17,10 @@ const dbName = process.env.MONGODB_DB_NAME || 'kliq365';
 
 let client = null;
 let db = null;
-/** After one failed connect with MONGODB_URI set, skip repeating full timeouts on every request (dev/tests). */
+/** After a failed connect, skip retries until `connectRetryAfter` (avoids hammering bad DNS). */
 let connectDisabled = false;
+let connectRetryAfter = 0;
+const CONNECT_RETRY_MS = Number(process.env.MONGODB_RETRY_MS) || 60_000;
 
 /** Sensible defaults for serverless / Atlas; tune via env if needed. */
 const selectionMs =
@@ -35,19 +37,34 @@ const clientOptions = {
 
 async function connect() {
   if (!uri) return null;
-  if (connectDisabled) return null;
   if (db) return db;
+  if (connectDisabled) {
+    if (Date.now() < connectRetryAfter) return null;
+    connectDisabled = false;
+  }
   try {
     client = new MongoClient(uri, clientOptions);
     await client.connect();
     attachDatabasePool(client);
     db = client.db(dbName);
+    connectDisabled = false;
+    connectRetryAfter = 0;
     console.log('✅ MongoDB Atlas connected');
     return db;
   } catch (err) {
-    console.warn('MongoDB connection failed:', err.message);
-    console.warn('ℹ️  Continuing without MongoDB (in-memory store). Fix MONGODB_URI or network; restart to retry.');
+    const msg = err?.message || String(err);
+    console.warn('MongoDB connection failed:', msg);
+    if (/ENOTFOUND|querySrv|ECONNREFUSED|ETIMEDOUT/i.test(msg)) {
+      console.warn(
+        'ℹ️  Atlas DNS/network unreachable. Check MONGODB_URI, Atlas Network Access (IP allowlist), and DNS. Retrying in',
+        Math.round(CONNECT_RETRY_MS / 1000),
+        's. Using in-memory store until then.',
+      );
+    } else {
+      console.warn('ℹ️  Continuing without MongoDB (in-memory store). Fix MONGODB_URI; auto-retry scheduled.');
+    }
     connectDisabled = true;
+    connectRetryAfter = Date.now() + CONNECT_RETRY_MS;
     try {
       await client?.close();
     } catch (_) {
@@ -73,10 +90,19 @@ async function getCollection(name) {
 
 /** Lightweight ping for /api/health (false if URI unset or unreachable). */
 async function ping() {
-  if (!uri || connectDisabled) return { ok: false, configured: Boolean(uri && String(uri).trim()) };
+  const configured = Boolean(uri && String(uri).trim());
+  if (!configured) return { ok: false, configured: false };
+  if (connectDisabled && Date.now() < connectRetryAfter) {
+    return {
+      ok: false,
+      configured: true,
+      error: 'connect deferred (previous failure)',
+      retry_in_ms: Math.max(0, connectRetryAfter - Date.now()),
+    };
+  }
   try {
     const database = await connect();
-    if (!database) return { ok: false, configured: true };
+    if (!database) return { ok: false, configured: true, error: 'connect returned null' };
     await database.command({ ping: 1 });
     return { ok: true, configured: true };
   } catch (err) {

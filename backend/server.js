@@ -37,6 +37,7 @@ const {
   ping: redisPing,
 } = require('./lib/redis');
 const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = require('./lib/metrics');
+const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
 
@@ -145,12 +146,20 @@ app.get('/api/health', async (req, res) => {
     uptime_sec: metricsSnapshot().uptime_sec,
     feed_cache_ttl_sec: feedCacheTtlSec(),
   };
+  const degraded =
+    (mongoStatus.configured && !mongoStatus.ok) || (redisStatus.configured && !redisStatus.ok);
+  body.degraded = degraded;
   if (deep) {
     body.mongo_detail = mongoStatus;
     body.redis_detail = redisStatus;
   }
-  // Degraded if a configured dependency is down
-  if ((mongoStatus.configured && !mongoStatus.ok) || (redisStatus.configured && !redisStatus.ok)) {
+  // Default health stays 200 so Atlas DNS blips don't kill the process on Railway.
+  // Use ?strict=1 (or deep=1) for probes that require configured deps to be up.
+  const strict =
+    String(req.query.strict || '') === '1' ||
+    String(req.query.strict || '') === 'true' ||
+    deep;
+  if (strict && degraded) {
     body.ok = false;
     return res.status(503).json(body);
   }
@@ -166,6 +175,72 @@ app.get('/api/metrics', (req, res) => {
     redis: !!getRedis(),
     mongo_configured: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
   });
+});
+
+/**
+ * KliqTrust — Vanta-like compliance readiness scan (SOC 2 / ISO 27001 / HIPAA controls).
+ * Public summary is limited; full scan requires admin auth.
+ */
+app.get('/api/compliance/summary', async (req, res) => {
+  try {
+    const report = await runComplianceScan({
+      origin: process.env.COMPLIANCE_SCAN_ORIGIN || process.env.FRONTEND_URL || 'https://kliq365.com',
+    });
+    res.json({
+      ok: true,
+      product: report.product,
+      disclaimer: report.disclaimer,
+      scannedAt: report.scannedAt,
+      frameworks: report.frameworks.map((f) => ({
+        id: f.framework.id,
+        name: f.framework.name,
+        readinessPercent: f.readinessPercent,
+        counts: f.counts,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
+  }
+});
+
+app.get('/api/compliance/scan', async (req, res) => {
+  try {
+    // Prefer admin JWT; allow unauthenticated in non-production for local bootstrapping
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    let isAdmin = false;
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, JWT_SECRET);
+        isAdmin = decoded?.role === 'admin';
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    if (!isAdmin && isProduction) {
+      return res.status(401).json({ message: 'Admin authentication required' });
+    }
+    const report = await runComplianceScan({
+      origin: String(req.query.origin || process.env.COMPLIANCE_SCAN_ORIGIN || process.env.FRONTEND_URL || 'https://kliq365.com'),
+    });
+    // Persist latest scan when Mongo available
+    try {
+      const col = await mongo.getCollection('compliance_scans');
+      if (col) {
+        await col.insertOne({
+          ...report,
+          savedAt: new Date().toISOString(),
+          actor: isAdmin ? 'admin' : 'local',
+        });
+      }
+    } catch (_) {
+      /* optional */
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(report);
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
+  }
 });
 
 /** Agora RTC token — same behavior as `api/agora/token.js` (Vercel). Enables video/call/live when proxied to Express. */
