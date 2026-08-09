@@ -13,7 +13,7 @@ export default function OfficialBrandPage() {
     <div className="min-h-screen" style={{ background: '#0a0a0f', color: '#e5e7eb' }}>
       <SEOEnhanced
         title="Official KLIQ365 — Verify the Real Site | kliq365.com"
-        description="Confirm you are on the official KLIQ365 website. Only kliq365.com is authorized. Report phishing and impersonation to security@kliq365.com."
+        description="Confirm you are on the official KLIQ365 website. Only kliq365.com is authorized. Report phishing and impersonation to privacy@kliq365.com."
         keywords="KLIQ365 official, verify KLIQ365, phishing report, kliq365.com"
         breadcrumbItems={[
           { name: 'Home', path: '/' },
