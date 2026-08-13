@@ -22,6 +22,10 @@
       "destination": "/api/k365-proxy?path=follow"
     },
     {
+      "source": "/api/compliance/:path*",
+      "destination": "/api/k365-proxy?path=compliance/:path*"
+    },
+    {
       "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }
