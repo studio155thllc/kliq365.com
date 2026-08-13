@@ -60,11 +60,13 @@ Pass criteria:
 - `health.mongo_ok === true`
 - `health.redis_ok === true`
 
-## Code helpers
+## Code helpers (Hobby-safe: one proxy function)
 
 | Route | Purpose |
 |-------|---------|
-| `/api/health` | Proxies Express health |
-| `/api/metrics` | Proxies Express metrics |
-| `/api/backend-status` | Diagnoses Vercel→Railway wiring |
-| `/api/k365-proxy?path=...` | Generic Express proxy |
+| `/api/health` | Rewrite → `k365-proxy?path=health` |
+| `/api/metrics` | Rewrite → Express metrics |
+| `/api/backend-status` | Local diagnostic of Vercel→Railway wiring |
+| `/api/k365-proxy?path=...` | Single Express proxy (keeps ≤12 Vercel functions) |
+
+**Note:** Vercel Hobby allows max **12** Serverless Functions. Extra dedicated `api/*.js` files will fail deploy.

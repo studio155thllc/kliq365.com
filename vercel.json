@@ -22,8 +22,28 @@
       "destination": "/api/k365-proxy?path=follow"
     },
     {
+      "source": "/api/health",
+      "destination": "/api/k365-proxy?path=health"
+    },
+    {
+      "source": "/api/metrics",
+      "destination": "/api/k365-proxy?path=metrics"
+    },
+    {
+      "source": "/api/posts",
+      "destination": "/api/k365-proxy?path=posts"
+    },
+    {
+      "source": "/api/users",
+      "destination": "/api/k365-proxy?path=users"
+    },
+    {
       "source": "/api/compliance/:path*",
       "destination": "/api/k365-proxy?path=compliance/:path*"
+    },
+    {
+      "source": "/api/backend-status",
+      "destination": "/api/k365-proxy?path=backend-status"
     },
     {
       "source": "/((?!api/|assets/|\\.well-known/).*)",
