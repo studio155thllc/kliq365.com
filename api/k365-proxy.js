@@ -34,6 +34,13 @@ async function backendStatus(req, res) {
     return res.status(503).json(out);
   }
 
+  if (/your-service|YOUR-SERVICE|example\.|localhost/i.test(base)) {
+    out.next_steps.push(
+      'KLIQ365_BACKEND_URL is still a placeholder. Deploy Express on Railway, set the real https://….up.railway.app origin on Vercel (Production), then Redeploy.'
+    );
+    return res.status(503).json(out);
+  }
+
   try {
     const upstream = await fetch(`${base}/api/health?deep=1`, { method: 'GET' });
     const text = await upstream.text();

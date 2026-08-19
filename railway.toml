@@ -1,10 +1,12 @@
-# Railway config-as-code: https://docs.railway.app/reference/config-as-code
+# Railway config-as-code: https://docs.railway.com/reference/config-as-code
 # API: `npm start` / `node backend/server.js`. Do not run `npm run start:spa` (Vite preview) on Railway.
+#
+# Use RAILPACK (not nixpacks). Nixpacks is deprecated on Railway and fails image
+# builds when engines.node is 24.x (undefined variable nodejs_24).
 
 [build]
-builder = "nixpacks"
-# Nixpacks already runs `npm ci` in the install phase. Do NOT set buildCommand to `npm ci` again (EBUSY on node_modules/.cache).
-# Skip `npm run build` (Vite SPA) — this service is API-only.
+builder = "RAILPACK"
+# Skip Vite SPA build — this service is API-only. Railpack still runs npm install.
 buildCommand = "true"
 
 [deploy]

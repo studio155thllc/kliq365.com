@@ -4,15 +4,13 @@
 
 ## Current failure mode (diagnosed)
 
-Vercel was proxying to Railway, but the Railway app returned:
+As of commit `f3289fe`, Vercel **does** proxy `/api/*` → Express via `api/k365-proxy.js`. Live check:
 
 ```json
-{"status":"error","code":404,"message":"Application not found"}
+{"ok":false,"backend_host":"your-service.up.railway.app","upstream_health_status":404}
 ```
 
-So `KLIQ365_BACKEND_URL` on Vercel points at a **deleted or renamed** Railway service (example that was dead: `kliq365com-production.up.railway.app`).
-
-Also, Vite-on-Vercel catch-all `api/[...path].js` often gets an empty path for `/api/health` — fixed with dedicated `api/health.js` + URL path resolution.
+`KLIQ365_BACKEND_URL` on Vercel Production is still the **placeholder** `https://YOUR-SERVICE.up.railway.app` (or an old dead host). Railway returns `Application not found`. The scale gate cannot pass until a real Express deploy exists and that env is updated.
 
 ## Fix (you must do in dashboards)
 
