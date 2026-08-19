@@ -1273,6 +1273,32 @@ async function seedUsersIfEmpty() {
 }
 
 (async () => {
+  // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/seed warm up.
+  const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
+  await new Promise((resolve, reject) => {
+    const server = app.listen(PORT, listenHost, () => {
+      console.log(
+        `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
+      );
+      console.log(`📁 Uploads: ${uploadsDir}`);
+      resolve(server);
+    });
+    server.on('error', async (err) => {
+      if (err?.code === 'EADDRINUSE') {
+        const existingHealthy = await probeExistingBackend(PORT);
+        if (existingHealthy) {
+          console.log(`ℹ️ KLIQ365 backend is already running on http://localhost:${PORT}`);
+          console.log('ℹ️ Reusing existing backend instance; no new process started.');
+          process.exit(0);
+        }
+        console.error(`❌ Port ${PORT} is already in use by another process.`);
+        console.error(`➡️ Stop that process or run with a different port, e.g. PORT=${PORT + 1} npm run backend`);
+        process.exit(1);
+      }
+      reject(err);
+    });
+  });
+
   await mongo.connect();
   await mongo.ensureIndexes();
   if (isProduction && !process.env.MONGODB_URI) {
@@ -1285,45 +1311,24 @@ async function seedUsersIfEmpty() {
 
   await seedUsersIfEmpty();
   seedChessDataIfFilesExist();
+  console.log(`👥 Users: ${db.users.length}`);
+})().catch((err) => {
+  console.error('❌ Backend failed to start:', err);
+  process.exit(1);
+});
 
-  const probeExistingBackend = async (port) => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      return res.ok;
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timeout);
-    }
-  };
-
-  const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
-  const server = app.listen(PORT, listenHost, () => {
-    console.log(
-      `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
-    );
-    console.log(`📁 Uploads: ${uploadsDir}`);
-    console.log(`👥 Users: ${db.users.length}`);
-  });
-
-  server.on('error', async (err) => {
-    if (err?.code === 'EADDRINUSE') {
-      const existingHealthy = await probeExistingBackend(PORT);
-      if (existingHealthy) {
-        console.log(`ℹ️ KLIQ365 backend is already running on http://localhost:${PORT}`);
-        console.log('ℹ️ Reusing existing backend instance; no new process started.');
-        process.exit(0);
-      }
-      console.error(`❌ Port ${PORT} is already in use by another process.`);
-      console.error(`➡️ Stop that process or run with a different port, e.g. PORT=${PORT + 1} npm run backend`);
-      process.exit(1);
-    }
-    console.error('❌ Backend failed to start:', err);
-    process.exit(1);
-  });
-})();
+async function probeExistingBackend(port) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

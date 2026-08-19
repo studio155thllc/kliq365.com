@@ -1,4 +1,4 @@
-# API-only image for Railway. SPA stays on Vercel.
+# Lean API image for Railway — only Express backend deps (not the full Vite monorepo).
 FROM node:24-bookworm-slim
 
 WORKDIR /app
@@ -7,18 +7,14 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
-COPY package.json package-lock.json ./
-COPY backend/package.json ./backend/package.json
+COPY backend/package.railway.json ./package.json
+RUN npm install --omit=dev
 
-# Production deps only (Express, mongo, redis, sharp, etc.). Skip Vite/dev tooling.
-RUN npm ci --omit=dev
-
-COPY backend ./backend
-COPY prisma ./prisma
+COPY backend ./
 
 ENV NODE_ENV=production
 ENV LISTEN_HOST=0.0.0.0
 
 EXPOSE 3001
 
-CMD ["node", "backend/server.js"]
+CMD ["node", "server.js"]
