@@ -2,13 +2,15 @@
 
 **Gate:** `GET https://kliq365.com/api/health?deep=1` must show `mongo_ok: true` and `redis_ok: true`.
 
-## Current failure mode (diagnosed)
+## Current status (passed)
 
-**Vercel project:** production domain `kliq365.com` is on project **`kliq365inc`** (not `kliq365`). Set `KLIQ365_BACKEND_URL` on `kliq365inc`.
+**Gate:** `GET https://kliq365.com/api/health?deep=1` → `mongo_ok: true`, `redis_ok: true`, HTTP 200.
 
-**Railway host:** `https://kliq365com-production.up.railway.app`
-
-As of commit fixing the builder, Vercel proxies correctly. If health returns Railway `502 Application failed to respond`, the Express container is down or still building — check Railway Deploy logs.
+**Wiring notes:**
+- Production domain `kliq365.com` is Vercel project **`kliq365inc`** (set `KLIQ365_BACKEND_URL` there).
+- Railway public domain must target the container **PORT** (currently **8080**). A stale target of 3000 caused public 502s while internal healthchecks passed.
+- API image is Dockerfile-based (`backend/package.railway.json` deps only).
+- Production Mongo/Redis currently run as Railway plugins (`MongoDB`, `Redis`). The old Atlas hostname in `backend/.env` no longer resolves (`ENOTFOUND`); restore Atlas later if you want shared cloud Mongo.
 
 ## Fix (you must do in dashboards)
 
