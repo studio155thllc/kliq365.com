@@ -1,13 +1,11 @@
 # Railway config-as-code: https://docs.railway.com/reference/config-as-code
 # API: `npm start` / `node backend/server.js`. Do not run `npm run start:spa` (Vite preview) on Railway.
 #
-# Use RAILPACK (not nixpacks). Nixpacks is deprecated on Railway and fails image
-# builds when engines.node is 24.x (undefined variable nodejs_24).
+# DOCKERFILE avoids Nixpacks Node-24 image failures and keeps the build API-focused.
 
 [build]
-builder = "RAILPACK"
-# Skip Vite SPA build — this service is API-only. Railpack still runs npm install.
-buildCommand = "true"
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
 
 [deploy]
 startCommand = "node backend/server.js"

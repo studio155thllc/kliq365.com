@@ -51,6 +51,12 @@ async function backendStatus(req, res) {
       );
       return res.status(503).json(out);
     }
+    if (upstream.status === 502 || /Application failed to respond/i.test(text)) {
+      out.next_steps.push(
+        'Railway app is not responding (502). Open Railway → Deployments → check Build/Deploy logs for the latest commit; ensure start command is node backend/server.js and MONGODB_URI/REDIS_URL/JWT_SECRET are set.'
+      );
+      return res.status(503).json(out);
+    }
     let json;
     try {
       json = JSON.parse(text);

@@ -4,13 +4,11 @@
 
 ## Current failure mode (diagnosed)
 
-As of commit `f3289fe`, Vercel **does** proxy `/api/*` → Express via `api/k365-proxy.js`. Live check:
+**Vercel project:** production domain `kliq365.com` is on project **`kliq365inc`** (not `kliq365`). Set `KLIQ365_BACKEND_URL` on `kliq365inc`.
 
-```json
-{"ok":false,"backend_host":"your-service.up.railway.app","upstream_health_status":404}
-```
+**Railway host:** `https://kliq365com-production.up.railway.app`
 
-`KLIQ365_BACKEND_URL` on Vercel Production is still the **placeholder** `https://YOUR-SERVICE.up.railway.app` (or an old dead host). Railway returns `Application not found`. The scale gate cannot pass until a real Express deploy exists and that env is updated.
+As of commit fixing the builder, Vercel proxies correctly. If health returns Railway `502 Application failed to respond`, the Express container is down or still building — check Railway Deploy logs.
 
 ## Fix (you must do in dashboards)
 
