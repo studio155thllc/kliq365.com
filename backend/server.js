@@ -136,6 +136,7 @@ app.get('/api/health', async (req, res) => {
     redis: !!getRedis(),
     redis_ok: redisStatus.ok,
     mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+    // Soft mode: missing Mongo is fine. Deep/strict requires a live ping when configured.
     mongo_ok: mongoStatus.ok || !mongoStatus.configured,
     region:
       process.env.REGION ||
@@ -152,13 +153,17 @@ app.get('/api/health', async (req, res) => {
   if (deep) {
     body.mongo_detail = mongoStatus;
     body.redis_detail = redisStatus;
+    // Scale gate: both Mongo and Redis must be configured and healthy.
+    body.mongo_ok = Boolean(mongoStatus.configured && mongoStatus.ok);
+    body.redis_ok = Boolean(redisStatus.configured && redisStatus.ok);
+    body.ok = body.mongo_ok && body.redis_ok;
+    body.degraded = !body.ok;
+    return res.status(body.ok ? 200 : 503).json(body);
   }
   // Default health stays 200 so Atlas DNS blips don't kill the process on Railway.
-  // Use ?strict=1 (or deep=1) for probes that require configured deps to be up.
+  // Use ?strict=1 for probes that require configured deps to be up.
   const strict =
-    String(req.query.strict || '') === '1' ||
-    String(req.query.strict || '') === 'true' ||
-    deep;
+    String(req.query.strict || '') === '1' || String(req.query.strict || '') === 'true';
   if (strict && degraded) {
     body.ok = false;
     return res.status(503).json(body);
