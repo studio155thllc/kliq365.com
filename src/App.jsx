@@ -3,6 +3,11 @@ import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
 import { prefetchAgoraRtc } from '@/lib/agoraLazy';
 import { lazyWithRetry as lazy } from '@/lib/lazyWithRetry';
+import {
+  COMPARISON_LANDING_SLUGS,
+  FEATURE_LANDING_SLUGS,
+  LEGAL_PATHS,
+} from '../shared/spaRouteRegistry.js';
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -155,24 +160,9 @@ function App() {
     </div>
   );
 
-  const featureSlugs = new Set([
-    'live-streaming-platform',
-    'short-form-video-platform',
-    'social-media-marketplace',
-    'creator-tools',
-    'social-gaming-platform',
-    'community-platform',
-    'messaging-platform',
-    'creator-monetization-platform',
-  ]);
+  const featureSlugs = new Set(FEATURE_LANDING_SLUGS);
 
-  const comparisonSlugs = new Set([
-    'instagram-alternative',
-    'tiktok-alternative',
-    'facebook-alternative',
-    'snapchat-alternative',
-    'bigo-live-alternative',
-  ]);
+  const comparisonSlugs = new Set(COMPARISON_LANDING_SLUGS);
 
   // Add key prop to Suspense boundaries so React properly tracks route changes
   // This prevents removeChild errors when switching routes during animations
@@ -283,7 +273,7 @@ function App() {
       </Suspense>
     );
   }
-  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/copyright', '/more'];
+  const legalPaths = LEGAL_PATHS;
   if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
     return (
