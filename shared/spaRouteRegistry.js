@@ -13,6 +13,8 @@ export const EXACT_SPA_PATHS = [
   '/showcase',
   '/login',
   '/register',
+  '/forgot-password',
+  '/reset-password',
   '/official',
   '/verify',
   '/trust',

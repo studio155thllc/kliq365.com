@@ -554,15 +554,24 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
 app.post('/api/auth/login', authLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
+    const emailNorm = String(email || '').trim().toLowerCase();
+    if (!emailNorm || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
 
     let user;
     const usersCol = await mongo.getCollection('users');
     if (usersCol) {
-      user = await usersCol.findOne({ email });
+      user = await usersCol.findOne({ email: emailNorm });
+      if (!user) {
+        user = await usersCol.findOne({
+          email: { $regex: new RegExp(`^${escapeRegex(emailNorm)}$`, 'i') },
+        });
+      }
     } else if (prisma) {
-      user = await prisma.user.findUnique({ where: { email } });
+      user = await prisma.user.findUnique({ where: { email: emailNorm } });
     } else {
-      user = db.users.find(u => u.email === email);
+      user = db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm);
     }
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
@@ -571,6 +580,210 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
     const { password: _, ...out } = user;
     res.json({ token, user: out });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Require authenticated admin (uses loaded user from authMiddleware, not JWT claims). */
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ message: 'Admin access required' });
+  }
+  return next();
+}
+
+async function findUserDocByEmail(email) {
+  const emailNorm = String(email || '').trim().toLowerCase();
+  if (!emailNorm) return null;
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol) {
+    let user = await usersCol.findOne({ email: emailNorm });
+    if (!user) {
+      user = await usersCol.findOne({
+        email: { $regex: new RegExp(`^${escapeRegex(emailNorm)}$`, 'i') },
+      });
+    }
+    return user;
+  }
+  if (prisma) {
+    try {
+      return await prisma.user.findUnique({ where: { email: emailNorm } });
+    } catch {
+      return null;
+    }
+  }
+  return db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm) || null;
+}
+
+async function updateUserPasswordHash(user, hashedPassword) {
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol && user?._id) {
+    await usersCol.updateOne({ _id: user._id }, { $set: { password: hashedPassword } });
+  } else if (usersCol && user?.id) {
+    await usersCol.updateOne({ id: user.id }, { $set: { password: hashedPassword } });
+  } else if (prisma && user?.id) {
+    await prisma.user.update({ where: { id: user.id }, data: { password: hashedPassword } });
+  }
+  const mem = db.users.find((u) => u.id === user.id || String(u.email || '').toLowerCase() === String(user.email || '').toLowerCase());
+  if (mem) mem.password = hashedPassword;
+}
+
+function hashResetToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
+
+async function storePasswordResetToken(emailNorm, rawToken) {
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+  const doc = {
+    email: emailNorm,
+    tokenHash,
+    expiresAt: expiresAt.toISOString(),
+    usedAt: null,
+    createdAt: new Date().toISOString(),
+  };
+  const col = await mongo.getCollection('password_resets');
+  if (col) {
+    await col.deleteMany({ email: emailNorm, usedAt: null });
+    await col.insertOne(doc);
+  } else {
+    if (!Array.isArray(db.passwordResets)) db.passwordResets = [];
+    db.passwordResets = db.passwordResets.filter((r) => !(r.email === emailNorm && !r.usedAt));
+    db.passwordResets.push(doc);
+  }
+  return doc;
+}
+
+async function consumePasswordResetToken(rawToken) {
+  const tokenHash = hashResetToken(rawToken);
+  const now = Date.now();
+  const col = await mongo.getCollection('password_resets');
+  let row = null;
+  if (col) {
+    row = await col.findOne({ tokenHash, usedAt: null });
+    if (!row) return null;
+    if (new Date(row.expiresAt).getTime() < now) return null;
+    await col.updateOne({ _id: row._id }, { $set: { usedAt: new Date().toISOString() } });
+    return row;
+  }
+  if (!Array.isArray(db.passwordResets)) return null;
+  const idx = db.passwordResets.findIndex((r) => r.tokenHash === tokenHash && !r.usedAt);
+  if (idx === -1) return null;
+  row = db.passwordResets[idx];
+  if (new Date(row.expiresAt).getTime() < now) return null;
+  db.passwordResets[idx] = { ...row, usedAt: new Date().toISOString() };
+  return row;
+}
+
+function buildPasswordResetUrl(rawToken) {
+  const base = String(FRONTEND_URL || 'https://kliq365.com').replace(/\/$/, '');
+  return `${base}/reset-password?token=${encodeURIComponent(rawToken)}`;
+}
+
+/**
+ * Request a password reset. Always returns a generic success message.
+ * Until SMTP is configured, the reset link is logged server-side (Railway logs).
+ * Set PASSWORD_RESET_RETURN_LINK=true to also return resetUrl (admin/dev use).
+ */
+app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
+  try {
+    const emailNorm = String(req.body?.email || '').trim().toLowerCase();
+    const generic = {
+      message: 'If an account exists for that email, password reset instructions were sent.',
+    };
+    if (!emailNorm) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    const user = await findUserDocByEmail(emailNorm);
+    if (!user) {
+      return res.json(generic);
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    await storePasswordResetToken(emailNorm, rawToken);
+    const resetUrl = buildPasswordResetUrl(rawToken);
+    console.log(`[password-reset] ${emailNorm} → ${resetUrl}`);
+
+    const payload = { ...generic };
+    if (process.env.PASSWORD_RESET_RETURN_LINK === 'true' || process.env.NODE_ENV !== 'production') {
+      payload.resetUrl = resetUrl;
+      payload.note = 'No email provider configured yet — use this link (also logged on the server).';
+    }
+    return res.json(payload);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Complete password reset with token from forgot-password email/link. */
+app.post('/api/auth/reset-password', authLimit, async (req, res) => {
+  try {
+    const rawToken = String(req.body?.token || '').trim();
+    const newPassword = req.body?.password || req.body?.newPassword;
+    if (!rawToken || !newPassword) {
+      return res.status(400).json({ message: 'Token and new password are required' });
+    }
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
+    const row = await consumePasswordResetToken(rawToken);
+    if (!row) {
+      return res.status(400).json({ message: 'Invalid or expired reset link. Request a new one.' });
+    }
+
+    const user = await findUserDocByEmail(row.email);
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired reset link. Request a new one.' });
+    }
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await updateUserPasswordHash(user, hashed);
+    return res.json({ message: 'Password updated. You can sign in with your new password.' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Admin: set a user's password directly (no plaintext storage — only the new bcrypt hash). */
+app.post('/api/admin/users/reset-password', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const newPassword = req.body?.password || req.body?.newPassword;
+    const email = req.body?.email;
+    const username = req.body?.username;
+    const userId = req.body?.userId || req.body?.id;
+
+    if (!newPassword) {
+      return res.status(400).json({ message: 'New password is required' });
+    }
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
+    let user = null;
+    if (userId) user = await findUserDocById(userId);
+    if (!user && email) user = await findUserDocByEmail(email);
+    if (!user && username) user = await findUserDocByUsername(username);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await updateUserPasswordHash(user, hashed);
+    console.log(`[admin-password-reset] by=${req.user.email || req.user.id} target=${user.email || user.username}`);
+    return res.json({
+      message: 'Password reset successfully',
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        name: user.name || user.full_name,
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

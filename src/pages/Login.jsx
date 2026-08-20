@@ -233,6 +233,11 @@ export default function Login({ onLoginSuccess }) {
                 className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="current-password"
               />
+              <p className="mt-2 text-right">
+                <Link to="/forgot-password" className="text-sm text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+                  Forgot password?
+                </Link>
+              </p>
             </div>
             {error && (
               <p className="text-sm text-red-400 bg-red-500/10 px-4 py-2 rounded-lg">{error}</p>
@@ -285,8 +290,9 @@ export default function Login({ onLoginSuccess }) {
             what the platform offers before you commit.
           </p>
           <p>
-            Trouble signing in? Double-check caps lock, try a password reset from the email we have on file, and
-            ensure you are on the official KLIQ365 site. Report suspicious login alerts through Help so we can
+            Trouble signing in? Double-check caps lock, use{' '}
+            <Link to="/forgot-password" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Forgot password</Link>{' '}
+            to reset securely, and ensure you are on the official KLIQ365 site. Report suspicious login alerts through Help so we can
             keep the community safe.
           </p>
         </section>

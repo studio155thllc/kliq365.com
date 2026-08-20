@@ -104,6 +104,9 @@ const apiClient = {
     updateMe: (updates) => request('PATCH', '/auth/me', updates),
     register: (data) => request('POST', '/auth/register', data),
     login: (data) => request('POST', '/auth/login', data),
+    forgotPassword: (data) => request('POST', '/auth/forgot-password', data),
+    resetPassword: (data) => request('POST', '/auth/reset-password', data),
+    adminResetPassword: (data) => request('POST', '/admin/users/reset-password', data),
     getToken,
     setToken: (token) => {
       if (typeof window !== 'undefined') localStorage.setItem('auth_token', token);

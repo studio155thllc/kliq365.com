@@ -14,6 +14,8 @@ const MobileApp = lazy(() => import('./components/MobileApp'));
 const Showcase = lazy(() => import('./pages/Showcase'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const AdminExport = lazy(() => import('./pages/AdminExport'));
 const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
@@ -177,6 +179,20 @@ function App() {
     return (
       <Suspense key="register" fallback={<PageFallback />}>
         <Register onRegisterSuccess={onEnterApp} />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/forgot-password') {
+    return (
+      <Suspense key="forgot-password" fallback={<PageFallback />}>
+        <ForgotPassword />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/reset-password') {
+    return (
+      <Suspense key="reset-password" fallback={<PageFallback />}>
+        <ResetPassword />
       </Suspense>
     );
   }

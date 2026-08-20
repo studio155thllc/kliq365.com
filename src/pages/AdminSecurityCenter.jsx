@@ -5,8 +5,9 @@ import {
 } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { seedUsers } from '@/data/seedUsers';
-import { getApiBaseUrl } from '@/api/standaloneClient';
+import { apiClient, getApiBaseUrl } from '@/api/standaloneClient';
 import SEOEnhanced from '@/components/SEOEnhanced';
+import { evaluatePasswordStrength } from '@/lib/passwordStrength';
 
 const STATUS_UI = {
   pass: { icon: CheckCircle2, color: 'text-emerald-400', label: 'Pass' },
@@ -26,6 +27,13 @@ export default function AdminSecurityCenter() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [framework, setFramework] = useState('soc2');
+
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetMsg, setResetMsg] = useState('');
+  const [resetErr, setResetErr] = useState('');
 
   const runScan = useCallback(async () => {
     setLoading(true);
@@ -57,6 +65,35 @@ export default function AdminSecurityCenter() {
   useEffect(() => {
     if (isAdmin) runScan();
   }, [isAdmin, runScan]);
+
+  const handleAdminResetPassword = async (e) => {
+    e.preventDefault();
+    setResetMsg('');
+    setResetErr('');
+    if (!resetEmail.trim() && !resetUsername.trim()) {
+      setResetErr('Enter the user’s email or username.');
+      return;
+    }
+    const strength = evaluatePasswordStrength(resetPassword);
+    if (!strength.ok) {
+      setResetErr(strength.message || 'Choose a stronger password.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const data = await apiClient.auth.adminResetPassword({
+        email: resetEmail.trim() || undefined,
+        username: resetUsername.trim() || undefined,
+        password: resetPassword,
+      });
+      setResetMsg(`Password updated for ${data?.user?.username || data?.user?.email || 'user'}.`);
+      setResetPassword('');
+    } catch (err) {
+      setResetErr(err?.data?.message || err?.message || 'Reset failed.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
 
   if (!isAdmin) {
     return (
@@ -103,6 +140,64 @@ export default function AdminSecurityCenter() {
             {error}
           </div>
         )}
+
+        <section className="mb-8 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+          <h2 className="text-lg font-semibold text-white mb-1">Admin password reset</h2>
+          <p className="text-xs text-gray-400 mb-4">
+            Set a new password for a locked-out user. Passwords are stored as bcrypt hashes only — never plaintext.
+          </p>
+          <form onSubmit={handleAdminResetPassword} className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="admin-reset-email" className="block text-xs text-gray-400 mb-1">Email</label>
+              <input
+                id="admin-reset-email"
+                type="email"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="user@example.com"
+                className="w-full px-3 py-2.5 rounded-xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="admin-reset-username" className="block text-xs text-gray-400 mb-1">Username (optional)</label>
+              <input
+                id="admin-reset-username"
+                type="text"
+                value={resetUsername}
+                onChange={(e) => setResetUsername(e.target.value)}
+                placeholder="username"
+                className="w-full px-3 py-2.5 rounded-xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="admin-reset-password" className="block text-xs text-gray-400 mb-1">New password</label>
+              <input
+                id="admin-reset-password"
+                type="text"
+                value={resetPassword}
+                onChange={(e) => setResetPassword(e.target.value)}
+                placeholder="Strong temporary password"
+                className="w-full px-3 py-2.5 rounded-xl bg-black/30 border border-white/10 text-sm text-white placeholder:text-gray-600 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                autoComplete="off"
+              />
+            </div>
+            {resetErr && (
+              <p className="sm:col-span-2 text-sm text-red-300">{resetErr}</p>
+            )}
+            {resetMsg && (
+              <p className="sm:col-span-2 text-sm text-emerald-300">{resetMsg}</p>
+            )}
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={resetBusy}
+                className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-sm font-semibold"
+              >
+                {resetBusy ? 'Updating…' : 'Reset user password'}
+              </button>
+            </div>
+          </form>
+        </section>
 
         {report?.disclaimer && (
           <p className="mb-6 text-xs text-amber-200/90 rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3">
