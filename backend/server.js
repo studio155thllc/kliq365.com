@@ -345,6 +345,27 @@ function isValidProfilePhotoUrl(avatar) {
   }
 }
 
+/** Strong password rules — keep aligned with src/lib/passwordStrength.js */
+function validatePasswordStrength(password) {
+  const p = String(password || '');
+  if (p.length < 8) {
+    return { ok: false, message: 'Password must be at least 8 characters' };
+  }
+  if (!/[a-z]/.test(p)) {
+    return { ok: false, message: 'Password must include a lowercase letter' };
+  }
+  if (!/[A-Z]/.test(p)) {
+    return { ok: false, message: 'Password must include an uppercase letter' };
+  }
+  if (!/\d/.test(p)) {
+    return { ok: false, message: 'Password must include a number' };
+  }
+  if (!/[^A-Za-z0-9]/.test(p)) {
+    return { ok: false, message: 'Password must include a symbol (!@#$%…)' };
+  }
+  return { ok: true, message: null };
+}
+
 function normalizeEntityKey(entity) {
   const e = String(entity || '').trim().toLowerCase();
   if (!e) return null;
@@ -389,6 +410,15 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
 
     const { email, password, name, username, avatar } = req.body;
 
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+
+    const passwordCheck = validatePasswordStrength(password);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
     if (!isValidProfilePhotoUrl(avatar)) {
       return res.status(400).json({
         message: 'A profile photo is required. Upload a JPEG, PNG, WebP, or GIF before continuing.',
@@ -396,37 +426,51 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
     }
     const avatarUrl = avatar.trim();
 
-    const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
+    const normUsername = String(username || email?.split('@')[0] || '')
+      .trim()
+      .replace(/^@/, '')
+      .replace(/\s/g, '')
+      .toLowerCase() || String(email?.split('@')[0] || '').toLowerCase();
+
+    if (!normUsername || normUsername.length < 3) {
+      return res.status(400).json({ message: 'Username must be at least 3 characters' });
+    }
+    if (!/^[a-z0-9_]+$/.test(normUsername)) {
+      return res.status(400).json({ message: 'Username may only contain letters, numbers, and underscores' });
+    }
+
     const usersCol = await mongo.getCollection('users');
+    const emailNorm = String(email).trim().toLowerCase();
 
     if (usersCol) {
-      const existingByEmail = await usersCol.findOne({ email });
+      const existingByEmail = await usersCol.findOne({ email: emailNorm });
       if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
-      if (normUsername) {
-        const existingByUsername = await usersCol.findOne({ username: normUsername });
-        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
-      }
+      const existingByUsername = await findUserDocByUsername(normUsername);
+      if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
     } else if (prisma) {
-      const existingByEmail = await prisma.user.findUnique({ where: { email } });
+      const existingByEmail = await prisma.user.findUnique({ where: { email: emailNorm } });
       if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
-      if (normUsername) {
-        const existingByUsername = await prisma.user.findUnique({ where: { username: normUsername } });
-        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
+      const existingByUsername = await findUserDocByUsername(normUsername);
+      if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
+    } else {
+      if (db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm)) {
+        return res.status(400).json({ message: 'User already exists' });
       }
-    } else if (db.users.find(u => u.email === email)) {
-      return res.status(400).json({ message: 'User already exists' });
+      if (db.users.find((u) => String(u.username || '').toLowerCase() === normUsername)) {
+        return res.status(400).json({ message: 'Username already taken' });
+      }
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const baseName = name || email.split('@')[0];
-    const baseUsername = (username || email.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email.split('@')[0];
+    const baseName = name || emailNorm.split('@')[0];
+    const baseUsername = normUsername;
 
     let user;
     if (usersCol) {
       const id = crypto.randomUUID();
       user = {
         id,
-        email,
+        email: emailNorm,
         password: hashedPassword,
         name: baseName,
         username: baseUsername,
@@ -437,13 +481,22 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
         verified: false,
         created_at: new Date().toISOString(),
       };
-      await usersCol.insertOne(user);
-      if (!db.users.find(u => u.email === email)) db.users.push({ ...user });
+      try {
+        await usersCol.insertOne(user);
+      } catch (insertErr) {
+        if (insertErr?.code === 11000) {
+          const key = insertErr?.keyPattern || {};
+          const msg = key.username ? 'Username already taken' : 'Email or username already in use';
+          return res.status(400).json({ message: msg });
+        }
+        throw insertErr;
+      }
+      if (!db.users.find((u) => u.email === emailNorm)) db.users.push({ ...user });
     } else if (prisma) {
       try {
         user = await prisma.user.create({
           data: {
-            email,
+            email: emailNorm,
             password: hashedPassword,
             name: baseName,
             username: baseUsername,
@@ -473,7 +526,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
     } else {
       user = {
         id: Date.now().toString(),
-        email,
+        email: emailNorm,
         password: hashedPassword,
         name: baseName,
         username: baseUsername,

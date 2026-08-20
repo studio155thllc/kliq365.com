@@ -70,3 +70,5 @@ ios/*.xcodeproj/project.xcworkspace/xcuserdata/
 /docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.md
 /docs/KLIQ365_PUBLIC_DILIGENCE_MEMO.pdf
 /scripts/export_memo_pdf.py
+
+.vercel

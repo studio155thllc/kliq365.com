@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Camera } from 'lucide-react';
+import { Camera, Eye, EyeOff } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
@@ -9,6 +9,7 @@ import { apiClient } from '@/api/standaloneClient';
 import { putUser } from '@/data/kliq365Db';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadRegistrationPhoto } from '@/utils/upload';
+import { evaluatePasswordStrength } from '@/lib/passwordStrength';
 
 const ACCEPT_PHOTO = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -41,11 +42,32 @@ export default function Register({ onRegisterSuccess }) {
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const photoInputRef = useRef(null);
+
+  const passwordStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
+
+  const normalizeUsername = (raw) =>
+    String(raw || '')
+      .trim()
+      .replace(/^@/, '')
+      .replace(/\s/g, '')
+      .toLowerCase();
+
+  const isUsernameTakenLocally = (candidate) => {
+    const want = normalizeUsername(candidate);
+    if (!want) return false;
+    const state = useSyncStore.getState();
+    const pool = [
+      ...(Array.isArray(state.realUsers) ? state.realUsers : []),
+      state.user,
+    ].filter(Boolean);
+    return pool.some((u) => normalizeUsername(u.username) === want);
+  };
 
   useEffect(() => {
     if (!photoFile) {
@@ -92,8 +114,17 @@ export default function Register({ onRegisterSuccess }) {
       setError('Please choose a username.');
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.');
+    const cleanUsername = normalizeUsername(username);
+    if (cleanUsername.length < 3) {
+      setError('Username must be at least 3 characters.');
+      return;
+    }
+    if (isUsernameTakenLocally(cleanUsername)) {
+      setError('That username is already taken. Please choose another.');
+      return;
+    }
+    if (!passwordStrength.ok) {
+      setError(passwordStrength.message || 'Please choose a stronger password.');
       return;
     }
     if (!photoFile) {
@@ -115,8 +146,8 @@ export default function Register({ onRegisterSuccess }) {
 
       if (dataUrlSignup) {
         const newUser = {
-          id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
-          username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
+          id: `user_${Date.now()}_${cleanUsername}`,
+          username: cleanUsername,
           name: name.trim(),
           email: email.trim().toLowerCase(),
           avatar,
@@ -151,7 +182,7 @@ export default function Register({ onRegisterSuccess }) {
           email: email.trim().toLowerCase(),
           password,
           name: name.trim(),
-          username: username.trim().replace(/^@/, '').replace(/\s/g, ''),
+          username: cleanUsername,
           avatar,
         });
         apiClient.auth.setToken(token);
@@ -179,9 +210,14 @@ export default function Register({ onRegisterSuccess }) {
         console.warn('[Register] API unavailable, local account only:', apiErr?.message ?? apiErr);
       }
 
+      if (isUsernameTakenLocally(cleanUsername)) {
+        setError('That username is already taken. Please choose another.');
+        return;
+      }
+
       const newUser = {
-        id: `user_${Date.now()}_${username.trim().toLowerCase().replace(/\s/g, '')}`,
-        username: username.trim().replace(/^@/, '').replace(/\s/g, '') || `user${Date.now()}`,
+        id: `user_${Date.now()}_${cleanUsername}`,
+        username: cleanUsername,
         name: name.trim(),
         email: email.trim().toLowerCase(),
         avatar,
@@ -324,25 +360,91 @@ export default function Register({ onRegisterSuccess }) {
                 id="username"
                 type="text"
                 value={username}
-                onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
+                onChange={(e) => setUsername(e.target.value.replace(/[^a-zA-Z0-9_]/g, '').toLowerCase())}
                 placeholder="username"
                 className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="username"
+                aria-describedby="username-hint"
               />
+              <p id="username-hint" className="text-xs text-gray-500 dark:text-[#6b7280] mt-1.5">
+                Unique · letters, numbers, and underscores only · not case-sensitive
+              </p>
             </div>
             <div>
               <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
                 Password
               </label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="At least 6 characters"
-                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
-                autoComplete="new-password"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Create a strong password"
+                  className="w-full px-4 py-3 pr-12 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                  autoComplete="new-password"
+                  aria-describedby="password-strength"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-gray-500 hover:text-gray-800 dark:text-[#9ca3af] dark:hover:text-white transition"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" aria-hidden /> : <Eye className="w-5 h-5" aria-hidden />}
+                </button>
+              </div>
+              {password ? (
+                <div id="password-strength" className="mt-2 space-y-2" aria-live="polite">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-gray-600 dark:text-[#9ca3af]">
+                      Strength:{' '}
+                      <span
+                        className={
+                          passwordStrength.label === 'strong'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : passwordStrength.label === 'good'
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : passwordStrength.label === 'fair'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-red-600 dark:text-red-400'
+                        }
+                      >
+                        {passwordStrength.label}
+                      </span>
+                    </span>
+                    <div className="flex gap-1" aria-hidden>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <span
+                          key={n}
+                          className={`h-1.5 w-5 rounded-full ${
+                            passwordStrength.score >= n
+                              ? passwordStrength.label === 'strong'
+                                ? 'bg-emerald-500'
+                                : passwordStrength.label === 'good'
+                                  ? 'bg-sky-500'
+                                  : passwordStrength.label === 'fair'
+                                    ? 'bg-amber-500'
+                                    : 'bg-red-500'
+                              : 'bg-gray-200 dark:bg-white/10'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <ul className="text-xs text-gray-500 dark:text-[#6b7280] space-y-0.5">
+                    {passwordStrength.checks.map((c) => (
+                      <li key={c.id} className={c.pass ? 'text-emerald-600 dark:text-emerald-400' : ''}>
+                        {c.pass ? '✓' : '○'} {c.label}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : (
+                <p id="password-strength" className="text-xs text-gray-500 dark:text-[#6b7280] mt-1.5">
+                  Use 8+ characters with upper &amp; lowercase, a number, and a symbol.
+                </p>
+              )}
             </div>
             {error && (
               <p className="text-sm text-red-400 bg-red-500/10 px-4 py-2 rounded-lg">{error}</p>
