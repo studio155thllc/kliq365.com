@@ -13,6 +13,10 @@ const EXACT_PATHS = new Set([
   '/showcase',
   '/login',
   '/register',
+  '/official',
+  '/verify',
+  '/trust',
+  '/radio',
   '/appeals',
   '/accessibility',
   '/your-privacy-rights',
@@ -74,7 +78,8 @@ function isStaticLikePath(pathname) {
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/static/') ||
     pathname.startsWith('/_next/') ||
-    pathname.startsWith('/_vercel/')
+    pathname.startsWith('/_vercel/') ||
+    pathname.startsWith('/.well-known/')
   ) {
     return true;
   }
@@ -116,6 +121,8 @@ function isAllowedSpaPath(pathname) {
   if (matchesRoutePrefix(path, '/kliq-pro', true)) return true;
 
   if (matchesRoutePrefix(path, '/dating', true)) return true;
+
+  if (matchesRoutePrefix(path, '/radio', true)) return true;
 
   if (matchesRoutePrefix(path, '/call', true)) return true;
   if (matchesRoutePrefix(path, '/blog', true)) return true;
@@ -235,5 +242,5 @@ export default function middleware(request) {
 }
 
 export const config = {
-  matcher: ['/((?!assets/|static/|_next/|_vercel/).*)'],
+  matcher: ['/((?!assets/|static/|_next/|_vercel/|\\.well-known/).*)'],
 };
