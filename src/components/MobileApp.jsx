@@ -69,7 +69,6 @@ const MobileApp = () => {
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
-  const isGuestSession = !user?.id || user.id === 'guest';
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
   const posts = useSyncStore((state) => state.posts);
