@@ -1,42 +1,40 @@
-# Complete remaining scale tasks (interactive)
+# Remaining scale tasks
 
-Use this when the agent cannot create vendor accounts for you.
+Automation finished most wiring. Only items that need **your** vendor accounts remain.
 
-## 1) Resend email (password reset) — required for real mail
+## Done (live)
 
-1. Sign up: https://resend.com
-2. Add + verify domain `kliq365.com` (or use their onboarding domain for tests)
-3. Create an API key
-4. Run (paste key when prompted, do not commit it):
+| Item | Status |
+|------|--------|
+| Mongo + Redis on Railway | Healthy (`/api/health?deep=1`) |
+| `BLOB_READ_WRITE_TOKEN` on Railway | Copied from Vercel Blob store `Kliq365pub` |
+| `EMAIL_FROM` | `KLIQ365 <noreply@kliq365.com>` |
+| `ROLLBAR_ACCESS_TOKEN` | Wired from existing Vercel Rollbar token + Express reporter |
+| API replicas | **2** in US West |
+| Scale code (Redis calls, Blob uploads, rate limits) | Deployed |
+
+## You must do
+
+### 1) Resend — password-reset email
 
 ```powershell
+# 1. Create key at https://resend.com → API Keys
+# 2. Set on Railway (paste key, Enter):
 npx @railway/cli variable set RESEND_API_KEY --stdin -s "kliq365.com"
-# then paste the key and press Enter
+# 3. Redeploy:
 npx @railway/cli up -s "kliq365.com"
 ```
 
-5. Test: open https://kliq365.com/forgot-password and request a reset for your email.
+Then test https://kliq365.com/forgot-password
 
-## 2) MongoDB Atlas (optional upgrade from Railway Mongo plugin)
+### 2) Vercel Pro (when Hobby limits warn)
 
-Current production already has working `MONGODB_URI` + `REDIS_URL` on Railway (gate green).
-Move to Atlas when you need backups / bigger tiers:
+https://vercel.com/studio155ths-projects/kliq365inc/settings → upgrade plan
 
-1. Create Atlas M10+ in **US West** (near Railway)
-2. Network Access → allow Railway IPs or `0.0.0.0/0`
-3. Database Access → user + password
-4. Connect → Drivers → copy URI
-5. `npx @railway/cli variable set MONGODB_URI --stdin -s "kliq365.com"` then redeploy
+### 3) Atlas (optional)
 
-## 3) Vercel Pro
+Railway Mongo is already green. Move to Atlas M10+ later for backups — see `docs/SCALE_RUNBOOK.md`.
 
-1. https://vercel.com/studio155ths-projects/kliq365inc/settings
-2. Upgrade plan when Hobby bandwidth / limits warn
+## Paste your Resend key in chat
 
-## Already completed by automation
-
-- Copied `BLOB_READ_WRITE_TOKEN` from Vercel → Railway
-- Set `EMAIL_FROM`
-- Set `ROLLBAR_ACCESS_TOKEN` from existing Vercel Rollbar token
-- Scaled Railway service toward **2 replicas** (us-west)
-- Wired Rollbar error reporting in Express
+If you paste a `re_...` key here, it can be set on Railway for you (do not commit keys to git).
