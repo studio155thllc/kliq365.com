@@ -1,5 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { apiClient } from '@/api/standaloneClient';
+import { useSyncStore } from '@/store/syncStore';
 
 const AuthContext = createContext();
 
@@ -41,8 +42,13 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
     setIsAuthenticated(false);
     apiClient.auth.logout?.();
+    try {
+      useSyncStore.getState().logout?.();
+    } catch {
+      /* sync store optional during teardown */
+    }
     if (shouldRedirect && typeof window !== 'undefined') {
-      window.location.href = '/';
+      window.location.href = '/showcase';
     }
   };
 

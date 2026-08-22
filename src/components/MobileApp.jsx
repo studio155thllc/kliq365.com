@@ -61,6 +61,7 @@ const MobileApp = () => {
   const [profileRouteResolved, setProfileRouteResolved] = useState(false);
 
   const user = useSyncStore((state) => state.user);
+  const isGuestSession = !user?.id || user.id === 'guest';
   const realUsers = useSyncStore((state) => state.realUsers) || [];
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
@@ -68,6 +69,7 @@ const MobileApp = () => {
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
+  const isGuestSession = !user?.id || user.id === 'guest';
   const storeGroups = useSyncStore((state) => state.groups) || [];
   const addGroup = useSyncStore((state) => state.addGroup);
   const posts = useSyncStore((state) => state.posts);
@@ -826,7 +828,37 @@ const MobileApp = () => {
     );
   };
 
-  const ProfileScreen = () => (
+  const ProfileScreen = () => {
+    if (isGuestSession) {
+      return (
+        <div className="h-full overflow-y-auto scrollbar-hide pb-36 px-6 pt-16 text-center" style={{ background: theme.bg }}>
+          <div className="mx-auto mb-4 w-20 h-20 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.08)' }}>
+            <User className="w-10 h-10" style={{ color: theme.textMuted }} />
+          </div>
+          <h1 className="text-xl font-bold mb-2" style={{ color: theme.text }}>Your profile</h1>
+          <p className="text-sm mb-6" style={{ color: theme.textMuted }}>
+            Sign in to see your avatar and profile — not other members&apos; photos.
+          </p>
+          <div className="flex flex-col gap-3">
+            <Link
+              to="/login"
+              className="py-2.5 rounded-xl font-semibold text-sm text-white"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            >
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="py-2.5 rounded-xl font-semibold text-sm"
+              style={{ background: 'rgba(255,255,255,0.1)', color: theme.text }}
+            >
+              Create account
+            </Link>
+          </div>
+        </div>
+      );
+    }
+    return (
     <div className="h-full overflow-y-auto scrollbar-hide pb-36" style={{ background: theme.bg }}>
       <div className="px-4 py-3 flex items-center justify-between">
         <span className="text-lg font-bold" style={{ color: theme.text }}>{user.username}</span>
@@ -941,6 +973,7 @@ const MobileApp = () => {
       </div>
     </div>
   );
+  };
 
   const NotificationsScreen = () => (
     <div className="h-full flex flex-col" style={{ background: theme.bg }}>
@@ -1458,8 +1491,12 @@ const MobileApp = () => {
               </div>
               <div className="p-4">
                 <div className="flex items-start gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0" style={{ background: theme.border }}>
-                    <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-full h-full object-cover" />
+                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ background: theme.border }}>
+                    {blobDisplayUrl(user?.avatar) ? (
+                      <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-5 h-5" style={{ color: theme.textMuted }} />
+                    )}
                   </div>
                   <textarea
                     value={createPostContent}

@@ -179,13 +179,18 @@ function shouldKeepPersistedSessionUser(user) {
 }
 
 function toSessionUser(userData = {}) {
+  const avatarRaw = userData.avatar;
+  const avatar =
+    typeof avatarRaw === 'string' && avatarRaw.trim()
+      ? avatarRaw.trim()
+      : (PLACEHOLDER_AVATAR || '');
   return {
     ...defaultUser,
     ...userData,
     id: userData.id || defaultUser.id,
     username: userData.username ?? defaultUser.username,
     name: userData.name ?? defaultUser.name,
-    avatar: userData.avatar || defaultUser.avatar,
+    avatar,
     email: userData.email ?? defaultUser.email,
     role: userData.role || defaultUser.role,
     verified: !!userData.verified,
@@ -203,8 +208,9 @@ function sanitizePersistedState(state) {
   if (!state || typeof state !== 'object') return state;
   const next = { ...state };
   if (!shouldKeepPersistedSessionUser(next.user)) {
-    next.user = { ...defaultUser };
+    next.user = { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' };
     next.followingUsernames = [];
+    next.profileShowcase = createDefaultProfileShowcase('guest@kliq365.com', false);
   }
   return next;
 }
@@ -309,10 +315,20 @@ export const useSyncStore = create(
 
       logout: () => {
         clearAuthToken();
+        // Guest identity only — never keep prior name/username/avatar/cover in memory or persist.
         set({
-          user: { ...defaultUser },
+          user: { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' },
           followingUsernames: [],
+          profileShowcase: createDefaultProfileShowcase('guest@kliq365.com', false),
         });
+        // Drop persisted store so a late zustand write cannot resurrect the previous avatar.
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem('kliq365-sync-storage');
+          }
+        } catch {
+          /* ignore */
+        }
       },
 
       addRealUser: (user) =>
@@ -744,10 +760,14 @@ export const useSyncStore = create(
       ensureSessionIntegrity: () => {
         const { user } = get();
         if (!shouldKeepPersistedSessionUser(user)) {
-          if (!isGuestUser(user)) {
+          const needsReset =
+            !isGuestUser(user) ||
+            !!(user?.avatar || user?.coverPhoto || user?.username || (user?.name && user.name !== 'Guest'));
+          if (needsReset) {
             set({
-              user: { ...defaultUser },
+              user: { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' },
               followingUsernames: [],
+              profileShowcase: createDefaultProfileShowcase('guest@kliq365.com', false),
             });
           }
           if (!hasAuthToken()) clearAuthToken();
@@ -779,7 +799,7 @@ export const useSyncStore = create(
     }),
     {
       name: 'kliq365-sync-storage',
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
         const {
@@ -837,8 +857,9 @@ export const useSyncStore = create(
       onRehydrateStorage: () => (state) => {
         if (!state) return;
         if (!shouldKeepPersistedSessionUser(state.user)) {
-          state.user = { ...defaultUser };
+          state.user = { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' };
           state.followingUsernames = [];
+          state.profileShowcase = createDefaultProfileShowcase('guest@kliq365.com', false);
         }
       },
     }

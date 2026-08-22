@@ -46,6 +46,22 @@ function suggestionAvatarSrc(u) {
   return `https://ui-avatars.com/api/?name=${label}&background=6366f1&color=fff`;
 }
 
+/** Session (me) avatar — never invent a stock face; empty → icon placeholder. */
+function SessionAvatar({ user, className = 'w-10 h-10 rounded-full', alt = 'Profile' }) {
+  const src = blobDisplayUrl(user?.avatar);
+  if (!src) {
+    return (
+      <div
+        className={`${className} flex items-center justify-center bg-white/10 text-gray-400`}
+        aria-label={alt}
+      >
+        <User className="w-[45%] h-[45%]" />
+      </div>
+    );
+  }
+  return <img src={src} alt={alt} className={`${className} object-cover`} />;
+}
+
 const DesktopApp = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -82,6 +98,7 @@ const DesktopApp = () => {
   }, [location.pathname]);
   
   const user = useSyncStore((state) => state.user);
+  const isGuestSession = !user?.id || user.id === 'guest';
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const storePosts = useSyncStore((state) => state.posts);
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
@@ -656,7 +673,7 @@ const DesktopApp = () => {
                   </div>
                 )}
                 <div className="flex gap-2">
-                  <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+                  <SessionAvatar user={user} alt="" className="w-8 h-8 rounded-full shrink-0" />
                   <input
                     type="text"
                     placeholder="Write a comment..."
@@ -1290,13 +1307,15 @@ const DesktopApp = () => {
                   whileTap={{ scale: 0.95 }}
                 >
                   <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
-                    <img
-                      src={blobDisplayUrl(user.avatar)}
+                    <SessionAvatar
+                      user={user}
                       alt="Profile"
-                      className="w-10 h-10 rounded-full border-2 border-[#0a0a0f] object-cover"
+                      className="w-10 h-10 rounded-full border-2 border-[#0a0a0f]"
                     />
                   </div>
-                  <div className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-[#0a0a0f]" />
+                  {!isGuestSession && (
+                    <div className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-500 rounded-full border-2 border-[#0a0a0f]" />
+                  )}
                 </motion.button>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -1307,12 +1326,18 @@ const DesktopApp = () => {
                 {/* Profile section */}
                 <div className={`p-4 border-b ${darkMode ? 'border-white/10' : 'border-gray-200'}`}>
                   <Link
-                    to="/profile"
-                    onClick={() => { setShowFullScreenProfile(true); navigate('/profile'); }}
+                    to={isGuestSession ? '/login' : '/profile'}
+                    onClick={() => {
+                      if (isGuestSession) return;
+                      setShowFullScreenProfile(true);
+                      navigate('/profile');
+                    }}
                     className="flex items-center gap-3 py-2 rounded-lg hover:bg-white/5 transition-colors"
                   >
-                    <img src={blobDisplayUrl(user.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
-                    <span className={`font-semibold ${theme.text}`}>{user.name}</span>
+                    <SessionAvatar user={user} alt="" className="w-12 h-12 rounded-full" />
+                    <span className={`font-semibold ${theme.text}`}>
+                      {isGuestSession ? 'Sign in' : user.name}
+                    </span>
                   </Link>
                   <Link
                     to="/profile"
@@ -1411,7 +1436,37 @@ const DesktopApp = () => {
         {/* Main Feed / Profile / Pages */}
         <main className={`flex-1 lg:ml-72 min-h-screen ${activeTab === 'messages' ? 'lg:mr-0' : 'lg:mr-80'}`}>
           <div className={`mx-auto px-4 py-6 ${activeTab === 'messages' ? 'w-full max-w-none' : 'max-w-2xl'}`}>
-            {activeTab === 'profile' && !showFullScreenProfile && (
+            {activeTab === 'profile' && !showFullScreenProfile && isGuestSession && (
+              <motion.section
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} overflow-hidden p-10 text-center`}
+              >
+                <div className="mx-auto mb-4 w-20 h-20 rounded-full flex items-center justify-center bg-white/10">
+                  <User className="w-10 h-10 text-gray-400" />
+                </div>
+                <h1 className={`text-2xl font-bold ${theme.text} mb-2`}>Your profile</h1>
+                <p className={`text-sm ${theme.textMuted} mb-6`}>
+                  Sign in to see your avatar and profile — not other members&apos; photos.
+                </p>
+                <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                  <Link
+                    to="/login"
+                    className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
+                    style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    to="/register"
+                    className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
+                  >
+                    Create account
+                  </Link>
+                </div>
+              </motion.section>
+            )}
+            {activeTab === 'profile' && !showFullScreenProfile && !isGuestSession && (
               <motion.section
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -1472,7 +1527,7 @@ const DesktopApp = () => {
               </motion.section>
             )}
 
-            {activeTab === 'profile' && !showFullScreenProfile && profileShowcase?.pinned_posts?.length > 0 && (
+            {activeTab === 'profile' && !showFullScreenProfile && !isGuestSession && profileShowcase?.pinned_posts?.length > 0 && (
               <motion.section
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -1990,8 +2045,8 @@ const DesktopApp = () => {
               </h2>
               <div className="flex items-center gap-4">
                 <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
-                  <img
-                    src={blobDisplayUrl(user.avatar)}
+                  <SessionAvatar
+                    user={user}
                     alt="Your avatar"
                     className="w-12 h-12 rounded-full border-2 border-[#14141f]"
                   />
@@ -2293,7 +2348,7 @@ const DesktopApp = () => {
             </div>
             <div className="flex items-start gap-3 mb-4">
               <div className="p-[2px] bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 rounded-full">
-                <img src={blobDisplayUrl(user.avatar)} alt="" className="w-12 h-12 rounded-full object-cover border-2 border-[#14141f]" />
+                <SessionAvatar user={user} alt="" className="w-12 h-12 rounded-full border-2 border-[#14141f]" />
               </div>
               <textarea
                 placeholder="What's on your mind?"
@@ -2582,6 +2637,36 @@ const DesktopApp = () => {
                 </motion.button>
               </div>
               <div className="max-w-2xl mx-auto px-4 py-8">
+                {isGuestSession ? (
+                  <motion.section
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} overflow-hidden p-10 text-center`}
+                  >
+                    <div className="mx-auto mb-4 w-20 h-20 rounded-full flex items-center justify-center bg-white/10">
+                      <User className="w-10 h-10 text-gray-400" />
+                    </div>
+                    <h1 className={`text-2xl font-bold ${theme.text} mb-2`}>Your profile</h1>
+                    <p className={`text-sm ${theme.textMuted} mb-6`}>
+                      Sign in to manage your avatar and profile.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-3 justify-center">
+                      <Link
+                        to="/login"
+                        className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
+                        style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                      >
+                        Sign in
+                      </Link>
+                      <Link
+                        to="/register"
+                        className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
+                      >
+                        Create account
+                      </Link>
+                    </div>
+                  </motion.section>
+                ) : (
                 <motion.section
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -2682,6 +2767,7 @@ const DesktopApp = () => {
                         ))}
                     </div>
                   </motion.section>
+                )}
                 )}
               </div>
             </div>
