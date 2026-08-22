@@ -1,0 +1,51 @@
+/**
+ * Outbound email for password resets and transactional mail.
+ * Providers: Resend (preferred) or SMTP via RESEND_API_KEY / SMTP_*.
+ * Falls back to console.log when no provider is configured.
+ */
+async function sendPasswordResetEmail({ to, resetUrl }) {
+  const from =
+    process.env.EMAIL_FROM ||
+    process.env.RESEND_FROM ||
+    'KLIQ365 <noreply@kliq365.com>';
+  const subject = 'Reset your KLIQ365 password';
+  const text =
+    `Reset your KLIQ365 password using this link (expires in 1 hour):\n\n${resetUrl}\n\n` +
+    `If you did not request this, you can ignore this email.`;
+  const html =
+    `<p>Reset your KLIQ365 password using this link (expires in 1 hour):</p>` +
+    `<p><a href="${resetUrl}">${resetUrl}</a></p>` +
+    `<p>If you did not request this, you can ignore this email.</p>`;
+
+  const resendKey = process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim();
+  if (resendKey) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from, to: [to], subject, html, text }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error(`Resend failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return { ok: true, provider: 'resend' };
+  }
+
+  const smtpUrl = process.env.SMTP_URL && String(process.env.SMTP_URL).trim();
+  if (smtpUrl) {
+    // Lightweight SMTP via fetch-compatible providers is rare; document Resend as primary.
+    console.warn('[email] SMTP_URL set but no SMTP client bundled — use RESEND_API_KEY instead.');
+  }
+
+  console.log(`[email:fallback] password-reset to=${to} url=${resetUrl}`);
+  return { ok: true, provider: 'log', resetUrl };
+}
+
+function emailConfigured() {
+  return Boolean(process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim());
+}
+
+module.exports = { sendPasswordResetEmail, emailConfigured };

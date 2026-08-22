@@ -40,6 +40,11 @@ const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = requir
 const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
+const { sendPasswordResetEmail, emailConfigured } = require('./lib/email');
+const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
+const { initSentry } = require('./lib/sentry');
+
+initSentry();
 
 const app = express();
 if (process.env.NODE_ENV === 'production') {
@@ -70,15 +75,39 @@ if (
 
 const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
 
+/** Root SPA origin for CORS + reset links */
+const FRONTEND_URL =
+  process.env.FRONTEND_URL || process.env.VITE_APP_URL || 'http://localhost:3000';
+
 // Create uploads directory
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Middleware
-app.use(cors({ origin: true }));
-app.use(express.json());
+// Middleware — CORS allowlist (comma-separated CORS_ORIGINS, plus FRONTEND_URL)
+const corsOrigins = [
+  FRONTEND_URL,
+  'https://kliq365.com',
+  'https://www.kliq365.com',
+  ...(String(process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)),
+].filter(Boolean);
+const corsOriginSet = new Set(corsOrigins.map((o) => String(o).replace(/\/$/, '')));
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (!origin) return cb(null, true);
+      const o = origin.replace(/\/$/, '');
+      if (corsOriginSet.has(o) || process.env.NODE_ENV !== 'production') return cb(null, true);
+      return cb(null, false);
+    },
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 
 // Align with Vercel static headers — config/content-security-policy.txt (mitigates XSS; tighten connect-src if you use a fixed API host).
 try {
@@ -96,9 +125,6 @@ try {
 
 app.use('/uploads', express.static(uploadsDir));
 
-/** Root URL — this process is the API only; the SPA runs on the Vite dev server or static host. */
-const FRONTEND_URL =
-  process.env.FRONTEND_URL || process.env.VITE_APP_URL || 'http://localhost:3000';
 app.get('/', (req, res) => {
   res.type('html').send(
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>KLIQ365 API</title></head>` +
@@ -111,12 +137,18 @@ app.get('/', (req, res) => {
   );
 });
 
-let { apiLimiter, authLimiter } = createLimiters(null);
+let { apiLimiter, authLimiter, writeLimiter, uploadLimiter } = createLimiters(null);
 app.use('/api', metricsMiddleware);
 app.use('/api', (req, res, next) => apiLimiter(req, res, next));
 
 function authLimit(req, res, next) {
   return authLimiter(req, res, next);
+}
+function writeLimit(req, res, next) {
+  return writeLimiter(req, res, next);
+}
+function uploadLimit(req, res, next) {
+  return uploadLimiter(req, res, next);
 }
 
 function serializePost(p) {
@@ -248,9 +280,14 @@ app.get('/api/compliance/scan', async (req, res) => {
   }
 });
 
-/** Agora RTC token — same behavior as `api/agora/token.js` (Vercel). Enables video/call/live when proxied to Express. */
+/** Agora RTC token — requires auth in production unless AGORA_TOKEN_PUBLIC=true (dev only). */
 const AGORA_TOKEN_EXPIRE_SEC = 3600;
-app.get('/api/agora/token', (req, res) => {
+app.get('/api/agora/token', authLimit, (req, res, next) => {
+  const allowPublic =
+    process.env.AGORA_TOKEN_PUBLIC === 'true' || process.env.NODE_ENV !== 'production';
+  if (allowPublic) return next();
+  return authMiddleware(req, res, next);
+}, (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   const appId = process.env.AGORA_APP_ID;
   const appCertificate = process.env.AGORA_APP_CERTIFICATE;
@@ -635,13 +672,13 @@ function hashResetToken(rawToken) {
 
 async function storePasswordResetToken(emailNorm, rawToken) {
   const tokenHash = hashResetToken(rawToken);
-  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour — BSON Date for TTL index
   const doc = {
     email: emailNorm,
     tokenHash,
-    expiresAt: expiresAt.toISOString(),
+    expiresAt,
     usedAt: null,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(),
   };
   const col = await mongo.getCollection('password_resets');
   if (col) {
@@ -650,7 +687,7 @@ async function storePasswordResetToken(emailNorm, rawToken) {
   } else {
     if (!Array.isArray(db.passwordResets)) db.passwordResets = [];
     db.passwordResets = db.passwordResets.filter((r) => !(r.email === emailNorm && !r.usedAt));
-    db.passwordResets.push(doc);
+    db.passwordResets.push({ ...doc, expiresAt: expiresAt.toISOString(), createdAt: doc.createdAt.toISOString() });
   }
   return doc;
 }
@@ -704,12 +741,29 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
     const rawToken = crypto.randomBytes(32).toString('hex');
     await storePasswordResetToken(emailNorm, rawToken);
     const resetUrl = buildPasswordResetUrl(rawToken);
-    console.log(`[password-reset] ${emailNorm} → ${resetUrl}`);
+
+    let mail;
+    try {
+      mail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
+    } catch (mailErr) {
+      console.warn('[password-reset] email send failed:', mailErr.message);
+      mail = { ok: false, provider: 'error', resetUrl };
+    }
+    if (!emailConfigured()) {
+      console.log(`[password-reset] ${emailNorm} → ${resetUrl}`);
+    }
 
     const payload = { ...generic };
-    if (process.env.PASSWORD_RESET_RETURN_LINK === 'true' || process.env.NODE_ENV !== 'production') {
+    if (
+      process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
+      process.env.NODE_ENV !== 'production' ||
+      !emailConfigured()
+    ) {
       payload.resetUrl = resetUrl;
-      payload.note = 'No email provider configured yet — use this link (also logged on the server).';
+      payload.note = emailConfigured()
+        ? 'Reset email sent. Dev/link return also enabled.'
+        : 'No email provider configured yet — use this link (also logged on the server). Set RESEND_API_KEY to send email.';
+      payload.emailProvider = mail?.provider || 'log';
     }
     return res.json(payload);
   } catch (err) {
@@ -1129,7 +1183,7 @@ async function loadFeedPage(limit, cursor) {
   return { posts: items, items, nextCursor };
 }
 
-app.post('/api/posts', authMiddleware, async (req, res) => {
+app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
   try {
     const { content = '', media = [], visibility = 'public' } = req.body || {};
     const post = {
@@ -1166,16 +1220,16 @@ app.post('/api/posts', authMiddleware, async (req, res) => {
 
 /** ---- Video/voice call signaling + push device registry (before /api/:entity wildcard) ---- */
 
-app.post('/api/push/register', authMiddleware, (req, res) => {
+app.post('/api/push/register', authMiddleware, async (req, res) => {
   const { token, platform } = req.body || {};
-  const r = callsAndPush.registerPushToken(req.user.id, token, platform);
+  const r = await callsAndPush.registerPushToken(req.user.id, token, platform);
   if (!r.ok) return res.status(400).json({ message: 'Invalid token' });
   res.json({ ok: true });
 });
 
-app.delete('/api/push/register', authMiddleware, (req, res) => {
+app.delete('/api/push/register', authMiddleware, async (req, res) => {
   const token = req.body?.token || req.query?.token;
-  callsAndPush.removePushToken(req.user.id, token);
+  await callsAndPush.removePushToken(req.user.id, token);
   res.json({ ok: true });
 });
 
@@ -1213,7 +1267,7 @@ app.post('/api/calls/invite', authMiddleware, async (req, res) => {
     if (callee.id === req.user.id) {
       return res.status(400).json({ message: 'Cannot call yourself' });
     }
-    const invite = callsAndPush.createInvite({
+    const invite = await callsAndPush.createInvite({
       callerId: req.user.id,
       callerName,
       calleeId: callee.id,
@@ -1235,13 +1289,13 @@ app.post('/api/calls/invite', authMiddleware, async (req, res) => {
   }
 });
 
-app.get('/api/calls/incoming', authMiddleware, (req, res) => {
-  const incoming = callsAndPush.getIncomingForCallee(req.user.id);
+app.get('/api/calls/incoming', authMiddleware, async (req, res) => {
+  const incoming = await callsAndPush.getIncomingForCallee(req.user.id);
   res.json({ incoming });
 });
 
-app.post('/api/calls/:callId/accept', authMiddleware, (req, res) => {
-  const result = callsAndPush.acceptInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/accept', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.acceptInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not available' });
@@ -1253,8 +1307,8 @@ app.post('/api/calls/:callId/accept', authMiddleware, (req, res) => {
   });
 });
 
-app.post('/api/calls/:callId/decline', authMiddleware, (req, res) => {
-  const result = callsAndPush.declineInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/decline', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.declineInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not available' });
@@ -1262,8 +1316,8 @@ app.post('/api/calls/:callId/decline', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/calls/:callId/end', authMiddleware, (req, res) => {
-  const result = callsAndPush.endInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/end', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.endInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not found' });
@@ -1344,21 +1398,17 @@ async function respondUploadedFileUrl(req, res) {
     console.warn('Upload optimize skipped:', err?.message || err);
   }
   const base = req.protocol + '://' + req.get('host');
-  const fileUrl = `${base}/uploads/${req.file.filename}`;
-  res.json({
-    url: fileUrl,
-    file_url: fileUrl,
-    contentType: req.file.mimetype,
-  });
+  const out = await uploadLocalFileToBlobOrDisk(req.file, { reqBaseUrl: base });
+  res.json(out);
 }
 
 /** Authenticated profile uploads */
-app.post('/api/upload', authMiddleware, uploadImage.single('file'), (req, res, next) => {
+app.post('/api/upload', authMiddleware, uploadLimit, uploadImage.single('file'), (req, res, next) => {
   respondUploadedFileUrl(req, res).catch(next);
 });
 
 /** Same as /api/upload but no JWT — used during registration before an account exists (rate-limited). */
-app.post('/api/upload/register-avatar', authLimit, uploadImage.single('file'), (req, res, next) => {
+app.post('/api/upload/register-avatar', authLimit, uploadLimit, uploadImage.single('file'), (req, res, next) => {
   respondUploadedFileUrl(req, res).catch(next);
 });
 
@@ -1579,6 +1629,8 @@ async function seedUsersIfEmpty() {
   const L = createLimiters(getRedis());
   apiLimiter = L.apiLimiter;
   authLimiter = L.authLimiter;
+  writeLimiter = L.writeLimiter;
+  uploadLimiter = L.uploadLimiter;
 
   await seedUsersIfEmpty();
   seedChessDataIfFilesExist();

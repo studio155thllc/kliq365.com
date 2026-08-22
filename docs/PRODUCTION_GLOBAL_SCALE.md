@@ -57,10 +57,12 @@ Run the **same** `backend/server.js` in more than one region on your host (Fly M
 
 ## Growth path (when you need more)
 
-- **Horizontal API**: run multiple Node instances behind a load balancer; Atlas handles concurrent connections; consider connection pool limits (`MONGODB_MAX_POOL_SIZE`). Use **Redis** so rate limits stay consistent across instances.
-- **Caching**: Redis HTTP cache for `/api/posts` + `/api/users` (defaults on when Redis is connected).
-- **Indexes**: `ensureIndexes()` creates posts/users/follows indexes on boot — keep in sync as queries grow.
-- **Observability**: `GET /api/metrics` + structured logs + APM (Datadog, Sentry, Vercel Analytics).
+- **Horizontal API**: run multiple Node instances behind a load balancer; Atlas handles concurrent connections; raise `MONGODB_MAX_POOL_SIZE` carefully. Use **Redis** so rate limits, feed cache, **and call invites** stay consistent across instances.
+- **Uploads**: set `BLOB_READ_WRITE_TOKEN` on Railway so Express uploads go to Vercel Blob (not ephemeral disk).
+- **Email**: set `RESEND_API_KEY` for password-reset mail (`backend/lib/email.js`).
+- **Indexes**: `ensureIndexes()` creates posts/users/follows/`password_resets` indexes on boot.
+- **Observability**: `GET /api/metrics` + optional `SENTRY_DSN` + Railway logs.
+- **Ops checklist**: see `docs/SCALE_RUNBOOK.md`.
 
 ## Quick commands
 

@@ -29,7 +29,8 @@ const selectionMs =
   8000;
 
 const clientOptions = {
-  maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE) || 10,
+  maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE) || 25,
+  minPoolSize: Number(process.env.MONGODB_MIN_POOL_SIZE) || 0,
   /** Fail fast when Atlas is unreachable (avoids hanging `npm run test:backend` for ~30s). */
   serverSelectionTimeoutMS: selectionMs,
   connectTimeoutMS: selectionMs,
@@ -139,7 +140,15 @@ async function ensureIndexes() {
     await follows.createIndex({ followee_username: 1 }, { name: 'follows_followee' });
     await follows.createIndex({ follower_id: 1 }, { name: 'follows_follower' });
 
-    console.log('✅ MongoDB indexes ensured (posts, users, follows)');
+    const resets = database.collection('password_resets');
+    await resets.createIndex({ tokenHash: 1 }, { name: 'password_resets_token', unique: true, sparse: true });
+    await resets.createIndex({ email: 1, usedAt: 1 }, { name: 'password_resets_email_used' });
+    await resets.createIndex(
+      { expiresAt: 1 },
+      { name: 'password_resets_ttl', expireAfterSeconds: 0 }
+    );
+
+    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets)');
   } catch (err) {
     console.warn('MongoDB ensureIndexes:', err.message);
   }

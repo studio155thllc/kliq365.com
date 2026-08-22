@@ -1,7 +1,7 @@
 # Railway config-as-code: https://docs.railway.com/reference/config-as-code
-# API: `npm start` / `node backend/server.js`. Do not run `npm run start:spa` (Vite preview) on Railway.
+# API image via Dockerfile. Scale replicas in Railway UI (Settings → Scaling) after Redis + Blob are set.
 #
-# DOCKERFILE avoids Nixpacks Node-24 image failures and keeps the build API-focused.
+# Required for multi-instance: REDIS_URL, MONGODB_URI, JWT_SECRET, BLOB_READ_WRITE_TOKEN (uploads).
 
 [build]
 builder = "DOCKERFILE"
@@ -13,3 +13,4 @@ startCommand = "node server.js"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 300
 restartPolicyType = "ON_FAILURE"
+# Replicas are configured in the Railway dashboard (not all plans support config-as-code replicas).
