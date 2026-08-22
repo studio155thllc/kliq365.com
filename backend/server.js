@@ -43,6 +43,7 @@ const { optimizeImageFile } = require('./lib/optimizeImage');
 const { sendPasswordResetEmail, emailConfigured } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
 const { initSentry } = require('./lib/sentry');
+const { installExpressErrorHandler } = require('./lib/rollbar');
 
 initSentry();
 
@@ -1419,6 +1420,9 @@ app.use((err, req, res, next) => {
   }
   next(err);
 });
+
+// Final error reporter (Rollbar when ROLLBAR_ACCESS_TOKEN is set)
+installExpressErrorHandler(app);
 
 app.post('/api/functions/invoke', authMiddleware, (req, res) => {
   const { function: fnName, params = {} } = req.body;
