@@ -140,6 +140,75 @@ const defaultUser = {
   coverPhoto: '',
 };
 
+const AUTH_TOKEN_KEY = 'auth_token';
+
+function hasAuthToken() {
+  try {
+    return typeof localStorage !== 'undefined' && !!localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function clearAuthToken() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Offline Register creates `user_<timestamp>_<username>` when API is unavailable. */
+function isOfflineLocalUserId(id) {
+  return typeof id === 'string' && id.startsWith('user_');
+}
+
+function isGuestUser(user) {
+  const id = user?.id;
+  return !id || id === 'guest';
+}
+
+/**
+ * Persisted `user` is only a real session when JWT exists, or an offline-local account.
+ * Seed/community profiles (e.g. b44_*, email-as-id) must never become "me" without auth.
+ */
+function shouldKeepPersistedSessionUser(user) {
+  if (isGuestUser(user)) return false;
+  if (hasAuthToken()) return true;
+  return isOfflineLocalUserId(user.id);
+}
+
+function toSessionUser(userData = {}) {
+  return {
+    ...defaultUser,
+    ...userData,
+    id: userData.id || defaultUser.id,
+    username: userData.username ?? defaultUser.username,
+    name: userData.name ?? defaultUser.name,
+    avatar: userData.avatar || defaultUser.avatar,
+    email: userData.email ?? defaultUser.email,
+    role: userData.role || defaultUser.role,
+    verified: !!userData.verified,
+    followers: userData.followers ?? defaultUser.followers,
+    following: userData.following ?? defaultUser.following,
+    posts: userData.posts ?? defaultUser.posts,
+    bio: userData.bio ?? '',
+    location: userData.location ?? '',
+    website: userData.website ?? '',
+    coverPhoto: userData.coverPhoto ?? '',
+  };
+}
+
+function sanitizePersistedState(state) {
+  if (!state || typeof state !== 'object') return state;
+  const next = { ...state };
+  if (!shouldKeepPersistedSessionUser(next.user)) {
+    next.user = { ...defaultUser };
+    next.followingUsernames = [];
+  }
+  return next;
+}
+
 // Global sync store for desktop and mobile synchronization
 export const useSyncStore = create(
   persist(
@@ -228,15 +297,23 @@ export const useSyncStore = create(
         };
       }),
       
-      // Sync actions
-      updateUser: (userData) => set((state) => ({ 
-        user: { ...(state.user || defaultUser), ...userData } 
+      // Sync actions — partial profile edits (edit modal, photo upload)
+      updateUser: (userData) => set((state) => ({
+        user: { ...(state.user || defaultUser), ...userData },
       })),
 
-      logout: () => set({
-        user: { ...defaultUser },
-        followingUsernames: [],
+      /** Full identity replace on login/register/hydrate — avoids leftover fields from prior accounts. */
+      replaceUser: (userData) => set({
+        user: toSessionUser(userData),
       }),
+
+      logout: () => {
+        clearAuthToken();
+        set({
+          user: { ...defaultUser },
+          followingUsernames: [],
+        });
+      },
 
       addRealUser: (user) =>
         set((state) => {
@@ -284,7 +361,7 @@ export const useSyncStore = create(
       /** Replace local following list from GET /api/auth/following (call after login / hydrate). */
       syncFollowingFromServer: async () => {
         if (typeof window === 'undefined') return;
-        if (!localStorage.getItem('auth_token')) return;
+        if (!hasAuthToken()) return;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const data = await apiClient.social.getFollowing();
@@ -337,7 +414,7 @@ export const useSyncStore = create(
         };
         set((state) => ({ posts: [local, ...state.posts] }));
         try {
-          if (typeof localStorage !== 'undefined' && localStorage.getItem('auth_token')) {
+          if (hasAuthToken()) {
             const created = await createPostEntity({
               content: local.content || '',
               media: Array.isArray(local.media) ? local.media : [],
@@ -660,16 +737,34 @@ export const useSyncStore = create(
         return syncInFlight;
       },
 
+      /**
+       * Clear orphaned identity: seed/community profiles persisted as `user` without JWT.
+       * Call on boot and when hydrating.
+       */
+      ensureSessionIntegrity: () => {
+        const { user } = get();
+        if (!shouldKeepPersistedSessionUser(user)) {
+          if (!isGuestUser(user)) {
+            set({
+              user: { ...defaultUser },
+              followingUsernames: [],
+            });
+          }
+          if (!hasAuthToken()) clearAuthToken();
+        }
+      },
+
       /** Restore active session into syncStore when `auth_token` exists. */
       hydrateSessionFromToken: async () => {
         if (typeof window === 'undefined') return;
-        const token = localStorage.getItem('auth_token');
+        get().ensureSessionIntegrity();
+        const token = localStorage.getItem(AUTH_TOKEN_KEY);
         if (!token) return;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const u = await apiClient.auth.me();
           const mapped = mapApiUserToSync(u);
-          if (mapped) get().updateUser(mapped);
+          if (mapped) get().replaceUser(mapped);
           try {
             await get().syncFollowingFromServer();
           } catch (_) {
@@ -677,7 +772,6 @@ export const useSyncStore = create(
           }
         } catch (e) {
           if (e?.status === 401) {
-            localStorage.removeItem('auth_token');
             get().logout();
           }
         }
@@ -685,7 +779,7 @@ export const useSyncStore = create(
     }),
     {
       name: 'kliq365-sync-storage',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
         const {
@@ -699,30 +793,15 @@ export const useSyncStore = create(
         } = state;
         return rest; // Don't persist remote feed or session stats
       },
-      migrate: (persistedState, version) => {
+      migrate: (persistedState, _version) => {
         if (!persistedState) return undefined;
-        const state = { ...persistedState };
+        let state = { ...persistedState };
         if (!state.user || typeof state.user !== 'object') {
           state.user = { ...defaultUser };
         } else {
-          state.user = {
-            id: state.user.id || defaultUser.id,
-            username: state.user.username || defaultUser.username,
-            name: state.user.name ?? defaultUser.name,
-            avatar: state.user.avatar || defaultUser.avatar,
-            email: state.user.email || defaultUser.email,
-            role: state.user.role || defaultUser.role,
-            verified: !!state.user.verified,
-            followers: state.user.followers ?? defaultUser.followers,
-            following: state.user.following ?? defaultUser.following,
-            posts: state.user.posts ?? defaultUser.posts,
-            bio: state.user.bio ?? '',
-            location: state.user.location ?? '',
-            website: state.user.website ?? '',
-            coverPhoto: state.user.coverPhoto ?? '',
-            ...state.user,
-          };
+          state.user = toSessionUser(state.user);
         }
+        state = sanitizePersistedState(state);
         if (!state.followingUsernames || !Array.isArray(state.followingUsernames)) {
           state.followingUsernames = getFriendUsernames(state.user?.username) || [];
         }
@@ -754,6 +833,13 @@ export const useSyncStore = create(
         if (!Array.isArray(state.chessGames)) state.chessGames = [];
         if (!Array.isArray(state.chessInvites)) state.chessInvites = [];
         return state;
+      },
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        if (!shouldKeepPersistedSessionUser(state.user)) {
+          state.user = { ...defaultUser };
+          state.followingUsernames = [];
+        }
       },
     }
   )

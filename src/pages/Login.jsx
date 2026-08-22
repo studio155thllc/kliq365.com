@@ -24,62 +24,9 @@ const mapApiUserToSync = (u) => ({
   coverPhoto: u.coverPhoto ?? '',
 });
 
-/** Restore account from persisted localStorage (legacy users on same device) */
-function RestoreFromDevice({ onSuccess, onNavigate, setError }) {
-  const handleRestore = () => {
-    try {
-      const raw = localStorage.getItem('kliq365-sync-storage');
-      if (!raw) {
-        setError?.('No saved account found on this device.');
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      const persistedUser = parsed?.state?.user;
-      if (!persistedUser?.id) {
-        setError?.('No saved account found on this device.');
-        return;
-      }
-      const updateUser = useSyncStore.getState().updateUser;
-      updateUser({
-        id: persistedUser.id,
-        username: persistedUser.username,
-        name: persistedUser.name,
-        email: persistedUser.email,
-        avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
-        role: persistedUser.role || 'user',
-        verified: !!persistedUser.verified,
-        followers: persistedUser.followers ?? 0,
-        following: persistedUser.following ?? 0,
-        posts: persistedUser.posts ?? 0,
-        bio: persistedUser.bio ?? '',
-        location: persistedUser.location ?? '',
-        website: persistedUser.website ?? '',
-        coverPhoto: persistedUser.coverPhoto ?? '',
-      });
-      setError?.('');
-      onSuccess?.();
-      onNavigate?.('/');
-    } catch (e) {
-      setError?.(e?.message || 'Restore failed.');
-    }
-  };
-
-  return (
-    <p className="mt-4 text-center">
-      <button
-        type="button"
-        onClick={handleRestore}
-        className="text-sm text-indigo-600 hover:text-indigo-500 dark:text-[#8b5cf6] dark:hover:text-[#a78bfa] hover:underline font-medium"
-      >
-        Restore account from this device
-      </button>
-    </p>
-  );
-}
-
 /**
  * Login landing page. Users enter credentials; on success, sets hasEntered and redirects to home.
- * Legacy users: persisted data in localStorage loads automatically. Seed user match restores profile.
+ * Session identity always comes from the backend JWT — never from seed/localStorage restore.
  * @param {{ onLoginSuccess: () => void }} props
  */
 export default function Login({ onLoginSuccess }) {
@@ -103,67 +50,20 @@ export default function Login({ onLoginSuccess }) {
     setLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      const updateUser = useSyncStore.getState().updateUser;
+      const replaceUser = useSyncStore.getState().replaceUser;
 
-      // 1. Always try backend API first (works with VITE_API_URL or same-origin /api)
-      let apiFailedWithAuthError = false;
-      try {
-        const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
-        apiClient.auth.setToken(token);
-        updateUser(mapApiUserToSync(user));
-        await useSyncStore.getState().syncFollowingFromServer?.();
-        onLoginSuccess?.();
-        navigate('/');
-        return;
-      } catch (apiErr) {
-        // If server is reachable but credentials are wrong / user not found, remember that
-        if (apiErr?.status === 401 || apiErr?.status === 404) {
-          apiFailedWithAuthError = true;
-        } else {
-          // Network / server error – surface it and stop
-          setError(apiErr?.data?.message || apiErr.message || 'Unable to sign in. Please try again.');
-          return;
-        }
-      }
-
-      // 2. Fallback: persisted localStorage (legacy users on this device)
-      try {
-        const raw = localStorage.getItem('kliq365-sync-storage');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const persistedUser = parsed?.state?.user;
-          if (persistedUser?.email && persistedUser.email.toLowerCase() === normalizedEmail) {
-            updateUser({
-              id: persistedUser.id,
-              username: persistedUser.username,
-              name: persistedUser.name,
-              email: persistedUser.email,
-              avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
-              role: persistedUser.role || 'user',
-              verified: !!persistedUser.verified,
-              followers: persistedUser.followers ?? 0,
-              following: persistedUser.following ?? 0,
-              posts: persistedUser.posts ?? 0,
-              bio: persistedUser.bio ?? '',
-              location: persistedUser.location ?? '',
-              website: persistedUser.website ?? '',
-              coverPhoto: persistedUser.coverPhoto ?? '',
-            });
-            onLoginSuccess?.();
-            navigate('/');
-            return;
-          }
-        }
-      } catch (_) {}
-
-      // If backend said credentials were invalid, prefer that message; otherwise legacy fallback message
-      if (apiFailedWithAuthError) {
+      const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
+      apiClient.auth.setToken(token);
+      replaceUser(mapApiUserToSync(user));
+      await useSyncStore.getState().syncFollowingFromServer?.();
+      onLoginSuccess?.();
+      navigate('/');
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 404) {
         setError('Invalid email or password.');
       } else {
-        setError('No account found with that email. Please register to create an account.');
+        setError(err?.data?.message || err?.message || 'Unable to sign in. Please try again.');
       }
-    } catch (err) {
-      setError(err?.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -257,7 +157,6 @@ export default function Login({ onLoginSuccess }) {
               Get Started
             </Link>
           </p>
-          <RestoreFromDevice onSuccess={onLoginSuccess} onNavigate={navigate} setError={setError} />
         </div>
         </div>
 
@@ -275,10 +174,8 @@ export default function Login({ onLoginSuccess }) {
             connections, drafts, notifications, and settings stay consistent.
           </p>
           <p>
-            Use the email and password you chose at registration. If you signed up on this device before, you
-            may also use “Restore account from this device” when it matches your saved local profile. For
-            security, we never show your password in plain text, and you should use a unique password you do
-            not reuse on other sites.
+            Use the email and password you chose at registration. For security, we never show your password in
+            plain text, and you should use a unique password you do not reuse on other sites.
           </p>
           <p>
             After you sign in, you can adjust privacy, notifications, and ad preferences in Settings; review

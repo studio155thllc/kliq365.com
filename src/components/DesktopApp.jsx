@@ -115,11 +115,12 @@ const DesktopApp = () => {
   const getUserByUsername = (username) => {
     const q = String(username || '').trim().toLowerCase();
     if (!q) return null;
-    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
-    if (fromReal) return fromReal;
-    if (user?.username && (user.username || '').toLowerCase() === q) {
+    // Prefer authenticated session identity over directory/seed copies of the same username.
+    if (user?.id && user.id !== 'guest' && user?.username && (user.username || '').toLowerCase() === q) {
       return { ...user, displayName: user.name };
     }
+    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
+    if (fromReal) return fromReal;
     return null;
   };
   const viewUserUsername = location.pathname.startsWith('/user/')
@@ -1350,8 +1351,11 @@ const DesktopApp = () => {
                   <button
                     onClick={() => {
                       if (typeof logout === 'function') logout();
-                      localStorage.removeItem('kliq365-has-entered');
-                      localStorage.removeItem('kliq365-sync-storage');
+                      try {
+                        localStorage.removeItem('auth_token');
+                        localStorage.removeItem('kliq365-has-entered');
+                        localStorage.removeItem('kliq365-sync-storage');
+                      } catch (_) {}
                       window.location.href = '/showcase';
                     }}
                     className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}

@@ -161,7 +161,7 @@ export default function Register({ onRegisterSuccess }) {
           website: '',
           coverPhoto: '',
         };
-        useSyncStore.getState().updateUser(newUser);
+        useSyncStore.getState().replaceUser(newUser);
         useSyncStore.setState({
           followingUsernames: [],
           profileShowcase: createDefaultProfileShowcase(newUser.email),
@@ -187,7 +187,7 @@ export default function Register({ onRegisterSuccess }) {
         });
         apiClient.auth.setToken(token);
         const syncUser = mapApiUserToSync(user);
-        useSyncStore.getState().updateUser(syncUser);
+        useSyncStore.getState().replaceUser(syncUser);
         useSyncStore.setState({
           profileShowcase: createDefaultProfileShowcase(syncUser.email),
         });
@@ -231,7 +231,7 @@ export default function Register({ onRegisterSuccess }) {
         website: '',
         coverPhoto: '',
       };
-      useSyncStore.getState().updateUser(newUser);
+      useSyncStore.getState().replaceUser(newUser);
       useSyncStore.setState({
         followingUsernames: [],
         profileShowcase: createDefaultProfileShowcase(newUser.email),

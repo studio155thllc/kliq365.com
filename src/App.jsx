@@ -49,7 +49,16 @@ const ENTERED_KEY = 'kliq365-has-entered';
 const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
 const AUTH_TOKEN_KEY = 'auth_token';
 
-/** True when this device has a real session — not the default guest placeholder (id "guest" is still truthy). */
+/** Offline Register creates ids like `user_<ts>_<username>` when API is down. */
+function isOfflineLocalUserId(id) {
+  return typeof id === 'string' && id.startsWith('user_');
+}
+
+/**
+ * True when this device has a real session (JWT) or a legitimate offline-local account.
+ * Seed/community profiles must NOT auto-enter — id "guest" and bare non-guest ids without
+ * auth_token are not enough (that previously re-opened Nikki B / seed accounts after logout).
+ */
 function hasPersistedRealSession() {
   try {
     if (typeof localStorage === 'undefined') return false;
@@ -59,7 +68,7 @@ function hasPersistedRealSession() {
     const parsed = JSON.parse(raw);
     const id = parsed?.state?.user?.id;
     if (!id || id === 'guest') return false;
-    return true;
+    return isOfflineLocalUserId(id);
   } catch (_) {
     return false;
   }
@@ -91,7 +100,7 @@ function App() {
     if (typeof window === 'undefined') return false;
     return localStorage.getItem(ENTERED_KEY) === 'true';
   });
-  // Migration: returning users (auth token or non-guest persisted user) skip Showcase.
+  // Migration: returning users (JWT or offline-local account) skip Showcase.
   // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
   // Skip on /showcase so logout → /showcase always shows the landing page
   useEffect(() => {
@@ -102,6 +111,12 @@ function App() {
       setHasEntered(true);
     }
   }, [hasEntered, location.pathname]);
+
+  // Drop seed/community identities left in sync storage without a JWT.
+  useEffect(() => {
+    const ensure = useSyncStore.getState().ensureSessionIntegrity;
+    if (typeof ensure === 'function') ensure();
+  }, []);
 
   // Load Agora only on live/call/group video routes — never on home (saves ~390KB JS).
   useEffect(() => {

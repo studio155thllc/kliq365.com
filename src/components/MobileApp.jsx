@@ -91,11 +91,12 @@ const MobileApp = () => {
   const getUserByUsername = (username) => {
     const q = String(username || '').trim().toLowerCase();
     if (!q) return null;
-    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
-    if (fromReal) return fromReal;
-    if (user?.username && (user.username || '').toLowerCase() === q) {
+    // Prefer authenticated session identity over directory/seed copies of the same username.
+    if (user?.id && user.id !== 'guest' && user?.username && (user.username || '').toLowerCase() === q) {
       return { ...user, displayName: user.name };
     }
+    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
+    if (fromReal) return fromReal;
     return null;
   };
   const viewUserUsernameDecoded = viewUserUsername
@@ -897,8 +898,11 @@ const MobileApp = () => {
         <motion.button
           onClick={() => {
             if (typeof logout === 'function') logout();
-            localStorage.removeItem('kliq365-has-entered');
-            localStorage.removeItem('kliq365-sync-storage');
+            try {
+              localStorage.removeItem('auth_token');
+              localStorage.removeItem('kliq365-has-entered');
+              localStorage.removeItem('kliq365-sync-storage');
+            } catch (_) {}
             window.location.href = '/showcase';
           }}
           className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"
