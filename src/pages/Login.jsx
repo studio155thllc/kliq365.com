@@ -121,9 +121,17 @@ export default function Login({ onLoginSuccess }) {
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
-                Password
-              </label>
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af]">
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-sm text-cyan-600 hover:underline dark:text-[#67e8f9] font-semibold whitespace-nowrap"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <input
                 id="password"
                 type="password"
@@ -133,11 +141,6 @@ export default function Login({ onLoginSuccess }) {
                 className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
                 autoComplete="current-password"
               />
-              <p className="mt-2 text-right">
-                <Link to="/forgot-password" className="text-sm text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
-                  Forgot password?
-                </Link>
-              </p>
             </div>
             {error && (
               <p className="text-sm text-red-400 bg-red-500/10 px-4 py-2 rounded-lg">{error}</p>
@@ -151,7 +154,16 @@ export default function Login({ onLoginSuccess }) {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
+          <p className="mt-4 text-center text-sm">
+            <Link
+              to="/forgot-password"
+              className="inline-flex items-center justify-center gap-1 text-cyan-600 hover:underline dark:text-[#67e8f9] font-semibold no-underline hover:opacity-90"
+            >
+              Need a reset link emailed? Forgot password
+            </Link>
+          </p>
+
+          <p className="mt-4 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Don&apos;t have an account?{' '}
             <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Get Started

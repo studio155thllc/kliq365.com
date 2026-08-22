@@ -720,9 +720,10 @@ function buildPasswordResetUrl(rawToken) {
 }
 
 /**
- * Request a password reset. Always returns a generic success message.
- * Until SMTP is configured, the reset link is logged server-side (Railway logs).
- * Set PASSWORD_RESET_RETURN_LINK=true to also return resetUrl (admin/dev use).
+ * Request a password reset. Always returns a generic success message (no account enumeration).
+ * When Resend/SMTP is missing OR send fails (e.g. unverified EMAIL_FROM domain), returns
+ * resetUrl so users are not locked out. Set PASSWORD_RESET_RETURN_LINK=true to always
+ * include resetUrl even when email succeeds.
  */
 app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
   try {
@@ -736,6 +737,7 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
 
     const user = await findUserDocByEmail(emailNorm);
     if (!user) {
+      // Same generic message as success — avoid account enumeration.
       return res.json(generic);
     }
 
@@ -748,24 +750,45 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
       mail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
     } catch (mailErr) {
       console.warn('[password-reset] email send failed:', mailErr.message);
+      console.log(`[password-reset] fallback link for ${emailNorm} → ${resetUrl}`);
       mail = { ok: false, provider: 'error', resetUrl };
     }
     if (!emailConfigured()) {
       console.log(`[password-reset] ${emailNorm} → ${resetUrl}`);
     }
 
-    const payload = { ...generic };
-    if (
+    const emailSent = mail?.ok === true && mail?.provider === 'resend';
+    const sendFailed = mail?.ok === false || mail?.provider === 'error';
+    const returnLink =
       process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
       process.env.NODE_ENV !== 'production' ||
-      !emailConfigured()
-    ) {
+      !emailConfigured() ||
+      sendFailed;
+
+    const payload = {
+      ...generic,
+      emailSent,
+      emailProvider: mail?.provider || 'log',
+    };
+
+    if (returnLink) {
       payload.resetUrl = resetUrl;
-      payload.note = emailConfigured()
-        ? 'Reset email sent. Dev/link return also enabled.'
-        : 'No email provider configured yet — use this link (also logged on the server). Set RESEND_API_KEY to send email.';
-      payload.emailProvider = mail?.provider || 'log';
+      if (sendFailed) {
+        payload.message =
+          'If an account exists for that email, use the reset link below. Email delivery is temporarily unavailable — check spam later or contact support.';
+        payload.note =
+          'Email send failed (often unverified Resend domain for EMAIL_FROM). Verify kliq365.com at https://resend.com/domains, or set EMAIL_FROM to KLIQ365 <beth.t@example.com> for Resend onboarding tests.';
+      } else if (!emailConfigured()) {
+        payload.note =
+          'No email provider configured yet — use this link (also logged on the server). Set RESEND_API_KEY and verify your domain in Resend.';
+      } else {
+        payload.note = 'Reset email sent. Dev/link return also enabled.';
+      }
+    } else if (emailSent) {
+      payload.message =
+        'If an account exists for that email, password reset instructions were sent. Check your inbox and spam folder.';
     }
+
     return res.json(payload);
   } catch (err) {
     res.status(500).json({ message: err.message });

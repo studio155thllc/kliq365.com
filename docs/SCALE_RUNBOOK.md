@@ -36,8 +36,9 @@ Code in this repo now supports multi-instance API scaling. **You still must wire
 
 ### 3) Email
 
-1. Create a [Resend](https://resend.com) account, verify domain
-2. Railway: `RESEND_API_KEY`, `EMAIL_FROM=KLIQ365 <noreply@yourdomain.com>`
+1. Create a [Resend](https://resend.com) account, **verify domain** at https://resend.com/domains (required — unverified `EMAIL_FROM` domains return 403 and no email is delivered)
+2. Railway: `RESEND_API_KEY`, `EMAIL_FROM=KLIQ365 <noreply@yourdomain.com>` (domain must match the verified domain)
+3. Until verified, forgot-password returns `resetUrl` when send fails so users can reset in-app; after verification, links arrive by email
 3. Test `/forgot-password`
 
 ### 4) API horizontal scale

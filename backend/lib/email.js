@@ -1,7 +1,13 @@
 /**
  * Outbound email for password resets and transactional mail.
- * Providers: Resend (preferred) or SMTP via RESEND_API_KEY / SMTP_*.
+ * Providers: Resend (preferred) via RESEND_API_KEY.
  * Falls back to console.log when no provider is configured.
+ *
+ * Resend requires EMAIL_FROM to use a verified domain (https://resend.com/domains).
+ * Until kliq365.com is verified, either:
+ *   - Verify DNS for kliq365.com and keep EMAIL_FROM=KLIQ365 <noreply@kliq365.com>, or
+ *   - For limited testing only: EMAIL_FROM=KLIQ365 <beth.t@example.com>
+ *     (Resend onboarding address — can only send to your Resend account email).
  */
 async function sendPasswordResetEmail({ to, resetUrl }) {
   const from =
@@ -29,7 +35,11 @@ async function sendPasswordResetEmail({ to, resetUrl }) {
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      throw new Error(`Resend failed (${res.status}): ${body.slice(0, 200)}`);
+      const hint =
+        /not verified|domain/i.test(body)
+          ? ' — verify EMAIL_FROM domain at https://resend.com/domains (or use beth.t@example.com for tests)'
+          : '';
+      throw new Error(`Resend failed (${res.status}): ${body.slice(0, 200)}${hint}`);
     }
     return { ok: true, provider: 'resend' };
   }

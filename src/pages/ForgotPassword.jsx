@@ -12,13 +12,17 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const [devResetUrl, setDevResetUrl] = useState('');
+  const [resetUrl, setResetUrl] = useState('');
+  const [emailSent, setEmailSent] = useState(null);
+  const [statusNote, setStatusNote] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setDevResetUrl('');
+    setResetUrl('');
+    setEmailSent(null);
+    setStatusNote('');
     if (!email.trim()) {
       setError('Please enter your email.');
       return;
@@ -27,7 +31,9 @@ export default function ForgotPassword() {
     try {
       const data = await apiClient.auth.forgotPassword({ email: email.trim().toLowerCase() });
       setDone(true);
-      if (data?.resetUrl) setDevResetUrl(data.resetUrl);
+      if (data?.resetUrl) setResetUrl(data.resetUrl);
+      if (typeof data?.emailSent === 'boolean') setEmailSent(data.emailSent);
+      if (data?.note) setStatusNote(data.note);
     } catch (err) {
       setError(err?.data?.message || err?.message || 'Could not start password reset.');
     } finally {
@@ -65,27 +71,52 @@ export default function ForgotPassword() {
           <div className="text-center mb-8">
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Forgot password</h1>
             <p className="text-gray-600 dark:text-[#9ca3af] text-sm">
-              Enter your account email and we&apos;ll start a secure reset.
+              Enter your account email and we&apos;ll email you a secure reset link.
             </p>
           </div>
 
           {done ? (
             <div className="space-y-4">
-              <p className="text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-4 py-3 rounded-xl">
-                If an account exists for that email, password reset instructions were sent.
-                Check your email, or ask an admin if you need help.
-              </p>
-              {devResetUrl ? (
-                <p className="text-xs text-gray-600 dark:text-[#9ca3af] break-all">
-                  Dev reset link (email not configured yet):{' '}
-                  <a href={devResetUrl} className="text-cyan-600 dark:text-[#67e8f9] underline">
-                    Open reset page
-                  </a>
+              <div className="text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 px-4 py-3 rounded-xl space-y-2">
+                <p className="font-medium">
+                  {emailSent === false && resetUrl
+                    ? 'Reset link ready'
+                    : 'Check your inbox'}
                 </p>
-              ) : null}
+                <p>
+                  {emailSent === false && resetUrl
+                    ? 'We could not deliver email right now. Use the button below to continue resetting your password.'
+                    : 'If an account exists for that email, password reset instructions were sent. Check your inbox and spam/junk folder — the link expires in 1 hour.'}
+                </p>
+              </div>
+
+              {resetUrl ? (
+                <div className="space-y-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 px-4 py-4">
+                  <p className="text-sm font-semibold text-gray-900 dark:text-white">
+                    Open your reset link
+                  </p>
+                  <a
+                    href={resetUrl}
+                    className="block w-full text-center py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#4f7cff] to-[#8b5cf6] text-white no-underline hover:opacity-90"
+                  >
+                    Open reset link
+                  </a>
+                  <p className="text-xs text-gray-600 dark:text-[#9ca3af] break-all">
+                    Or copy: {resetUrl}
+                  </p>
+                  {statusNote ? (
+                    <p className="text-xs text-amber-700 dark:text-amber-300/90">{statusNote}</p>
+                  ) : null}
+                </div>
+              ) : (
+                <p className="text-sm text-gray-600 dark:text-[#9ca3af]">
+                  Didn&apos;t get it? Wait a minute, check spam, then try again — or contact support / an admin via Help.
+                </p>
+              )}
+
               <Link
                 to="/login"
-                className="block w-full text-center py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#4f7cff] to-[#8b5cf6] text-white no-underline"
+                className="block w-full text-center py-3 px-4 rounded-xl font-semibold border border-gray-300 dark:border-white/15 text-gray-800 dark:text-white no-underline hover:bg-gray-50 dark:hover:bg-white/5"
               >
                 Return to login
               </Link>
@@ -114,7 +145,7 @@ export default function ForgotPassword() {
                 disabled={loading}
                 className="w-full py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#4f7cff] to-[#8b5cf6] text-white hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? 'Sending…' : 'Send reset link'}
+                {loading ? 'Sending…' : 'Email me a reset link'}
               </button>
             </form>
           )}
