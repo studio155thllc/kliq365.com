@@ -2667,6 +2667,7 @@ const DesktopApp = () => {
                     </div>
                   </motion.section>
                 ) : (
+                <>
                 <motion.section
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -2768,6 +2769,7 @@ const DesktopApp = () => {
                     </div>
                   </motion.section>
                 )}
+                </>
                 )}
               </div>
             </div>
