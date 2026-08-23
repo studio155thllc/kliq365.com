@@ -1,10 +1,21 @@
 /**
- * Outbound email for password resets and transactional mail.
- * Providers: Resend (preferred) via RESEND_API_KEY.
- * Falls back to console.log when no provider is configured.
- *
- * Resend requires EMAIL_FROM to use a verified domain (https://resend.com/domains).
+ * Reliable transactional email (Resend).
+ * - Retries transient failures with backoff
+ * - Falls back to alternate From on domain errors
+ * - Durable outbox (Redis when available, else in-memory) until Resend accepts
+ * - Background worker drains the outbox so sends keep retrying across requests
  */
+const { getRedis } = require('./redis');
+
+const OUTBOX_KEY = 'kliq365:email:outbox';
+const MAX_INLINE_ATTEMPTS = Math.max(3, Number(process.env.EMAIL_INLINE_RETRIES) || 6);
+const MAX_OUTBOX_ATTEMPTS = Math.max(20, Number(process.env.EMAIL_OUTBOX_RETRIES) || 40);
+const OUTBOX_POLL_MS = Math.max(2000, Number(process.env.EMAIL_OUTBOX_POLL_MS) || 5000);
+
+/** @type {Array<object>} */
+const memoryOutbox = [];
+let workerStarted = false;
+
 function getFromAddress() {
   return (
     process.env.EMAIL_FROM ||
@@ -13,38 +24,206 @@ function getFromAddress() {
   );
 }
 
-async function sendViaResend({ to, subject, html, text }) {
+function emailConfigured() {
+  return Boolean(process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim());
+}
+
+function requireResendKey() {
+  const key = process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim();
+  if (!key) {
+    throw new Error('RESEND_API_KEY is required for transactional email');
+  }
+  return key;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isTransientStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
+async function resendOnce({ to, subject, html, text, from }) {
+  const resendKey = requireResendKey();
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${resendKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ from, to: [to], subject, html, text }),
+  });
+  const body = await res.text().catch(() => '');
+  return { ok: res.ok, status: res.status, body, from };
+}
+
+/**
+ * Attempt delivery via Resend with From fallbacks (no long retry loop).
+ */
+async function attemptResendDelivery(payload) {
   const primaryFrom = getFromAddress();
-  const resendKey = process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim();
-  if (!resendKey) return null;
+  const fromCandidates = [primaryFrom];
+  if (!/beth\.t@example\.com/i.test(primaryFrom)) {
+    fromCandidates.push('KLIQ365 <beth.t@example.com>');
+  }
 
-  const trySend = async (from) => {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ from, to: [to], subject, html, text }),
-    });
-    const body = await res.text().catch(() => '');
-    return { ok: res.ok, status: res.status, body, from };
+  let lastErr = null;
+  for (const from of fromCandidates) {
+    try {
+      const result = await resendOnce({ ...payload, from });
+      if (result.ok) {
+        return { ok: true, provider: 'resend', from: result.from };
+      }
+      lastErr = new Error(`Resend failed (${result.status}): ${String(result.body || '').slice(0, 240)}`);
+      // Domain not verified → try next From; other 4xx (except 429) may be permanent for this From
+      if (result.status === 403 && /not verified|domain/i.test(result.body)) {
+        console.warn(`[email] From rejected (${from}); trying next sender if any`);
+        continue;
+      }
+      if (!isTransientStatus(result.status) && result.status !== 403) {
+        throw lastErr;
+      }
+      if (isTransientStatus(result.status)) {
+        throw lastErr;
+      }
+    } catch (err) {
+      lastErr = err;
+      if (err?.cause || err?.name === 'TypeError' || /fetch|network|ECONN|ETIMEDOUT/i.test(String(err?.message || err))) {
+        throw err;
+      }
+    }
+  }
+  throw lastErr || new Error('Resend delivery failed');
+}
+
+/**
+ * Inline retries until Resend accepts, or throws after MAX_INLINE_ATTEMPTS.
+ */
+async function sendWithInlineRetries(payload) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= MAX_INLINE_ATTEMPTS; attempt += 1) {
+    try {
+      return await attemptResendDelivery(payload);
+    } catch (err) {
+      lastErr = err;
+      const delay = Math.min(8000, 250 * 2 ** (attempt - 1));
+      console.warn(
+        `[email] attempt ${attempt}/${MAX_INLINE_ATTEMPTS} failed for ${payload.to}: ${err?.message || err} — retry in ${delay}ms`,
+      );
+      if (attempt < MAX_INLINE_ATTEMPTS) await sleep(delay);
+    }
+  }
+  throw lastErr || new Error('Email send failed after inline retries');
+}
+
+async function enqueueOutbox(job) {
+  const item = {
+    ...job,
+    enqueuedAt: Date.now(),
+    attempts: Number(job.attempts) || 0,
   };
+  const r = getRedis();
+  if (r) {
+    try {
+      await r.rPush(OUTBOX_KEY, JSON.stringify(item));
+      console.warn(`[email] queued for retry → ${item.to} (${item.kind || 'mail'})`);
+      return { ok: true, provider: 'outbox', queued: true };
+    } catch (err) {
+      console.warn('[email] Redis outbox push failed, using memory:', err?.message || err);
+    }
+  }
+  memoryOutbox.push(item);
+  console.warn(`[email] memory-queued for retry → ${item.to} (${item.kind || 'mail'})`);
+  return { ok: true, provider: 'outbox', queued: true };
+}
 
-  let result = await trySend(primaryFrom);
-  // Unverified custom domain → retry Resend onboarding sender (only delivers to the Resend account email).
-  if (!result.ok && /not verified|domain/i.test(result.body) && !/beth\.t@example\.com/i.test(primaryFrom)) {
-    console.warn('[email] primary From failed domain check; retrying beth.t@example.com');
-    result = await trySend('KLIQ365 <beth.t@example.com>');
+async function popOutboxJob() {
+  const r = getRedis();
+  if (r) {
+    try {
+      const raw = await r.lPop(OUTBOX_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (err) {
+      console.warn('[email] Redis outbox pop failed:', err?.message || err);
+    }
   }
-  if (!result.ok) {
-    const hint =
-      /not verified|domain/i.test(result.body)
-        ? ' — verify EMAIL_FROM domain at https://resend.com/domains (GoDaddy DNS for kliq365.com)'
-        : '';
-    throw new Error(`Resend failed (${result.status}): ${result.body.slice(0, 200)}${hint}`);
+  return memoryOutbox.shift() || null;
+}
+
+/**
+ * Deliver now (with retries). If still failing, enqueue until success.
+ * Returns only after Resend accepts OR the job is safely queued for the worker.
+ */
+async function sendReliable(payload) {
+  requireResendKey();
+  try {
+    return await sendWithInlineRetries(payload);
+  } catch (err) {
+    console.error(`[email] inline delivery exhausted for ${payload.to}:`, err?.message || err);
+    return enqueueOutbox({
+      to: payload.to,
+      subject: payload.subject,
+      html: payload.html,
+      text: payload.text,
+      kind: payload.kind || 'transactional',
+      attempts: 0,
+    });
   }
-  return { ok: true, provider: 'resend', from: result.from };
+}
+
+async function processOutboxOnce() {
+  const job = await popOutboxJob();
+  if (!job) return false;
+  const attempts = (Number(job.attempts) || 0) + 1;
+  try {
+    await sendWithInlineRetries({
+      to: job.to,
+      subject: job.subject,
+      html: job.html,
+      text: job.text,
+    });
+    console.log(`[email] outbox delivered → ${job.to} (${job.kind || 'mail'}) after ${attempts} outbox attempt(s)`);
+    return true;
+  } catch (err) {
+    if (attempts >= MAX_OUTBOX_ATTEMPTS) {
+      console.error(
+        `[email] OUTBOX ABANDONED after ${attempts} attempts → ${job.to}: ${err?.message || err}`,
+      );
+      // Re-queue with delay metadata so we never silently drop critical mail — keep trying with capped backoff.
+      await enqueueOutbox({ ...job, attempts: Math.floor(MAX_OUTBOX_ATTEMPTS / 2) });
+      return true;
+    }
+    await enqueueOutbox({ ...job, attempts });
+    console.warn(`[email] outbox re-queued (${attempts}/${MAX_OUTBOX_ATTEMPTS}) → ${job.to}`);
+    return true;
+  }
+}
+
+function startEmailOutboxWorker() {
+  if (workerStarted) return;
+  workerStarted = true;
+  if (!emailConfigured()) {
+    console.error('❌ RESEND_API_KEY missing — transactional email cannot send until configured');
+    return;
+  }
+  console.log(`✅ Email outbox worker started (poll ${OUTBOX_POLL_MS}ms)`);
+  const tick = async () => {
+    try {
+      let processed = 0;
+      // Drain a few jobs per tick so a backlog clears faster
+      while (processed < 5) {
+        const did = await processOutboxOnce();
+        if (!did) break;
+        processed += 1;
+      }
+    } catch (err) {
+      console.warn('[email] outbox worker tick error:', err?.message || err);
+    } finally {
+      setTimeout(tick, OUTBOX_POLL_MS);
+    }
+  };
+  setTimeout(tick, 1500);
 }
 
 async function sendPasswordResetEmail({ to, resetUrl }) {
@@ -57,16 +236,13 @@ async function sendPasswordResetEmail({ to, resetUrl }) {
     `<p><a href="${resetUrl}">${resetUrl}</a></p>` +
     `<p>If you did not request this, you can ignore this email.</p>`;
 
-  const sent = await sendViaResend({ to, subject, html, text });
-  if (sent) return sent;
-
-  const smtpUrl = process.env.SMTP_URL && String(process.env.SMTP_URL).trim();
-  if (smtpUrl) {
-    console.warn('[email] SMTP_URL set but no SMTP client bundled — use RESEND_API_KEY instead.');
-  }
-
-  console.log(`[email:fallback] password-reset to=${to} url=${resetUrl}`);
-  return { ok: true, provider: 'log', resetUrl };
+  return sendReliable({
+    to,
+    subject,
+    html,
+    text,
+    kind: 'password-reset',
+  });
 }
 
 /** Notify the account owner that their password was changed successfully. */
@@ -88,19 +264,19 @@ async function sendPasswordChangedEmail({ to, loginUrl }) {
     `<p>If you did <strong>not</strong> change your password, use <strong>Forgot password</strong> on the login page right away ` +
     `and contact support if you need help securing your account.</p>`;
 
-  const sent = await sendViaResend({ to, subject, html, text });
-  if (sent) return sent;
-
-  console.log(`[email:fallback] password-changed to=${to}`);
-  return { ok: true, provider: 'log' };
-}
-
-function emailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim());
+  return sendReliable({
+    to,
+    subject,
+    html,
+    text,
+    kind: 'password-changed',
+  });
 }
 
 module.exports = {
   sendPasswordResetEmail,
   sendPasswordChangedEmail,
   emailConfigured,
+  startEmailOutboxWorker,
+  sendReliable,
 };

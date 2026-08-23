@@ -40,7 +40,7 @@ const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = requir
 const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
-const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured } = require('./lib/email');
+const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
@@ -747,17 +747,15 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
 
     let mail;
     try {
+      // Retries + Redis/memory outbox until Resend accepts.
       mail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
     } catch (mailErr) {
-      console.warn('[password-reset] email send failed:', mailErr.message);
+      console.error('[password-reset] email pipeline error:', mailErr.message);
       console.log(`[password-reset] fallback link for ${emailNorm} → ${resetUrl}`);
       mail = { ok: false, provider: 'error', resetUrl };
     }
-    if (!emailConfigured()) {
-      console.log(`[password-reset] ${emailNorm} → ${resetUrl}`);
-    }
 
-    const emailSent = mail?.ok === true && mail?.provider === 'resend';
+    const emailSent = mail?.ok === true && (mail?.provider === 'resend' || mail?.queued === true);
     const sendFailed = mail?.ok === false || mail?.provider === 'error';
     const returnLink =
       process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
@@ -768,6 +766,7 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
     const payload = {
       ...generic,
       emailSent,
+      emailQueued: !!mail?.queued,
       emailProvider: mail?.provider || 'log',
     };
 
@@ -777,10 +776,12 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
         payload.message =
           'If an account exists for that email, use the reset link below. Email delivery is temporarily unavailable — check spam later or contact support.';
         payload.note =
-          'Email send failed (often unverified Resend domain for EMAIL_FROM). Verify kliq365.com at https://resend.com/domains, or set EMAIL_FROM to KLIQ365 <beth.t@example.com> for Resend onboarding tests.';
+          'Email send failed after retries. Check RESEND_API_KEY / domain, or use the on-page reset link.';
       } else if (!emailConfigured()) {
         payload.note =
           'No email provider configured yet — use this link (also logged on the server). Set RESEND_API_KEY and verify your domain in Resend.';
+      } else if (mail?.queued) {
+        payload.note = 'Reset email is queued and will be delivered shortly. Check inbox/spam.';
       } else {
         payload.note = 'Reset email sent. Dev/link return also enabled.';
       }
@@ -824,10 +825,10 @@ app.post('/api/auth/reset-password', authLimit, async (req, res) => {
     const emailNorm = String(user.email || row.email || '').trim().toLowerCase();
     if (emailNorm) {
       const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
-      try {
-        await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
-      } catch (mailErr) {
-        console.warn(`[password-reset] confirmation email failed for ${emailNorm}:`, mailErr?.message || mailErr);
+      // Retries + outbox — confirmation is delivered or queued until Resend accepts.
+      const mail = await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      if (mail?.queued) {
+        console.warn(`[password-reset] confirmation queued for ${emailNorm}`);
       }
     }
 
@@ -868,10 +869,9 @@ app.post('/api/admin/users/reset-password', authMiddleware, requireAdmin, async 
     const emailNorm = String(user.email || '').trim().toLowerCase();
     if (emailNorm) {
       const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
-      try {
-        await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
-      } catch (mailErr) {
-        console.warn(`[admin-password-reset] confirmation email failed for ${emailNorm}:`, mailErr?.message || mailErr);
+      const mail = await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      if (mail?.queued) {
+        console.warn(`[admin-password-reset] confirmation queued for ${emailNorm}`);
       }
     }
 
@@ -1680,6 +1680,7 @@ async function seedUsersIfEmpty() {
   authLimiter = L.authLimiter;
   writeLimiter = L.writeLimiter;
   uploadLimiter = L.uploadLimiter;
+  startEmailOutboxWorker();
 
   await seedUsersIfEmpty();
   seedChessDataIfFilesExist();
