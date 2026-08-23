@@ -46,29 +46,16 @@ const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
 const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
-const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
 const AUTH_TOKEN_KEY = 'auth_token';
 
-/** Offline Register creates ids like `user_<ts>_<username>` when API is down. */
-function isOfflineLocalUserId(id) {
-  return typeof id === 'string' && id.startsWith('user_');
-}
-
 /**
- * True when this device has a real session (JWT) or a legitimate offline-local account.
- * Seed/community profiles must NOT auto-enter — id "guest" and bare non-guest ids without
- * auth_token are not enough (that previously re-opened Nikki B / seed accounts after logout).
+ * True when this device has a JWT. Offline-local ids alone must not skip login —
+ * password is required after logout.
  */
 function hasPersistedRealSession() {
   try {
     if (typeof localStorage === 'undefined') return false;
-    if (localStorage.getItem(AUTH_TOKEN_KEY)) return true;
-    const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    const id = parsed?.state?.user?.id;
-    if (!id || id === 'guest') return false;
-    return isOfflineLocalUserId(id);
+    return !!localStorage.getItem(AUTH_TOKEN_KEY);
   } catch (_) {
     return false;
   }

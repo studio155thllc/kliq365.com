@@ -928,13 +928,16 @@ const MobileApp = () => {
         </motion.button>
         <motion.button
           onClick={() => {
-            if (typeof logout === 'function') logout();
-            try {
-              localStorage.removeItem('auth_token');
-              localStorage.removeItem('kliq365-has-entered');
-              localStorage.removeItem('kliq365-sync-storage');
-            } catch (_) {}
-            window.location.href = '/showcase';
+            if (typeof logout === 'function') {
+              logout({ redirectTo: '/login' });
+            } else if (typeof window !== 'undefined') {
+              try {
+                localStorage.removeItem('auth_token');
+                localStorage.removeItem('kliq365-has-entered');
+                localStorage.removeItem('kliq365-sync-storage');
+              } catch (_) {}
+              window.location.replace('/login');
+            }
           }}
           className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"
           style={{ background: 'rgba(239,68,68,0.2)', color: '#f87171' }}

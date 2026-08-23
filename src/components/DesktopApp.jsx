@@ -1375,13 +1375,16 @@ const DesktopApp = () => {
                   </a>
                   <button
                     onClick={() => {
-                      if (typeof logout === 'function') logout();
-                      try {
-                        localStorage.removeItem('auth_token');
-                        localStorage.removeItem('kliq365-has-entered');
-                        localStorage.removeItem('kliq365-sync-storage');
-                      } catch (_) {}
-                      window.location.href = '/showcase';
+                      if (typeof logout === 'function') {
+                        logout({ redirectTo: '/login' });
+                      } else if (typeof window !== 'undefined') {
+                        try {
+                          localStorage.removeItem('auth_token');
+                          localStorage.removeItem('kliq365-has-entered');
+                          localStorage.removeItem('kliq365-sync-storage');
+                        } catch (_) {}
+                        window.location.replace('/login');
+                      }
                     }}
                     className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}
                   >

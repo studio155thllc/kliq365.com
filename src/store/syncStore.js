@@ -37,6 +37,24 @@ function isRemoteApiEnabled() {
 /** Single in-flight sync so App interval + hydrate + React Query don't double-fetch. */
 let syncInFlight = null;
 
+/**
+ * Bumped on every logout so in-flight hydrate/auth.me cannot resurrect the prior user.
+ * Module-level (not in zustand) so it survives store resets and is sync-checked.
+ */
+let authSessionEpoch = 0;
+
+export function getAuthSessionEpoch() {
+  return authSessionEpoch;
+}
+
+function bumpAuthSessionEpoch() {
+  authSessionEpoch += 1;
+  return authSessionEpoch;
+}
+
+const ENTERED_KEY = 'kliq365-has-entered';
+const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
+
 /** Map Mongo/API post shape → feed shape (DesktopApp / MobileApp expect `user`, `createdAt`, `media[]`). */
 function normalizeApiPostForFeed(p) {
   if (!p || typeof p !== 'object') return null;
@@ -158,24 +176,18 @@ function clearAuthToken() {
   }
 }
 
-/** Offline Register creates `user_<timestamp>_<username>` when API is unavailable. */
-function isOfflineLocalUserId(id) {
-  return typeof id === 'string' && id.startsWith('user_');
-}
-
 function isGuestUser(user) {
   const id = user?.id;
   return !id || id === 'guest';
 }
 
 /**
- * Persisted `user` is only a real session when JWT exists, or an offline-local account.
- * Seed/community profiles (e.g. b44_*, email-as-id) must never become "me" without auth.
+ * Persisted `user` is only a real session when a JWT exists.
+ * Offline-local ids must not keep someone "logged in" after logout / without a password.
  */
 function shouldKeepPersistedSessionUser(user) {
   if (isGuestUser(user)) return false;
-  if (hasAuthToken()) return true;
-  return isOfflineLocalUserId(user.id);
+  return hasAuthToken();
 }
 
 function toSessionUser(userData = {}) {
@@ -313,21 +325,45 @@ export const useSyncStore = create(
         user: toSessionUser(userData),
       }),
 
-      logout: () => {
+      /**
+       * Full sign-out: invalidate in-flight hydrate, clear JWT + entered flag + persist,
+       * reset to guest, then hard-navigate to login so password is required again.
+       * @param {{ redirectTo?: string | false }} [opts] — default `/login`; `false` skips redirect
+       */
+      logout: (opts = {}) => {
+        bumpAuthSessionEpoch();
         clearAuthToken();
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(ENTERED_KEY);
+          }
+        } catch {
+          /* ignore */
+        }
         // Guest identity only — never keep prior name/username/avatar/cover in memory or persist.
         set({
           user: { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' },
           followingUsernames: [],
           profileShowcase: createDefaultProfileShowcase('guest@kliq365.com', false),
         });
-        // Drop persisted store so a late zustand write cannot resurrect the previous avatar.
+        try {
+          useSyncStore.persist?.clearStorage?.();
+        } catch {
+          /* ignore */
+        }
         try {
           if (typeof localStorage !== 'undefined') {
-            localStorage.removeItem('kliq365-sync-storage');
+            localStorage.removeItem(SYNC_STORAGE_KEY);
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(ENTERED_KEY);
           }
         } catch {
           /* ignore */
+        }
+        const redirectTo = opts.redirectTo === false ? false : (opts.redirectTo || '/login');
+        if (redirectTo && typeof window !== 'undefined') {
+          window.location.replace(redirectTo);
         }
       },
 
@@ -780,9 +816,14 @@ export const useSyncStore = create(
         get().ensureSessionIntegrity();
         const token = localStorage.getItem(AUTH_TOKEN_KEY);
         if (!token) return;
+        const epochAtStart = authSessionEpoch;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const u = await apiClient.auth.me();
+          // Logout (or token clear) won the race — do not re-apply this user.
+          if (epochAtStart !== authSessionEpoch || !localStorage.getItem(AUTH_TOKEN_KEY)) {
+            return;
+          }
           const mapped = mapApiUserToSync(u);
           if (mapped) get().replaceUser(mapped);
           try {
@@ -792,14 +833,14 @@ export const useSyncStore = create(
           }
         } catch (e) {
           if (e?.status === 401) {
-            get().logout();
+            get().logout({ redirectTo: false });
           }
         }
       },
     }),
     {
       name: 'kliq365-sync-storage',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
         const {
