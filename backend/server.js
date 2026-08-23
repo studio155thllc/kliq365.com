@@ -40,7 +40,7 @@ const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = requir
 const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
-const { sendPasswordResetEmail, emailConfigured } = require('./lib/email');
+const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
@@ -820,6 +820,17 @@ app.post('/api/auth/reset-password', authLimit, async (req, res) => {
 
     const hashed = await bcrypt.hash(newPassword, 10);
     await updateUserPasswordHash(user, hashed);
+
+    const emailNorm = String(user.email || row.email || '').trim().toLowerCase();
+    if (emailNorm) {
+      const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
+      try {
+        await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      } catch (mailErr) {
+        console.warn(`[password-reset] confirmation email failed for ${emailNorm}:`, mailErr?.message || mailErr);
+      }
+    }
+
     return res.json({ message: 'Password updated. You can sign in with your new password.' });
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -853,6 +864,17 @@ app.post('/api/admin/users/reset-password', authMiddleware, requireAdmin, async 
     const hashed = await bcrypt.hash(newPassword, 10);
     await updateUserPasswordHash(user, hashed);
     console.log(`[admin-password-reset] by=${req.user.email || req.user.id} target=${user.email || user.username}`);
+
+    const emailNorm = String(user.email || '').trim().toLowerCase();
+    if (emailNorm) {
+      const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
+      try {
+        await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      } catch (mailErr) {
+        console.warn(`[admin-password-reset] confirmation email failed for ${emailNorm}:`, mailErr?.message || mailErr);
+      }
+    }
+
     return res.json({
       message: 'Password reset successfully',
       user: {
