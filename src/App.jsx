@@ -103,10 +103,16 @@ function App() {
   // Migration: returning users (JWT or offline-local account) skip Showcase.
   // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
   // Skip on /showcase so logout → /showcase always shows the landing page
+  // Public /user/:username deep links enter the app so Profile/nav keep working as guest.
   useEffect(() => {
     if (hasEntered) return;
     if (location.pathname === '/showcase') return;
     if (hasPersistedRealSession()) {
+      localStorage.setItem(ENTERED_KEY, 'true');
+      setHasEntered(true);
+      return;
+    }
+    if (/^\/user\/[^/]+\/?$/.test(location.pathname || '')) {
       localStorage.setItem(ENTERED_KEY, 'true');
       setHasEntered(true);
     }
