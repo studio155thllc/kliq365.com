@@ -8,6 +8,7 @@ import {
   FEATURE_LANDING_SLUGS,
   LEGAL_PATHS,
 } from '../shared/spaRouteRegistry.js';
+import { getAuthToken } from '@/lib/authToken';
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -46,16 +47,14 @@ const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
 const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
-const AUTH_TOKEN_KEY = 'auth_token';
 
 /**
- * True when this device has a JWT. Offline-local ids alone must not skip login —
- * password is required after logout.
+ * True when this device has a JWT (remembered localStorage or session-only).
+ * Password is required after logout.
  */
 function hasPersistedRealSession() {
   try {
-    if (typeof localStorage === 'undefined') return false;
-    return !!localStorage.getItem(AUTH_TOKEN_KEY);
+    return !!getAuthToken();
   } catch (_) {
     return false;
   }

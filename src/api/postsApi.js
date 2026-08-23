@@ -4,6 +4,7 @@
  */
 
 import { getApiBaseUrl } from '@/api/standaloneClient';
+import { getAuthToken } from '@/lib/authToken';
 
 // Always use the canonical non-www origin to avoid CORS issues
 // when the browser lands on www.kliq365.com before the redirect fires.
@@ -27,7 +28,7 @@ function apiRoot() {
 function authHeaders(extra = {}) {
   const headers = { 'Content-Type': 'application/json', ...extra };
   try {
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+    const token = getAuthToken();
     if (token) headers.Authorization = `Bearer ${token}`;
   } catch (_) {
     /* ignore */

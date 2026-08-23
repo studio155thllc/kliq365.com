@@ -8,6 +8,7 @@ import {
   ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone, Radio
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
+import { clearAuthToken } from '@/lib/authToken';
 import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
@@ -932,7 +933,7 @@ const MobileApp = () => {
               logout({ redirectTo: '/login' });
             } else if (typeof window !== 'undefined') {
               try {
-                localStorage.removeItem('auth_token');
+                clearAuthToken();
                 localStorage.removeItem('kliq365-has-entered');
                 localStorage.removeItem('kliq365-sync-storage');
               } catch (_) {}

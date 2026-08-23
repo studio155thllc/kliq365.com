@@ -5,6 +5,11 @@ import { createDefaultProfileShowcase } from '@/types/profileShowcase';
 import { fetchPostEntities, fetchUsersList, createPostEntity } from '@/api/postsApi';
 import { getApiBaseUrl } from '@/api/standaloneClient';
 import { queryClientInstance } from '@/lib/query-client';
+import {
+  AUTH_TOKEN_KEY,
+  getAuthToken,
+  clearAuthToken as clearStoredAuthToken,
+} from '@/lib/authToken';
 
 const FEED_PAGE_SIZE = 20;
 
@@ -158,22 +163,12 @@ const defaultUser = {
   coverPhoto: '',
 };
 
-const AUTH_TOKEN_KEY = 'auth_token';
-
 function hasAuthToken() {
-  try {
-    return typeof localStorage !== 'undefined' && !!localStorage.getItem(AUTH_TOKEN_KEY);
-  } catch {
-    return false;
-  }
+  return !!getAuthToken();
 }
 
 function clearAuthToken() {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(AUTH_TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
+  clearStoredAuthToken();
 }
 
 function isGuestUser(user) {
@@ -814,14 +809,14 @@ export const useSyncStore = create(
       hydrateSessionFromToken: async () => {
         if (typeof window === 'undefined') return;
         get().ensureSessionIntegrity();
-        const token = localStorage.getItem(AUTH_TOKEN_KEY);
+        const token = getAuthToken();
         if (!token) return;
         const epochAtStart = authSessionEpoch;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const u = await apiClient.auth.me();
           // Logout (or token clear) won the race — do not re-apply this user.
-          if (epochAtStart !== authSessionEpoch || !localStorage.getItem(AUTH_TOKEN_KEY)) {
+          if (epochAtStart !== authSessionEpoch || !getAuthToken()) {
             return;
           }
           const mapped = mapApiUserToSync(u);

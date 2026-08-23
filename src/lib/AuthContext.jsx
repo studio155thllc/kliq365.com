@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { apiClient } from '@/api/standaloneClient';
 import { getAuthSessionEpoch, useSyncStore } from '@/store/syncStore';
+import { getAuthToken } from '@/lib/authToken';
 
 const AuthContext = createContext();
 
@@ -18,7 +19,7 @@ export const AuthProvider = ({ children }) => {
     try {
       setIsLoadingAuth(true);
       setAuthError(null);
-      const token = apiClient.auth.getToken?.() ?? (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null);
+      const token = apiClient.auth.getToken?.() ?? getAuthToken();
       if (!token) {
         setUser(null);
         setIsAuthenticated(false);
@@ -27,10 +28,7 @@ export const AuthProvider = ({ children }) => {
       }
       const epochAtStart = getAuthSessionEpoch();
       const currentUser = await apiClient.auth.me();
-      if (
-        epochAtStart !== getAuthSessionEpoch() ||
-        !(apiClient.auth.getToken?.() ?? (typeof window !== 'undefined' && localStorage.getItem('auth_token')))
-      ) {
+      if (epochAtStart !== getAuthSessionEpoch() || !getAuthToken()) {
         setUser(null);
         setIsAuthenticated(false);
         return;

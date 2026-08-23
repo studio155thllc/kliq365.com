@@ -1,12 +1,11 @@
 import { getApiBaseUrl } from '@/api/standaloneClient';
 import { buildCallChannelName } from '@/lib/callChannels';
+import { getAuthToken } from '@/lib/authToken';
 
 function authHeaders() {
   const headers = { 'Content-Type': 'application/json' };
-  if (typeof localStorage !== 'undefined') {
-    const token = localStorage.getItem('auth_token');
-    if (token) headers.Authorization = `Bearer ${token}`;
-  }
+  const token = getAuthToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   return headers;
 }
 
@@ -47,8 +46,7 @@ export async function fetchIncomingCalls() {
  * Start a call: API invite when callee exists on server; otherwise deterministic room channel.
  */
 export async function inviteCall({ calleeUsername, calleeUserId, channelName, callerId }) {
-  const token =
-    typeof localStorage !== 'undefined' ? localStorage.getItem('auth_token') : null;
+  const token = getAuthToken();
   const un = String(calleeUsername || '')
     .trim()
     .replace(/^@/, '');

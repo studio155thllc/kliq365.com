@@ -12,6 +12,7 @@ import {
   ExternalLink, LogOut
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
+import { clearAuthToken } from '@/lib/authToken';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -1379,7 +1380,7 @@ const DesktopApp = () => {
                         logout({ redirectTo: '/login' });
                       } else if (typeof window !== 'undefined') {
                         try {
-                          localStorage.removeItem('auth_token');
+                          clearAuthToken();
                           localStorage.removeItem('kliq365-has-entered');
                           localStorage.removeItem('kliq365-sync-storage');
                         } catch (_) {}

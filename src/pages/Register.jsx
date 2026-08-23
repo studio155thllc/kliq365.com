@@ -185,7 +185,7 @@ export default function Register({ onRegisterSuccess }) {
           username: cleanUsername,
           avatar,
         });
-        apiClient.auth.setToken(token);
+        apiClient.auth.setToken(token, { remember: true });
         const syncUser = mapApiUserToSync(user);
         useSyncStore.getState().replaceUser(syncUser);
         useSyncStore.setState({
