@@ -21,12 +21,13 @@ Automation finished most wiring. Only items that need **your** vendor accounts r
 
 `The kliq365.com domain is not verified` → Resend 403 → users got "check email" with no mail.
 
-**Fix delivery (pick one):**
+The current API key is **send-only** (cannot manage domains via API). DNS for `kliq365.com` is at **GoDaddy**.
 
-1. **Production (recommended):** At https://resend.com/domains add `kliq365.com`, add the DNS records Resend shows, wait until status is Verified. Keep `EMAIL_FROM=KLIQ365 <noreply@kliq365.com>`.
-2. **Test only:** Set `EMAIL_FROM=KLIQ365 <beth.t@example.com>` — Resend’s onboarding address can only send to the email on your Resend account, not arbitrary users.
+**Fix delivery:** follow [RESEND_DOMAIN_GODADDY.md](./RESEND_DOMAIN_GODADDY.md) (Resend Domains → GoDaddy DNS → Verify).
 
-Until the domain is verified, the API returns `resetUrl` in the forgot-password response when send fails so users can still reset via the in-app “Open reset link” button. After domain verification, emails go to inbox/spam and `resetUrl` is omitted in production (unless `PASSWORD_RESET_RETURN_LINK=true`).
+**Test only:** `EMAIL_FROM=KLIQ365 <beth.t@example.com>` — only delivers to the Resend account email.
+
+Until the domain is verified, the API returns `resetUrl` + **Open reset link** (`PASSWORD_RESET_RETURN_LINK=true` on Railway). After verification, set that flag to `false` if you no longer want reset URLs in API responses.
 
 ```powershell
 # API key (if not already set):

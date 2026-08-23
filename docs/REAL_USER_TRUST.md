@@ -5,12 +5,13 @@ KLIQ365 cannot compete with other social apps until these behave correctly every
 | Capability | Status | Notes |
 |------------|--------|--------|
 | Login = only your account | Fixed | JWT cleared on logout; hydrate only from token |
-| Logout does not leave another face as “me” | Fixed | Guest avatar blank/placeholder; sync storage cleared |
+| Logout does not leave another face as “me” | Fixed | Guest avatar blank; sync storage cleared; showcase = brand only |
 | Forgot password discoverable | Fixed | Stronger CTA on `/login` |
-| Reset when Resend domain unverified | Fixed | API returns `resetUrl` + “Open reset link” if email fails |
-| Password email actually arrives | Needs you | Verify `kliq365.com` in [Resend Domains](https://resend.com/domains), or users use the on-page reset link |
+| Reset when Resend domain unverified | Fixed | API returns `resetUrl` + “Open reset link” (`PASSWORD_RESET_RETURN_LINK=true`) |
+| Password email actually arrives | Needs you | Verify `kliq365.com` in Resend via GoDaddy DNS — see [RESEND_DOMAIN_GODADDY.md](./RESEND_DOMAIN_GODADDY.md) |
 | Mongo + Redis healthy | OK | Deep health gate green; 2 API replicas |
 | Blob uploads durable | OK | Token on Railway + Vercel |
+| `/user/someoneelse` while guest | Fixed | Public profile routes load the app without requiring “has entered” |
 
 ## Verify on production (5 minutes)
 

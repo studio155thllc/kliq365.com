@@ -420,8 +420,11 @@ function App() {
       </Suspense>
     );
   }
+  // Public member profiles must work without “entering” the app (incl. after logout).
+  // Otherwise /user/someoneelse incorrectly shows Showcase instead of their profile.
+  const isPublicUserProfile = /^\/user\/[^/]+\/?$/.test(location.pathname || '');
   // Unregistered users: show Showcase first; Get Started → /register
-  if (forceShowcase || !hasEntered) {
+  if (forceShowcase || (!hasEntered && !isPublicUserProfile)) {
     return (
       <Suspense key="showcase-fallback" fallback={<PageFallback />}>
         <Showcase />

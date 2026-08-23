@@ -10,7 +10,7 @@
  *     (Resend onboarding address — can only send to your Resend account email).
  */
 async function sendPasswordResetEmail({ to, resetUrl }) {
-  const from =
+  const primaryFrom =
     process.env.EMAIL_FROM ||
     process.env.RESEND_FROM ||
     'KLIQ365 <noreply@kliq365.com>';
@@ -25,28 +25,37 @@ async function sendPasswordResetEmail({ to, resetUrl }) {
 
   const resendKey = process.env.RESEND_API_KEY && String(process.env.RESEND_API_KEY).trim();
   if (resendKey) {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${resendKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ from, to: [to], subject, html, text }),
-    });
-    if (!res.ok) {
+    const trySend = async (from) => {
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ from, to: [to], subject, html, text }),
+      });
       const body = await res.text().catch(() => '');
-      const hint =
-        /not verified|domain/i.test(body)
-          ? ' — verify EMAIL_FROM domain at https://resend.com/domains (or use beth.t@example.com for tests)'
-          : '';
-      throw new Error(`Resend failed (${res.status}): ${body.slice(0, 200)}${hint}`);
+      return { ok: res.ok, status: res.status, body, from };
+    };
+
+    let result = await trySend(primaryFrom);
+    // Unverified custom domain → retry Resend onboarding sender (only delivers to the Resend account email).
+    if (!result.ok && /not verified|domain/i.test(result.body) && !/beth\.t@example\.com/i.test(primaryFrom)) {
+      console.warn('[email] primary From failed domain check; retrying beth.t@example.com');
+      result = await trySend('KLIQ365 <beth.t@example.com>');
     }
-    return { ok: true, provider: 'resend' };
+    if (!result.ok) {
+      const hint =
+        /not verified|domain/i.test(result.body)
+          ? ' — verify EMAIL_FROM domain at https://resend.com/domains (GoDaddy DNS for kliq365.com)'
+          : '';
+      throw new Error(`Resend failed (${result.status}): ${result.body.slice(0, 200)}${hint}`);
+    }
+    return { ok: true, provider: 'resend', from: result.from };
   }
 
   const smtpUrl = process.env.SMTP_URL && String(process.env.SMTP_URL).trim();
   if (smtpUrl) {
-    // Lightweight SMTP via fetch-compatible providers is rare; document Resend as primary.
     console.warn('[email] SMTP_URL set but no SMTP client bundled — use RESEND_API_KEY instead.');
   }
 
