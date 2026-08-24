@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { clearAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -129,6 +130,14 @@ const DesktopApp = () => {
   useEffect(() => {
     setShowFullScreenProfile(location.pathname === '/profile');
   }, [location.pathname]);
+
+  // Guests hitting private deep links go to login with return intent (not Showcase).
+  useEffect(() => {
+    if (!isGuestSession) return;
+    if (activeTab !== 'messages' && activeTab !== 'notifications') return;
+    const next = `${location.pathname}${location.search || ''}`;
+    navigate(authPathWithNext(next), { replace: true });
+  }, [isGuestSession, activeTab, location.pathname, location.search, navigate]);
 
   useEffect(() => {
     if (!user?.id || user.id === 'guest' || activeTab !== 'messages') {
@@ -1398,7 +1407,7 @@ const DesktopApp = () => {
                 {/* Profile section */}
                 <div className={`p-4 border-b ${darkMode ? 'border-white/10' : 'border-gray-200'}`}>
                   <Link
-                    to={isGuestSession ? '/login' : '/profile'}
+                    to={isGuestSession ? authPathWithNext(`${location.pathname}${location.search || ''}`) : '/profile'}
                     onClick={() => {
                       if (isGuestSession) return;
                       setShowFullScreenProfile(true);
@@ -1526,14 +1535,14 @@ const DesktopApp = () => {
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <Link
-                    to="/login"
+                    to={authPathWithNext('/profile')}
                     className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
                     style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
                   >
                     Sign in
                   </Link>
                   <Link
-                    to="/register"
+                    to={authPathWithNext('/profile', 'register')}
                     className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
                   >
                     Create account
@@ -2870,14 +2879,14 @@ const DesktopApp = () => {
                     </p>
                     <div className="flex flex-col sm:flex-row gap-3 justify-center">
                       <Link
-                        to="/login"
+                        to={authPathWithNext('/profile')}
                         className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
                         style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
                       >
                         Sign in
                       </Link>
                       <Link
-                        to="/register"
+                        to={authPathWithNext('/profile', 'register')}
                         className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
                       >
                         Create account

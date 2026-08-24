@@ -7,8 +7,20 @@ import {
   COMPARISON_LANDING_SLUGS,
   FEATURE_LANDING_SLUGS,
   LEGAL_PATHS,
+  SHELL_FIRST_SEGMENTS,
 } from '../shared/spaRouteRegistry.js';
 import { getAuthToken } from '@/lib/authToken';
+
+const SHELL_SEGMENTS = new Set(SHELL_FIRST_SEGMENTS);
+
+/** Product app tabs / public profile — never dump these guests to Showcase. */
+function isProductShellPath(pathname) {
+  const path = pathname || '';
+  if (path === '/' || path === '') return true;
+  if (/^\/user\/[^/]+\/?$/.test(path)) return true;
+  const first = path.replace(/^\//, '').split('/')[0]?.toLowerCase() || '';
+  return SHELL_SEGMENTS.has(first);
+}
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -86,19 +98,14 @@ function App() {
     if (typeof window === 'undefined') return false;
     return localStorage.getItem(ENTERED_KEY) === 'true';
   });
-  // Migration: returning users (JWT or offline-local account) skip Showcase.
-  // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
-  // Skip on /showcase so logout → /showcase always shows the landing page
-  // Public /user/:username deep links enter the app so Profile/nav keep working as guest.
+  // Migration: returning users (JWT) skip Showcase.
+  // Product shell routes (/messages, /profile, /discover, /, …) and public /user/:username
+  // enter the app as guests — never dump them to marketing Showcase.
+  // Skip on /showcase so logout → /showcase always shows the landing page.
   useEffect(() => {
     if (hasEntered) return;
     if (location.pathname === '/showcase') return;
-    if (hasPersistedRealSession()) {
-      localStorage.setItem(ENTERED_KEY, 'true');
-      setHasEntered(true);
-      return;
-    }
-    if (/^\/user\/[^/]+\/?$/.test(location.pathname || '')) {
+    if (hasPersistedRealSession() || isProductShellPath(location.pathname)) {
       localStorage.setItem(ENTERED_KEY, 'true');
       setHasEntered(true);
     }
@@ -404,19 +411,18 @@ function App() {
       </Suspense>
     );
   }
-  // Dedicated /showcase route – always shows the Showcase page only
-  if (location.pathname === '/showcase') {
+  // Showcase only on explicit /showcase (or ?showcase=1 / ?view=showcase) — never as a
+  // fallback for product routes like /, /messages, /profile, /discover.
+  if (location.pathname === '/showcase' || forceShowcase) {
     return (
       <Suspense key="showcase" fallback={<PageFallback />}>
         <Showcase />
       </Suspense>
     );
   }
-  // Public member profiles must work without “entering” the app (incl. after logout).
-  // Otherwise /user/someoneelse incorrectly shows Showcase instead of their profile.
-  const isPublicUserProfile = /^\/user\/[^/]+\/?$/.test(location.pathname || '');
-  // Unregistered users: show Showcase first; Get Started → /register
-  if (forceShowcase || (!hasEntered && !isPublicUserProfile)) {
+  // Guests on product shell paths render Desktop/Mobile (soft-gate inside).
+  // Unknown non-shell paths without entry still get Showcase as a safe marketing fallback.
+  if (!hasEntered && !isProductShellPath(location.pathname)) {
     return (
       <Suspense key="showcase-fallback" fallback={<PageFallback />}>
         <Showcase />

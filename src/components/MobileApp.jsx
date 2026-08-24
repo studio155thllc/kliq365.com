@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { clearAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
 import { getUsersAsStories, seedGroups, seedJobListings } from '@/data';
 import {
   fetchMessageThreads,
@@ -73,6 +74,14 @@ const MobileApp = () => {
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const postComments = useSyncStore((state) => state.postComments) || {};
+
+  // Guests hitting private deep links go to login with return intent (not Showcase).
+  useEffect(() => {
+    if (!isGuestSession) return;
+    if (activeTab !== 'messages' && activeTab !== 'notifications') return;
+    const next = `${location.pathname}${location.search || ''}`;
+    navigate(authPathWithNext(next), { replace: true });
+  }, [isGuestSession, activeTab, location.pathname, location.search, navigate]);
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
@@ -872,14 +881,14 @@ const MobileApp = () => {
           </p>
           <div className="flex flex-col gap-3">
             <Link
-              to="/login"
+              to={authPathWithNext('/profile')}
               className="py-2.5 rounded-xl font-semibold text-sm text-white"
               style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
             >
               Sign in
             </Link>
             <Link
-              to="/register"
+              to={authPathWithNext('/profile', 'register')}
               className="py-2.5 rounded-xl font-semibold text-sm"
               style={{ background: 'rgba(255,255,255,0.1)', color: theme.text }}
             >

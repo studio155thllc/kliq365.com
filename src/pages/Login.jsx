@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
@@ -11,6 +11,7 @@ import {
   clearRememberedEmail,
   setRememberLoginPreference,
 } from '@/lib/authToken';
+import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
 
 const LOGO_URL = '/kliq365_logo.png';
 
@@ -32,12 +33,15 @@ const mapApiUserToSync = (u) => ({
 });
 
 /**
- * Login landing page. Users enter credentials; on success, sets hasEntered and redirects to home.
+ * Login landing page. Users enter credentials; on success, sets hasEntered and redirects
+ * to a safe `next` / `returnUrl` path (same-origin only) or home.
  * Session identity always comes from the backend JWT — never from seed/localStorage restore.
  * @param {{ onLoginSuccess: () => void }} props
  */
 export default function Login({ onLoginSuccess }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = getSafeReturnPathFromSearch(searchParams) || '/';
   const [email, setEmail] = useState(() => getRememberedEmail());
   const [password, setPassword] = useState('');
   const [rememberLogin, setRememberLogin] = useState(() => getRememberLoginPreference());
@@ -71,7 +75,7 @@ export default function Login({ onLoginSuccess }) {
       replaceUser(mapApiUserToSync(user));
       await useSyncStore.getState().syncFollowingFromServer?.();
       onLoginSuccess?.();
-      navigate('/');
+      navigate(returnTo, { replace: true });
     } catch (err) {
       if (err?.status === 401 || err?.status === 404) {
         setError('Invalid email or password.');
@@ -205,7 +209,7 @@ export default function Login({ onLoginSuccess }) {
 
           <p className="mt-4 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+            <Link to={authPathWithNext(returnTo, 'register')} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Get Started
             </Link>
           </p>

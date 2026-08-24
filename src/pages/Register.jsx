@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Eye, EyeOff } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
@@ -10,6 +10,7 @@ import { putUser } from '@/data/kliq365Db';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadRegistrationPhoto } from '@/utils/upload';
 import { evaluatePasswordStrength } from '@/lib/passwordStrength';
+import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
 
 const ACCEPT_PHOTO = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -38,6 +39,8 @@ const mapApiUserToSync = (u) => ({
  */
 export default function Register({ onRegisterSuccess }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = getSafeReturnPathFromSearch(searchParams) || '/profile';
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -173,7 +176,7 @@ export default function Register({ onRegisterSuccess }) {
           console.warn('[Register] putUser (offline) failed:', putErr?.message ?? putErr);
         }
         onRegisterSuccess?.();
-        navigate('/profile');
+        navigate(returnTo, { replace: true });
         return;
       }
 
@@ -199,7 +202,7 @@ export default function Register({ onRegisterSuccess }) {
           console.warn('[Register] putUser (API) failed:', putErr?.message ?? putErr);
         }
         onRegisterSuccess?.();
-        navigate('/profile');
+        navigate(returnTo, { replace: true });
         return;
       } catch (apiErr) {
         const st = apiErr?.status;
@@ -243,7 +246,7 @@ export default function Register({ onRegisterSuccess }) {
         console.warn('[Register] putUser (local) failed:', putErr?.message ?? putErr);
       }
       onRegisterSuccess?.();
-      navigate('/profile');
+      navigate(returnTo, { replace: true });
     } catch (err) {
       const msg = err?.data?.message || err?.message || 'Registration failed. Please try again.';
       console.error('[Register] registration failed:', err);
@@ -460,7 +463,7 @@ export default function Register({ onRegisterSuccess }) {
 
           <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Already have an account?{' '}
-            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+            <Link to={authPathWithNext(returnTo)} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Log in
             </Link>
           </p>
@@ -491,7 +494,7 @@ export default function Register({ onRegisterSuccess }) {
           <p>
             After you create an account you can explore Discover, follow creators, join conversations, and—on
             supported plans—access Studio, marketplace, jobs, or games. If you already have credentials,{' '}
-            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">log in here</Link> instead
+            <Link to={authPathWithNext(returnTo)} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">log in here</Link> instead
             of registering again.
           </p>
           <p>
