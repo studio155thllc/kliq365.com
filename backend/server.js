@@ -43,6 +43,9 @@ const { optimizeImageFile } = require('./lib/optimizeImage');
 const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
 const messagesStore = require('./lib/messagesStore');
+const studioAnalytics = require('./lib/studioAnalytics');
+const giftsStore = require('./lib/giftsStore');
+const aiAssist = require('./lib/aiAssist');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
@@ -1441,6 +1444,150 @@ app.post('/api/messages', authMiddleware, writeLimit, async (req, res) => {
   }
 });
 
+/** Creator Studio — analytics, CRM, revenue */
+app.get('/api/studio/analytics', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorAnalytics(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/audience', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorAudience(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/crm', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorCrm(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/revenue', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorRevenue(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** AI creator tools (server-side; rate-limited daily) */
+app.get('/api/ai/usage', authMiddleware, async (req, res) => {
+  try {
+    res.json(await aiAssist.getAiUsage(req.userId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-bio', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestBio({
+      userId: req.userId,
+      name: req.body?.name || req.user.name,
+      username: req.body?.username || req.user.username,
+      currentBio: req.body?.currentBio || req.user.bio,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-caption', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestCaption({
+      userId: req.userId,
+      topic: req.body?.topic || req.body?.prompt,
+      tone: req.body?.tone,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-hashtags', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestHashtags({
+      userId: req.userId,
+      topic: req.body?.topic || req.body?.prompt,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** Live gifts + wallet */
+app.get('/api/gifts/catalog', (_req, res) => {
+  res.json({
+    gifts: giftsStore.catalog(),
+    stripeEnabled: Boolean(process.env.STRIPE_SECRET_KEY),
+  });
+});
+
+app.get('/api/gifts/wallet', authMiddleware, async (req, res) => {
+  try {
+    const wallet = await giftsStore.getWallet(req.userId);
+    res.json(wallet);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/gifts/claim-daily', authMiddleware, async (req, res) => {
+  try {
+    const out = await giftsStore.claimDailyCheers(req.userId);
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.get('/api/gifts/channel/:channel', authMiddleware, async (req, res) => {
+  try {
+    const gifts = await giftsStore.listRecentGiftsForChannel(req.params.channel);
+    res.json({ gifts });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/gifts/send', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const toUsername = String(req.body?.toUsername || '')
+      .trim()
+      .replace(/^@/, '');
+    const giftId = String(req.body?.giftId || '').trim();
+    const channel = String(req.body?.channel || '').trim();
+    if (!toUsername || !giftId) {
+      return res.status(400).json({ message: 'toUsername and giftId are required' });
+    }
+    const recipient = await findUserDocByUsername(toUsername);
+    if (!recipient) return res.status(404).json({ message: 'Recipient not found' });
+    const out = await giftsStore.sendGift({
+      sender: req.user,
+      recipient,
+      giftId,
+      channel,
+    });
+    res.status(201).json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
   const key = normalizeEntityKey(entity);
@@ -1754,6 +1901,11 @@ async function seedUsersIfEmpty() {
     await messagesStore.ensureMessageIndexes();
   } catch (err) {
     console.warn('Message indexes:', err.message);
+  }
+  try {
+    await giftsStore.ensureGiftIndexes();
+  } catch (err) {
+    console.warn('Gift indexes:', err.message);
   }
   if (isProduction && !process.env.MONGODB_URI) {
     console.error('❌ Production requires MONGODB_URI. Refusing to run on an ephemeral in-memory user store.');

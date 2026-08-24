@@ -19,6 +19,7 @@ import {
   Zap,
   Heart,
   Radio,
+  Bot,
 } from 'lucide-react';
 
 const STUDIO_SECTIONS = [
@@ -28,18 +29,19 @@ const STUDIO_SECTIONS = [
     items: [
       { icon: Video, label: 'KliqTube Hub', path: '/kliqtube', desc: 'Upload and manage videos' },
       { icon: Music, label: 'Music', path: '/studio/music', desc: 'Audio collections' },
-      { icon: Radio, label: 'Kliq Radio', path: '/radio', desc: 'Personalized stations — AI-style discovery (MVP)' },
+      { icon: Radio, label: 'Kliq Radio', path: '/radio', desc: 'Personalized stations' },
       { icon: Image, label: 'Art & Photography', path: '/collections', desc: 'Curate your work' },
       { icon: BookOpen, label: 'My Collections', path: '/collections', desc: 'Saved videos, music, art' },
     ],
   },
   {
     id: 'analytics',
-    title: 'Analytics & Insights',
+    title: 'Analytics & CRM',
     items: [
-      { icon: BarChart3, label: 'Performance', path: '/studio/analytics', desc: 'Authentic engagement metrics' },
-      { icon: TrendingUp, label: 'Revenue', path: '/studio/revenue', desc: 'Earnings and payouts' },
-      { icon: Users, label: 'Audience', path: '/studio/audience', desc: 'Community insights' },
+      { icon: BarChart3, label: 'Performance', path: '/studio/analytics', desc: 'Posts, likes, engagement' },
+      { icon: Users, label: 'Audience', path: '/studio/audience', desc: 'Followers & reach' },
+      { icon: Heart, label: 'Creator CRM', path: '/studio/crm', desc: 'Top fans & supporters' },
+      { icon: TrendingUp, label: 'Revenue', path: '/studio/revenue', desc: 'Live gifts & earnings' },
     ],
   },
   {
@@ -47,15 +49,16 @@ const STUDIO_SECTIONS = [
     title: 'Monetization',
     items: [
       { icon: DollarSign, label: 'Affiliate Links', path: '/studio/affiliate', desc: 'Product recommendations' },
-      { icon: Heart, label: 'Support & Tips', path: '/studio/support', desc: 'Creator support' },
+      { icon: Heart, label: 'Support & Tips', path: '/studio/support', desc: 'Gift-backed support' },
     ],
   },
   {
     id: 'tools',
     title: 'Tools & Settings',
     items: [
+      { icon: Bot, label: 'AI creator tools', path: '/studio/ai', desc: 'Captions, hashtags, bio' },
       { icon: Shield, label: 'Privacy', path: '/privacy', desc: 'Data and privacy' },
-      { icon: Zap, label: 'Ad Center', path: '/studio/ad-center', desc: 'Advertising tools' },
+      { icon: Zap, label: 'Ad Center', path: '/studio/ad-center', desc: 'Ethical promotions' },
     ],
   },
 ];

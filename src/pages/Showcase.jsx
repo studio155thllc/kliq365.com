@@ -612,14 +612,14 @@ export default function Showcase() {
           </div>
           {[
             ['Live streaming', '✓', 'Limited', '✓', '✗', '✓', '✓'],
-            ['Live gifts', 'Soon', 'Limited', '✓', 'Limited', '✗', '✓'],
+            ['Live gifts', '✓', 'Limited', '✓', 'Limited', '✗', '✓'],
             ['Short video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
             ['Stories', '✓', '✓', '✗', '✓', '✓', '✗'],
             ['Marketplace', '✓', 'Limited', '✓', '✓', '✗', '✗'],
             ['Jobs Board', '✓', '✗', '✗', '✓', '✗', '✗'],
             ['Games', '✓', '✗', '✗', '✓', '✓', '✓'],
-            ['AI Tools', 'Limited', 'Limited', 'Limited', 'Limited', '✓', '✗'],
-            ['Creator CRM', 'Limited', '✗', '✗', 'Limited', '✗', '✗'],
+            ['AI Tools', '✓', 'Limited', 'Limited', 'Limited', '✓', '✗'],
+            ['Creator CRM', '✓', '✗', '✗', 'Limited', '✗', '✗'],
           ].map((row, i) => (
             <div
               key={i}

@@ -46,6 +46,30 @@
       "destination": "/api/k365-proxy?path=backend-status"
     },
     {
+      "source": "/api/messages/:path*",
+      "destination": "/api/k365-proxy?path=messages/:path*"
+    },
+    {
+      "source": "/api/messages",
+      "destination": "/api/k365-proxy?path=messages"
+    },
+    {
+      "source": "/api/studio/:path*",
+      "destination": "/api/k365-proxy?path=studio/:path*"
+    },
+    {
+      "source": "/api/gifts/:path*",
+      "destination": "/api/k365-proxy?path=gifts/:path*"
+    },
+    {
+      "source": "/api/gifts",
+      "destination": "/api/k365-proxy?path=gifts"
+    },
+    {
+      "source": "/api/ai/:path*",
+      "destination": "/api/k365-proxy?path=ai/:path*"
+    },
+    {
       "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }
