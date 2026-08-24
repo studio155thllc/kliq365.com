@@ -24,6 +24,7 @@
     "rate-limit-redis": "^4.3.1",
     "redis": "^5.12.1",
     "sharp": "^0.33.5",
+    "stripe": "^17.7.0",
     "@vercel/blob": "^0.25.0"
   }
 }
