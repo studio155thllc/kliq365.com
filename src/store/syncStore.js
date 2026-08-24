@@ -845,9 +845,11 @@ export const useSyncStore = create(
           feedHasMore,
           feedLoading,
           feedLoadingMore,
+          messages,
           ...rest
         } = state;
-        return rest; // Don't persist remote feed or session stats
+        // Don't persist remote feed, session stats, or DMs (DMs live on the server).
+        return rest;
       },
       migrate: (persistedState, _version) => {
         if (!persistedState) return undefined;

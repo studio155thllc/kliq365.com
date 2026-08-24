@@ -148,7 +148,19 @@ async function ensureIndexes() {
       { name: 'password_resets_ttl', expireAfterSeconds: 0 }
     );
 
-    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets)');
+    const messages = database.collection('messages');
+    await messages.createIndex({ id: 1 }, { name: 'messages_id', unique: true, sparse: true });
+    await messages.createIndex({ pair_key: 1, created_at: -1 }, { name: 'messages_pair_created' });
+    await messages.createIndex(
+      { recipient_id: 1, read_at: 1, created_at: -1 },
+      { name: 'messages_inbox' }
+    );
+    await messages.createIndex(
+      { sender_id: 1, recipient_username: 1, created_at: -1 },
+      { name: 'messages_outbox' }
+    );
+
+    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets, messages)');
   } catch (err) {
     console.warn('MongoDB ensureIndexes:', err.message);
   }

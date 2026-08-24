@@ -28,7 +28,7 @@ Use this checklist to run Kliq365 MVP in production (frontend on Vercel, backend
 ## 3. Security and DNS
 
 - **HTTPS** – Use HTTPS for both app and API (Vercel and most hosts provide it).
-- **CORS** – Backend allows all origins (`cors({ origin: true })`). Tighten to your app domain(s) if you prefer.
+- **CORS** – Production allowlists `FRONTEND_URL`, `https://kliq365.com`, `https://www.kliq365.com`, and any extra origins in `CORS_ORIGINS` (comma-separated). Non-production allows any origin for local dev.
 - **www redirect** – `vercel.json` redirects `www.kliq365.com` → `kliq365.com`. Point your domain’s DNS to Vercel and ensure the hostnames match.
 
 ## 4. Quick reference

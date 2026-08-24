@@ -21,7 +21,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, seedGames, seedGroups, seedJobListings } from '@/data';
+import {
+  fetchMessageThreads,
+  fetchThreadWith,
+  sendDirectMessage,
+  formatMessageTime,
+} from '@/api/messagesApi';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -67,6 +73,9 @@ const DesktopApp = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const activeTab = pathToPage(location.pathname);
+  const chatUsername = location.pathname.startsWith('/messages/')
+    ? location.pathname.replace(/^\/messages\//, '').split('/')[0]
+    : '';
   const settingsTheme = useSyncStore((state) => state.settings?.theme ?? 'dark');
   const updateSettings = useSyncStore((state) => state.updateSettings);
   const darkMode = settingsTheme === 'dark';
@@ -75,7 +84,15 @@ const DesktopApp = () => {
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [savedPosts, setSavedPosts] = useState(new Set());
   const [notifications, setNotifications] = useState(7);
-  const [messages, setMessages] = useState(3);
+  const [messages, setMessages] = useState(0);
+  const [dmThreads, setDmThreads] = useState([]);
+  const [dmThreadsLoading, setDmThreadsLoading] = useState(false);
+  const [dmDraft, setDmDraft] = useState('');
+  const [dmMessages, setDmMessages] = useState([]);
+  const [dmPeer, setDmPeer] = useState(null);
+  const [dmLoadingThread, setDmLoadingThread] = useState(false);
+  const [dmSending, setDmSending] = useState(false);
+  const [dmSendError, setDmSendError] = useState('');
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [fullscreenPost, setFullscreenPost] = useState(null);
   const [createPostContent, setCreatePostContent] = useState('');
@@ -94,10 +111,6 @@ const DesktopApp = () => {
   const [profileRouteLoading, setProfileRouteLoading] = useState(false);
   const [profileRouteResolved, setProfileRouteResolved] = useState(false);
 
-  useEffect(() => {
-    setShowFullScreenProfile(location.pathname === '/profile');
-  }, [location.pathname]);
-  
   const user = useSyncStore((state) => state.user);
   const isGuestSession = !user?.id || user.id === 'guest';
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
@@ -112,6 +125,64 @@ const DesktopApp = () => {
   const loadMoreRemotePosts = useSyncStore((state) => state.loadMoreRemotePosts);
   const feedHasMore = useSyncStore((state) => state.feedHasMore);
   const feedLoadingMore = useSyncStore((state) => state.feedLoadingMore);
+
+  useEffect(() => {
+    setShowFullScreenProfile(location.pathname === '/profile');
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!user?.id || user.id === 'guest' || activeTab !== 'messages') {
+      return undefined;
+    }
+    let cancelled = false;
+    setDmThreadsLoading(true);
+    fetchMessageThreads()
+      .then((data) => {
+        if (cancelled) return;
+        const threads = Array.isArray(data?.threads) ? data.threads : [];
+        setDmThreads(threads);
+        setMessages(threads.reduce((n, t) => n + (t.unread || 0), 0));
+      })
+      .catch(() => {
+        if (!cancelled) setDmThreads([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDmThreadsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, activeTab, location.pathname]);
+
+  useEffect(() => {
+    if (!chatUsername || !user?.id || user.id === 'guest') {
+      setDmMessages([]);
+      setDmPeer(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setDmLoadingThread(true);
+    setDmSendError('');
+    fetchThreadWith(chatUsername)
+      .then((data) => {
+        if (cancelled) return;
+        setDmPeer(data?.peer || null);
+        setDmMessages(Array.isArray(data?.messages) ? data.messages : []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDmMessages([]);
+          setDmPeer({ username: chatUsername, name: `@${chatUsername}`, avatar: '' });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDmLoadingThread(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatUsername, user?.id]);
+
   const updatePost = useSyncStore((state) => state.updatePost);
   const addComment = useSyncStore((state) => state.addComment);
   const postComments = useSyncStore((state) => state.postComments) || {};
@@ -1562,34 +1633,177 @@ const DesktopApp = () => {
                   {activeTab === 'messages' ? 'Messages' : 'Notifications'}
                 </h1>
                 {activeTab === 'messages' && (
-                  <div className="space-y-3">
-                    {getMessageThreadsFromFriends(user?.username, followingUsernames).map((thread) => {
-                      const rowClass = `flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`;
-                      const rowBody = (
-                        <>
-                          <div className="relative">
-                            <img src={blobDisplayUrl(thread.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
-                            {thread.online && <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 ${theme.bgCard} bg-emerald-500`} />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
-                            <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
-                          </div>
-                          <span className={`text-xs ${theme.textMuted}`}>{thread.time}</span>
-                        </>
-                      );
-                      return thread.username ? (
-                        <Link key={thread.id} to={`/user/${thread.username}`} className={rowClass}>
-                          {rowBody}
-                        </Link>
+                  <div className={`grid gap-4 ${chatUsername ? 'lg:grid-cols-[320px_1fr]' : 'grid-cols-1'}`}>
+                    <div className="space-y-3">
+                      {dmThreadsLoading ? (
+                        <p className={`py-6 text-center text-sm ${theme.textMuted}`}>Loading conversations…</p>
+                      ) : dmThreads.length === 0 ? (
+                        <p className={`py-6 text-center text-sm ${theme.textMuted}`}>
+                          No messages yet. Open a profile and message someone — chats sync across devices.
+                        </p>
                       ) : (
-                        <div key={thread.id} className={rowClass}>
-                          {rowBody}
+                        dmThreads.map((thread) => {
+                          const rowClass = `flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer ${
+                            chatUsername === thread.username ? 'ring-1 ring-indigo-500/40' : ''
+                          }`;
+                          const rowBody = (
+                            <>
+                              <div className="relative">
+                                <img
+                                  src={blobDisplayUrl(thread.avatar) || '/kliq365_logo.png'}
+                                  alt=""
+                                  className="w-12 h-12 rounded-full object-cover"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
+                                <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <span className={`text-xs ${theme.textMuted}`}>{formatMessageTime(thread.time)}</span>
+                                {thread.unread > 0 && (
+                                  <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-indigo-500 text-white text-[10px] font-bold flex items-center justify-center">
+                                    {thread.unread}
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          );
+                          return (
+                            <Link key={thread.id} to={`/messages/${thread.username}`} className={rowClass}>
+                              {rowBody}
+                            </Link>
+                          );
+                        })
+                      )}
+                    </div>
+                    {chatUsername && (
+                      <div className={`flex flex-col min-h-[28rem] rounded-2xl border ${theme.border} overflow-hidden`}>
+                        <div className={`px-4 py-3 border-b ${theme.border} flex items-center gap-3`}>
+                          <img
+                            src={blobDisplayUrl(dmPeer?.avatar) || '/kliq365_logo.png'}
+                            alt=""
+                            className="w-10 h-10 rounded-full object-cover"
+                          />
+                          <div>
+                            <p className={`font-semibold ${theme.text}`}>
+                              {dmPeer?.name || `@${chatUsername}`}
+                            </p>
+                            <Link to={`/user/${chatUsername}`} className={`text-xs ${theme.textMuted} hover:underline`}>
+                              View profile
+                            </Link>
+                          </div>
                         </div>
-                      );
-                    })}
-                    {getMessageThreadsFromFriends(user?.username, followingUsernames).length === 0 && (
-                      <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No messages yet. Add friends to start chatting!</p>
+                        <div className={`flex-1 overflow-y-auto p-4 space-y-2 ${darkMode ? 'bg-black/20' : 'bg-gray-50'}`}>
+                          {dmLoadingThread ? (
+                            <p className={`text-sm text-center ${theme.textMuted}`}>Loading…</p>
+                          ) : dmMessages.length === 0 ? (
+                            <p className={`text-sm text-center ${theme.textMuted}`}>
+                              Start the conversation with @{chatUsername}.
+                            </p>
+                          ) : (
+                            dmMessages.map((m) => (
+                              <div key={m.id} className={`flex ${m.fromSelf ? 'justify-end' : 'justify-start'}`}>
+                                <div
+                                  className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
+                                    m.fromSelf
+                                      ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white'
+                                      : darkMode
+                                        ? 'bg-white/10 text-white'
+                                        : 'bg-white border border-gray-200 text-gray-900'
+                                  }`}
+                                >
+                                  <p>{m.text}</p>
+                                  <p className={`text-[10px] mt-0.5 text-right ${m.fromSelf ? 'text-white/70' : theme.textMuted}`}>
+                                    {formatMessageTime(m.created_at)}
+                                  </p>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                        <div className={`p-3 border-t ${theme.border}`}>
+                          {dmSendError && <p className="text-xs text-red-400 mb-2">{dmSendError}</p>}
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={dmDraft}
+                              onChange={(e) => setDmDraft(e.target.value)}
+                              onKeyDown={async (e) => {
+                                if (e.key !== 'Enter' || !dmDraft.trim() || dmSending) return;
+                                const text = dmDraft.trim();
+                                setDmSending(true);
+                                setDmSendError('');
+                                try {
+                                  const { message } = await sendDirectMessage(chatUsername, text);
+                                  setDmMessages((prev) => [...prev, message]);
+                                  setDmDraft('');
+                                  setDmThreads((prev) => {
+                                    const rest = prev.filter((t) => t.username !== chatUsername);
+                                    return [
+                                      {
+                                        id: `thread-${chatUsername}`,
+                                        username: chatUsername,
+                                        user: dmPeer?.name || chatUsername,
+                                        avatar: dmPeer?.avatar || '',
+                                        lastMessage: text,
+                                        time: message.created_at,
+                                        unread: 0,
+                                      },
+                                      ...rest,
+                                    ];
+                                  });
+                                } catch (err) {
+                                  setDmSendError(err?.message || 'Could not send.');
+                                } finally {
+                                  setDmSending(false);
+                                }
+                              }}
+                              placeholder="Message..."
+                              className={`flex-1 py-2 px-3 rounded-full text-sm outline-none ${
+                                darkMode ? 'bg-white/5 text-white' : 'bg-gray-100 text-gray-900'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={!dmDraft.trim() || dmSending}
+                              onClick={async () => {
+                                if (!dmDraft.trim() || dmSending) return;
+                                const text = dmDraft.trim();
+                                setDmSending(true);
+                                setDmSendError('');
+                                try {
+                                  const { message } = await sendDirectMessage(chatUsername, text);
+                                  setDmMessages((prev) => [...prev, message]);
+                                  setDmDraft('');
+                                  setDmThreads((prev) => {
+                                    const rest = prev.filter((t) => t.username !== chatUsername);
+                                    return [
+                                      {
+                                        id: `thread-${chatUsername}`,
+                                        username: chatUsername,
+                                        user: dmPeer?.name || chatUsername,
+                                        avatar: dmPeer?.avatar || '',
+                                        lastMessage: text,
+                                        time: message.created_at,
+                                        unread: 0,
+                                      },
+                                      ...rest,
+                                    ];
+                                  });
+                                } catch (err) {
+                                  setDmSendError(err?.message || 'Could not send.');
+                                } finally {
+                                  setDmSending(false);
+                                }
+                              }}
+                              className="p-2 rounded-full bg-indigo-500 text-white disabled:opacity-40"
+                            >
+                              <Send className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}

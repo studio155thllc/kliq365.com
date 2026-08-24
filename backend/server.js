@@ -42,6 +42,7 @@ const callsAndPush = require('./lib/callsAndPush');
 const { optimizeImageFile } = require('./lib/optimizeImage');
 const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
+const messagesStore = require('./lib/messagesStore');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
@@ -241,45 +242,47 @@ app.get('/api/compliance/summary', async (req, res) => {
   }
 });
 
-app.get('/api/compliance/scan', async (req, res) => {
-  try {
-    // Prefer admin JWT; allow unauthenticated in non-production for local bootstrapping
-    const authHeader = req.headers.authorization || '';
-    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-    let isAdmin = false;
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, JWT_SECRET);
-        isAdmin = decoded?.role === 'admin';
-      } catch (_) {
-        /* ignore */
-      }
-    }
-    if (!isAdmin && isProduction) {
-      return res.status(401).json({ message: 'Admin authentication required' });
-    }
-    const report = await runComplianceScan({
-      origin: String(req.query.origin || process.env.COMPLIANCE_SCAN_ORIGIN || process.env.FRONTEND_URL || 'https://kliq365.com'),
-    });
-    // Persist latest scan when Mongo available
+app.get(
+  '/api/compliance/scan',
+  (req, res, next) => {
+    // Production requires a real admin session (role lives on the user doc, not JWT claims).
+    if (!isProduction) return next();
+    return authMiddleware(req, res, next);
+  },
+  (req, res, next) => {
+    if (!isProduction) return next();
+    return requireAdmin(req, res, next);
+  },
+  async (req, res) => {
     try {
-      const col = await mongo.getCollection('compliance_scans');
-      if (col) {
-        await col.insertOne({
-          ...report,
-          savedAt: new Date().toISOString(),
-          actor: isAdmin ? 'admin' : 'local',
-        });
+      const isAdmin = req.user?.role === 'admin';
+      const report = await runComplianceScan({
+        origin: String(
+          req.query.origin ||
+            process.env.COMPLIANCE_SCAN_ORIGIN ||
+            process.env.FRONTEND_URL ||
+            'https://kliq365.com',
+        ),
+      });
+      try {
+        const col = await mongo.getCollection('compliance_scans');
+        if (col) {
+          await col.insertOne({
+            ...report,
+            savedAt: new Date().toISOString(),
+            actor: isAdmin ? 'admin' : 'local',
+          });
+        }
+      } catch (_) {
+        /* optional */
       }
-    } catch (_) {
-      /* optional */
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(report);
+    } catch (err) {
+      res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
     }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(report);
-  } catch (err) {
-    res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
-  }
-});
+  },
+);
 
 /** Agora RTC token — requires auth in production unless AGORA_TOKEN_PUBLIC=true (dev only). */
 const AGORA_TOKEN_EXPIRE_SEC = 3600;
@@ -757,11 +760,12 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
 
     const emailSent = mail?.ok === true && (mail?.provider === 'resend' || mail?.queued === true);
     const sendFailed = mail?.ok === false || mail?.provider === 'error';
+    // Production: never leak reset tokens in JSON when email is configured and working.
+    // Opt-in with PASSWORD_RESET_RETURN_LINK=true (or when no email provider is configured).
     const returnLink =
-      process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
       process.env.NODE_ENV !== 'production' ||
-      !emailConfigured() ||
-      sendFailed;
+      process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
+      (isProduction && !emailConfigured());
 
     const payload = {
       ...generic,
@@ -1371,6 +1375,72 @@ app.post('/api/calls/:callId/end', authMiddleware, async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Direct messages (Mongo-backed). Registered before /api/:entity so "messages" is not the generic CRUD. */
+app.get('/api/messages/threads', authMiddleware, async (req, res) => {
+  try {
+    const threads = await messagesStore.listThreads(
+      req.userId,
+      req.user.username,
+      findUserDocByUsername,
+    );
+    res.json({ threads });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/messages/with/:username', authMiddleware, async (req, res) => {
+  try {
+    const peerUsername = String(req.params.username || '').trim().replace(/^@/, '');
+    const peer = await findUserDocByUsername(peerUsername);
+    if (!peer) return res.status(404).json({ message: 'User not found' });
+    const messages = await messagesStore.listThreadMessages(req.userId, peer.username, {
+      limit: Number(req.query.limit) || 100,
+    });
+    await messagesStore.markThreadRead(req.userId, peer.username);
+    res.json({
+      messages,
+      peer: {
+        id: peer.id,
+        username: peer.username,
+        name: peer.name || peer.full_name || peer.username,
+        avatar: peer.avatar || '',
+      },
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/messages/with/:username/read', authMiddleware, async (req, res) => {
+  try {
+    const peerUsername = String(req.params.username || '').trim().replace(/^@/, '');
+    const result = await messagesStore.markThreadRead(req.userId, peerUsername);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/messages', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const toUsername = String(req.body?.toUsername || req.body?.username || '')
+      .trim()
+      .replace(/^@/, '');
+    if (!toUsername) return res.status(400).json({ message: 'toUsername is required' });
+    const recipient = await findUserDocByUsername(toUsername);
+    if (!recipient) return res.status(404).json({ message: 'User not found' });
+    const message = await messagesStore.sendDirectMessage({
+      sender: req.user,
+      recipient,
+      text: req.body?.text || req.body?.message || '',
+    });
+    res.status(201).json({ message });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
   const key = normalizeEntityKey(entity);
@@ -1443,9 +1513,14 @@ async function respondUploadedFileUrl(req, res) {
   } catch (err) {
     console.warn('Upload optimize skipped:', err?.message || err);
   }
-  const base = req.protocol + '://' + req.get('host');
-  const out = await uploadLocalFileToBlobOrDisk(req.file, { reqBaseUrl: base });
-  res.json(out);
+  try {
+    const base = req.protocol + '://' + req.get('host');
+    const out = await uploadLocalFileToBlobOrDisk(req.file, { reqBaseUrl: base });
+    res.json(out);
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({ message: err.message || 'Upload failed' });
+  }
 }
 
 /** Authenticated profile uploads */
@@ -1581,6 +1656,10 @@ function seedChessDataIfFilesExist() {
 // Seed users from KLIQ365 community (on startup, if db is empty)
 const DEFAULT_SEED_PASSWORD = 'Kliq365!';
 async function seedUsersIfEmpty() {
+  if (isProduction && process.env.ALLOW_SEED_USERS !== 'true') {
+    console.log('ℹ️  Skipping community seed users in production (set ALLOW_SEED_USERS=true to enable).');
+    return;
+  }
   const usersCol = await mongo.getCollection('users');
   if (usersCol) {
     const count = await usersCol.countDocuments().catch(() => 0);
@@ -1671,10 +1750,32 @@ async function seedUsersIfEmpty() {
 
   await mongo.connect();
   await mongo.ensureIndexes();
+  try {
+    await messagesStore.ensureMessageIndexes();
+  } catch (err) {
+    console.warn('Message indexes:', err.message);
+  }
   if (isProduction && !process.env.MONGODB_URI) {
-    console.warn('⚠️ Production without MONGODB_URI: using in-memory user store. Data will not persist across restarts.');
+    console.error('❌ Production requires MONGODB_URI. Refusing to run on an ephemeral in-memory user store.');
+    process.exit(1);
   }
   await connectRedis();
+  if (isProduction && !getRedis() && process.env.ALLOW_NO_REDIS !== 'true') {
+    console.error(
+      '❌ Production requires Redis (REDIS_URL) for shared rate limits, call invites, and email outbox across replicas. Set ALLOW_NO_REDIS=true only for emergency single-instance boots.',
+    );
+    process.exit(1);
+  }
+  if (
+    isProduction &&
+    !(process.env.BLOB_READ_WRITE_TOKEN && String(process.env.BLOB_READ_WRITE_TOKEN).trim()) &&
+    process.env.ALLOW_DISK_UPLOADS !== 'true'
+  ) {
+    console.error(
+      '❌ Production requires BLOB_READ_WRITE_TOKEN for durable uploads across replicas. Set ALLOW_DISK_UPLOADS=true only for emergency single-instance boots.',
+    );
+    process.exit(1);
+  }
   const L = createLimiters(getRedis());
   apiLimiter = L.apiLimiter;
   authLimiter = L.authLimiter;
@@ -1683,7 +1784,9 @@ async function seedUsersIfEmpty() {
   startEmailOutboxWorker();
 
   await seedUsersIfEmpty();
-  seedChessDataIfFilesExist();
+  if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
+    seedChessDataIfFilesExist();
+  }
   console.log(`👥 Users: ${db.users.length}`);
 })().catch((err) => {
   console.error('❌ Backend failed to start:', err);

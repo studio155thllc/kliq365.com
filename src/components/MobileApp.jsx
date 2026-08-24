@@ -9,7 +9,13 @@ import {
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
 import { clearAuthToken } from '@/lib/authToken';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, seedGroups, seedJobListings } from '@/data';
+import {
+  fetchMessageThreads,
+  fetchThreadWith,
+  sendDirectMessage,
+  formatMessageTime,
+} from '@/api/messagesApi';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -203,7 +209,32 @@ const MobileApp = () => {
   // No mock reels — real uploads will populate this
   const reels = [];
 
-  const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
+  const [dmThreads, setDmThreads] = useState([]);
+  const [dmThreadsLoading, setDmThreadsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id || user.id === 'guest') {
+      setDmThreads([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setDmThreadsLoading(true);
+    fetchMessageThreads()
+      .then((data) => {
+        if (!cancelled) setDmThreads(Array.isArray(data?.threads) ? data.threads : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDmThreads([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDmThreadsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, location.pathname]);
+
+  const messages = dmThreads;
 
   // Search functionality - filter realUsers by query
   const searchResults = searchQuery.trim()
@@ -260,8 +291,8 @@ const MobileApp = () => {
           </Link>
           <Link to="/messages" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }} aria-label="Messages">
             <MessageCircle className="w-5 h-5" style={{ color: theme.textSecondary }} aria-hidden />
-            {messages.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{messages.length > 99 ? '99+' : messages.length}</span>
+            {messages.reduce((n, m) => n + (m.unread || 0), 0) > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{(() => { const n = messages.reduce((a, m) => a + (m.unread || 0), 0); return n > 99 ? '99+' : n; })()}</span>
             )}
           </Link>
           <button
@@ -1042,10 +1073,16 @@ const MobileApp = () => {
         </div>
       </div>
       <div className="overflow-y-auto scrollbar-hide" style={{ height: 'calc(100% - 180px)' }}>
-        {messages.length === 0 ? (
+        {dmThreadsLoading ? (
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm" style={{ color: theme.textMuted }}>Loading conversations…</p>
+          </div>
+        ) : messages.length === 0 ? (
           <div className="px-4 py-8 text-center">
             <p className="text-sm mb-2" style={{ color: theme.text }}>No messages yet</p>
-            <p className="text-xs" style={{ color: theme.textMuted }}>Add friends to start chatting!</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>
+              Open a friend&apos;s profile and start a chat — messages sync across your devices.
+            </p>
           </div>
         ) : messages.map((msg) => {
           const msgRow = (
@@ -1056,13 +1093,13 @@ const MobileApp = () => {
               whileTap={{ scale: 0.98 }}
             >
               <div className="relative">
-                <img src={blobDisplayUrl(msg.avatar)} alt="" className="w-14 h-14 rounded-full" />
+                <img src={blobDisplayUrl(msg.avatar) || '/kliq365_logo.png'} alt="" className="w-14 h-14 rounded-full object-cover" />
                 {msg.online && <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2" style={{ background: '#10b981', borderColor: theme.bg }} />}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-sm" style={{ color: theme.text }}>{msg.user}</span>
-                  <span className="text-xs" style={{ color: theme.textMuted }}>{msg.time}</span>
+                  <span className="text-xs" style={{ color: theme.textMuted }}>{formatMessageTime(msg.time)}</span>
                 </div>
                 <p className="text-sm truncate" style={{ color: msg.unread ? theme.text : theme.textMuted }}>{msg.lastMessage}</p>
               </div>
@@ -1093,6 +1130,48 @@ const MobileApp = () => {
   const ChatThreadScreen = () => {
     const [draft, setDraft] = useState('');
     const [localMessages, setLocalMessages] = useState([]);
+    const [peer, setPeer] = useState(null);
+    const [loadingThread, setLoadingThread] = useState(true);
+    const [sending, setSending] = useState(false);
+    const [sendError, setSendError] = useState('');
+
+    useEffect(() => {
+      if (!chatUsername || !user?.id || user.id === 'guest') {
+        setLocalMessages([]);
+        setPeer(null);
+        setLoadingThread(false);
+        return undefined;
+      }
+      let cancelled = false;
+      setLoadingThread(true);
+      setSendError('');
+      fetchThreadWith(chatUsername)
+        .then((data) => {
+          if (cancelled) return;
+          setPeer(data?.peer || null);
+          setLocalMessages(
+            (Array.isArray(data?.messages) ? data.messages : []).map((m) => ({
+              id: m.id,
+              fromSelf: !!m.fromSelf,
+              text: m.text,
+              ts: formatMessageTime(m.created_at),
+              created_at: m.created_at,
+            })),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLocalMessages([]);
+            setPeer({ username: chatUsername, name: `@${chatUsername}`, avatar: '' });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingThread(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [chatUsername, user?.id]);
 
     if (!chatUsername) {
       return (
@@ -1103,19 +1182,48 @@ const MobileApp = () => {
     }
 
     const thread = messages.find((m) => m.username === chatUsername) || null;
-    const displayName = thread?.user || `@${chatUsername}`;
-    const avatar = thread?.avatar || '/kliq365_logo.png';
+    const displayName = peer?.name || thread?.user || `@${chatUsername}`;
+    const avatar = peer?.avatar || thread?.avatar || '/kliq365_logo.png';
 
-    const handleSend = () => {
-      if (!draft.trim()) return;
-      const next = {
-        id: Date.now(),
-        fromSelf: true,
-        text: draft.trim(),
-        ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setLocalMessages((prev) => [...prev, next]);
-      setDraft('');
+    const handleSend = async () => {
+      if (!draft.trim() || sending) return;
+      const text = draft.trim();
+      setSending(true);
+      setSendError('');
+      try {
+        const { message } = await sendDirectMessage(chatUsername, text);
+        setLocalMessages((prev) => [
+          ...prev,
+          {
+            id: message.id,
+            fromSelf: true,
+            text: message.text,
+            ts: formatMessageTime(message.created_at),
+            created_at: message.created_at,
+          },
+        ]);
+        setDraft('');
+        setDmThreads((prev) => {
+          const rest = prev.filter((t) => t.username !== chatUsername);
+          return [
+            {
+              id: `thread-${chatUsername}`,
+              username: chatUsername,
+              user: displayName,
+              avatar,
+              lastMessage: text,
+              time: message.created_at,
+              unread: 0,
+              online: false,
+            },
+            ...rest,
+          ];
+        });
+      } catch (err) {
+        setSendError(err?.message || 'Could not send message.');
+      } finally {
+        setSending(false);
+      }
     };
 
     return (
@@ -1126,19 +1234,23 @@ const MobileApp = () => {
             <button onClick={() => navigate('/messages')} className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:opacity-80 cursor-pointer">
               <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
             </button>
-            <div className="flex items-center gap-2">
+            <Link to={`/user/${chatUsername}`} className="flex items-center gap-2 no-underline">
               <div className="w-9 h-9 rounded-full overflow-hidden">
-                <img src={avatar} alt={displayName} className="w-full h-full object-cover" />
+                <img src={blobDisplayUrl(avatar) || '/kliq365_logo.png'} alt={displayName} className="w-full h-full object-cover" />
               </div>
               <div>
                 <p className="text-sm font-semibold" style={{ color: theme.text }}>{displayName}</p>
-                <p className="text-[11px]" style={{ color: theme.textMuted }}>Tap to view profile</p>
+                <p className="text-[11px]" style={{ color: theme.textMuted }}>@{chatUsername}</p>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-3 scrollbar-hide" style={{ background: theme.bgSecondary }}>
-          {localMessages.length === 0 ? (
+          {loadingThread ? (
+            <div className="h-full flex items-center justify-center">
+              <p className="text-sm text-center" style={{ color: theme.textMuted }}>Loading…</p>
+            </div>
+          ) : localMessages.length === 0 ? (
             <div className="h-full flex items-center justify-center">
               <p className="text-sm text-center" style={{ color: theme.textMuted }}>
                 Start a private conversation with {displayName}.
@@ -1147,13 +1259,19 @@ const MobileApp = () => {
           ) : (
             <div className="space-y-2">
               {localMessages.map((m) => (
-                <div key={m.id} className="flex justify-end">
+                <div key={m.id} className={`flex ${m.fromSelf ? 'justify-end' : 'justify-start'}`}>
                   <div
                     className="max-w-[75%] rounded-2xl px-3 py-2 text-sm"
-                    style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff' }}
+                    style={
+                      m.fromSelf
+                        ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff' }
+                        : { background: 'rgba(255,255,255,0.08)', color: theme.text }
+                    }
                   >
                     <p>{m.text}</p>
-                    <p className="text-[10px] mt-0.5 text-white/70 text-right">{m.ts}</p>
+                    <p className={`text-[10px] mt-0.5 text-right ${m.fromSelf ? 'text-white/70' : ''}`} style={!m.fromSelf ? { color: theme.textMuted } : undefined}>
+                      {m.ts}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -1161,8 +1279,11 @@ const MobileApp = () => {
           )}
         </div>
         <div className="px-3 py-2 border-t" style={{ borderColor: theme.border, background: theme.bgSecondary }}>
+          {sendError && (
+            <p className="text-xs text-red-400 px-2 pb-1">{sendError}</p>
+          )}
           <div className="flex items-center gap-2">
-            <button className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
+            <button type="button" className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
               <PlusSquare className="w-5 h-5" style={{ color: theme.textMuted }} />
             </button>
             <input
@@ -1170,12 +1291,16 @@ const MobileApp = () => {
               placeholder="Message..."
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSend();
+              }}
               className="flex-1 py-2 px-3 rounded-full text-sm outline-none"
               style={{ background: 'rgba(255,255,255,0.06)', color: theme.text, border: `1px solid ${theme.border}` }}
             />
             <button
+              type="button"
               onClick={handleSend}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || sending}
               className="p-2 rounded-full disabled:opacity-40"
               style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
             >

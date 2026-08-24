@@ -52,6 +52,21 @@ async function uploadLocalFileToBlobOrDisk(file, { reqBaseUrl }) {
     };
   }
 
+  const allowDisk =
+    process.env.NODE_ENV !== 'production' || process.env.ALLOW_DISK_UPLOADS === 'true';
+  if (!allowDisk) {
+    try {
+      fs.unlinkSync(file.path);
+    } catch {
+      /* ignore */
+    }
+    const err = new Error(
+      'Durable blob storage is not configured. Set BLOB_READ_WRITE_TOKEN on the API host.',
+    );
+    err.status = 503;
+    throw err;
+  }
+
   const fileUrl = `${reqBaseUrl}/uploads/${file.filename}`;
   return {
     url: fileUrl,
