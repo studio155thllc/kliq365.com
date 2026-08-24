@@ -17,6 +17,8 @@ import {
   sendDirectMessage,
   formatMessageTime,
 } from '@/api/messagesApi';
+import InviteFriendsButton from '@/components/InviteFriendsButton';
+import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -401,15 +403,39 @@ const MobileApp = () => {
           </div>
         </div>
 
+        {!isGuestSession && (
+          <div className="px-3 pb-2">
+            <PeopleYouMayKnow
+              people={realUsers}
+              followingUsernames={followingUsernames}
+              currentUsername={user?.username}
+              onFollow={(un) => followUser?.(un)}
+              theme={{
+                bgCard: darkMode ? 'bg-white/5' : 'bg-white',
+                border: darkMode ? 'border-white/10' : 'border-gray-200',
+                text: darkMode ? 'text-white' : 'text-gray-900',
+                textMuted: darkMode ? 'text-gray-500' : 'text-gray-500',
+              }}
+              darkMode={darkMode}
+            />
+          </div>
+        )}
+
         <div className="pb-8">
           {feedPosts.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <div className="w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))' }}>
                 <Home className="w-10 h-10" style={{ color: theme.textMuted }} />
               </div>
-              <h3 className="text-lg font-bold mb-2" style={{ color: theme.text }}>Your feed is empty</h3>
-              <p className="text-sm mb-6 max-w-[260px] mx-auto" style={{ color: theme.textSecondary }}>Post something or follow people to see their posts here.</p>
-              <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
+              <h3 className="text-lg font-bold mb-2" style={{ color: theme.text }}>Your feed is waiting</h3>
+              <p className="text-sm mb-6 max-w-[280px] mx-auto" style={{ color: theme.textSecondary }}>
+                Follow people, invite friends, or create a post — that&apos;s how home fills up.
+              </p>
+              <div className="flex flex-col items-center gap-3">
+                <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
+                <InviteFriendsButton username={user?.username} dark={darkMode} />
+                <Link to="/discover" className="text-sm font-semibold" style={{ color: '#67e8f9' }}>Find people</Link>
+              </div>
             </div>
           ) : (
             <VirtualizedFeed

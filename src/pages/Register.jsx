@@ -41,6 +41,10 @@ export default function Register({ onRegisterSuccess }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = getSafeReturnPathFromSearch(searchParams) || '/profile';
+  const inviteFrom = String(searchParams.get('invite') || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -195,6 +199,13 @@ export default function Register({ onRegisterSuccess }) {
           profileShowcase: createDefaultProfileShowcase(syncUser.email),
         });
         await useSyncStore.getState().syncFollowingFromServer?.();
+        if (inviteFrom) {
+          try {
+            await useSyncStore.getState().followUser?.(inviteFrom);
+          } catch {
+            /* invite follow is best-effort */
+          }
+        }
         try {
           await putUser({ ...syncUser, migratedAt: new Date().toISOString() });
           useSyncStore.getState().addRealUser?.(syncUser);
@@ -286,7 +297,11 @@ export default function Register({ onRegisterSuccess }) {
         <div className="w-full max-w-md bg-white/95 dark:bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
           <div className="text-center mb-8">
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Create your account</h1>
-            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">Join KLIQ365 and start connecting today</p>
+            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">
+              {inviteFrom
+                ? `Invited by @${inviteFrom} — join KLIQ365 and you will follow them automatically.`
+                : 'Join KLIQ365 to post, message friends, and grow with your community.'}
+            </p>
           </div>
 
           <h2 id="register-form-heading" className="text-base font-semibold text-gray-900 dark:text-white mb-4">

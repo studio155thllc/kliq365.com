@@ -29,6 +29,8 @@ import {
   sendDirectMessage,
   formatMessageTime,
 } from '@/api/messagesApi';
+import InviteFriendsButton from '@/components/InviteFriendsButton';
+import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -84,8 +86,7 @@ const DesktopApp = () => {
   const [activeStory, setActiveStory] = useState(null);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [savedPosts, setSavedPosts] = useState(new Set());
-  const [notifications, setNotifications] = useState(7);
-  const [messages, setMessages] = useState(0);
+  const [messageUnread, setMessageUnread] = useState(0);
   const [dmThreads, setDmThreads] = useState([]);
   const [dmThreadsLoading, setDmThreadsLoading] = useState(false);
   const [dmDraft, setDmDraft] = useState('');
@@ -140,26 +141,36 @@ const DesktopApp = () => {
   }, [isGuestSession, activeTab, location.pathname, location.search, navigate]);
 
   useEffect(() => {
-    if (!user?.id || user.id === 'guest' || activeTab !== 'messages') {
+    if (!user?.id || user.id === 'guest') {
+      setDmThreads([]);
+      setMessageUnread(0);
       return undefined;
     }
     let cancelled = false;
+    const load = () => {
+      fetchMessageThreads()
+        .then((data) => {
+          if (cancelled) return;
+          const threads = Array.isArray(data?.threads) ? data.threads : [];
+          setDmThreads(threads);
+          setMessageUnread(threads.reduce((n, t) => n + (t.unread || 0), 0));
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setDmThreads([]);
+            setMessageUnread(0);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setDmThreadsLoading(false);
+        });
+    };
     setDmThreadsLoading(true);
-    fetchMessageThreads()
-      .then((data) => {
-        if (cancelled) return;
-        const threads = Array.isArray(data?.threads) ? data.threads : [];
-        setDmThreads(threads);
-        setMessages(threads.reduce((n, t) => n + (t.unread || 0), 0));
-      })
-      .catch(() => {
-        if (!cancelled) setDmThreads([]);
-      })
-      .finally(() => {
-        if (!cancelled) setDmThreadsLoading(false);
-      });
+    load();
+    const id = setInterval(load, 45000);
     return () => {
       cancelled = true;
+      clearInterval(id);
     };
   }, [user?.id, activeTab, location.pathname]);
 
@@ -209,6 +220,8 @@ const DesktopApp = () => {
   const followUser = useSyncStore((state) => state.followUser);
   const unfollowUser = useSyncStore((state) => state.unfollowUser);
   const resolveProfileByUsername = useSyncStore((state) => state.resolveProfileByUsername);
+  const storeNotifications = useSyncStore((state) => state.notifications) || [];
+  const notificationUnread = storeNotifications.filter((n) => n && !n.read).length;
 
   const getUserByUsername = (username) => {
     const q = String(username || '').trim().toLowerCase();
@@ -317,19 +330,20 @@ const DesktopApp = () => {
           )
         : postsRaw;
 
-  const liveStreams = [
-    { id: 1, user: 'gaming_pro', title: '🔴 LIVE: Epic Battle Royale!', viewers: 15420, avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150', category: 'Gaming', thumbnail: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=600' },
-    { id: 2, user: 'music_session', title: '🎸 Acoustic Vibes', viewers: 8234, avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', category: 'Music', thumbnail: 'https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=600' },
-    { id: 3, user: 'cooking_master', title: '👨‍🍳 Italian Cuisine Night', viewers: 4521, avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', category: 'Food', thumbnail: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600' },
-  ];
+  // Live streams — only real rooms when wired; never fake viewer counts
+  const liveStreams = [];
 
   // Trending tags — populated from real post hashtags in the future
   const trending = [];
 
-  // Suggested users — from syncStore (IndexedDB + API merge)
+  // Suggested users — people you may know (not already following)
   const suggestions = realUsers
-    .filter((u) => u.username && u.username !== user?.username)
-    .slice(0, 6)
+    .filter((u) => {
+      const un = (u.username || '').toLowerCase();
+      if (!un || un === (user?.username || '').toLowerCase()) return false;
+      return !followingUsernames.includes(un);
+    })
+    .slice(0, 8)
     .map((u) => ({ ...u, mutuals: 0 }));
 
   const isSamplePost = (id) => typeof id === 'string' && id.startsWith('sample-');
@@ -1349,13 +1363,13 @@ const DesktopApp = () => {
                 whileTap={{ scale: 0.9 }}
               >
                 <MessageCircle className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
-              {messages > 0 && (
+              {messageUnread > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs font-bold rounded-full flex items-center justify-center"
                 >
-                  {messages}
+                  {messageUnread > 99 ? '99+' : messageUnread}
                 </motion.span>
               )}
               </motion.span>
@@ -1368,13 +1382,13 @@ const DesktopApp = () => {
                 whileTap={{ scale: 0.9 }}
               >
                 <Bell className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
-              {notifications > 0 && (
+              {notificationUnread > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs font-bold rounded-full flex items-center justify-center"
                 >
-                  {notifications}
+                  {notificationUnread > 99 ? '99+' : notificationUnread}
                 </motion.span>
               )}
               </motion.span>
@@ -1509,8 +1523,8 @@ const DesktopApp = () => {
           activeTab={activeTab}
           showFullScreenProfile={showFullScreenProfile}
           onProfileClick={() => setShowFullScreenProfile(true)}
-          messages={messages}
-          notifications={notifications}
+          messages={messageUnread}
+          notifications={notificationUnread}
           user={user}
           onEditProfile={() => setShowEditProfile(true)}
           onThemeToggle={() => updateSettings({ theme: darkMode ? 'light' : 'dark' })}
@@ -1818,9 +1832,14 @@ const DesktopApp = () => {
                 )}
                 {activeTab === 'notifications' && (
                   <div className="space-y-3">
-                    {notifications.length === 0 ? (
-                      <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No notifications yet.</p>
-                    ) : notifications.slice(0, 10).map((n, i) => (
+                    {storeNotifications.length === 0 ? (
+                      <div className="py-8 text-center space-y-3">
+                        <p className={`text-sm ${theme.textMuted}`}>
+                          No notifications yet. Follow people and start conversations — activity will show up here.
+                        </p>
+                        <InviteFriendsButton username={user?.username} dark={darkMode} />
+                      </div>
+                    ) : storeNotifications.slice(0, 20).map((n, i) => (
                       <div key={n.id || i} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover}`}>
                         <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-indigo-500/20 text-lg`}>
                           {n.type === 'like' ? '❤️' : n.type === 'follow' ? '👤' : n.type === 'comment' ? '💬' : '🔔'}
@@ -2328,7 +2347,20 @@ const DesktopApp = () => {
               </div>
             </motion.section>
 
-            {/* Live Streams Banner */}
+            {!isGuestSession && (
+              <PeopleYouMayKnow
+                people={realUsers}
+                followingUsernames={followingUsernames}
+                currentUsername={user?.username}
+                onFollow={(un) => followUser?.(un)}
+                onUnfollow={(un) => unfollowUser?.(un)}
+                theme={theme}
+                darkMode={darkMode}
+              />
+            )}
+
+            {/* Live Streams — only when real streams exist */}
+            {liveStreams.length > 0 && (
             <motion.section
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -2358,12 +2390,35 @@ const DesktopApp = () => {
                 ))}
               </div>
             </motion.section>
+            )}
 
             {/* Feed Posts — windowed + cursor pagination */}
             <section className="space-y-6" aria-labelledby="home-feed-heading">
               <h2 id="home-feed-heading" className={`text-lg font-bold mb-2 ${theme.text}`}>
                 Feed
               </h2>
+              {posts.length === 0 ? (
+                <div className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-10 text-center space-y-4`}>
+                  <h3 className={`text-lg font-bold ${theme.text}`}>Your feed is waiting</h3>
+                  <p className={`text-sm max-w-sm mx-auto ${theme.textMuted}`}>
+                    Follow people, invite friends, or create the first post — that&apos;s how home fills up in seconds.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowCreatePost(true)}
+                      className="px-5 py-2.5 rounded-xl font-semibold text-white"
+                      style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                    >
+                      Create post
+                    </button>
+                    <InviteFriendsButton username={user?.username} dark={darkMode} />
+                    <Link to="/discover" className={`px-5 py-2.5 rounded-xl text-sm font-semibold no-underline ${darkMode ? 'bg-white/10 text-white' : 'bg-gray-100 text-gray-900'}`}>
+                      Find people
+                    </Link>
+                  </div>
+                </div>
+              ) : (
               <VirtualizedFeed
                 items={posts}
                 className="space-y-6"
@@ -2374,6 +2429,7 @@ const DesktopApp = () => {
                 }}
                 renderItem={(post, index) => <PostCard post={post} index={index} />}
               />
+              )}
             </section>
 
             {/* Load More */}
@@ -2448,7 +2504,10 @@ const DesktopApp = () => {
             </div>
             <div className="space-y-1">
               {suggestions.length === 0 ? (
-                <p className={`text-sm text-center py-3 ${theme.textMuted}`}>Invite friends to grow your network!</p>
+                <div className="text-center py-3 space-y-3">
+                  <p className={`text-sm ${theme.textMuted}`}>Invite friends to grow your network.</p>
+                  <InviteFriendsButton username={user?.username} dark={darkMode} className="w-full" />
+                </div>
               ) : suggestions.map((u) => {
                   const isFollowing = u.username
                     ? followingUsernames.includes((u.username || '').toLowerCase())

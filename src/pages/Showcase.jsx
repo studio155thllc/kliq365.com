@@ -69,7 +69,7 @@ export default function Showcase() {
                 name: 'Which features are included?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'KLIQ365 includes short-form video, live streaming, messaging, social marketplace, gaming, creator tools, and monetization features.',
+                  text: 'KLIQ365 includes short-form video, live streaming, messaging, marketplace, gaming, and creator profile tools — with more shipping over time.',
                 },
               },
             ],
@@ -249,8 +249,9 @@ export default function Showcase() {
             lineHeight: 1.7,
           }}
         >
-          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, creator tools, and
-          monetization together in one powerful social network. Built for creators, communities, and brands.
+          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, and creator tools
+          together in one social network. Built for creators, communities, and brands — shipping what works today,
+          growing the rest with you.
         </p>
         <p style={{ color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 1.25rem', lineHeight: 1.7 }}>
           Your KLIQ365 profile is your social home: one place for posts, videos, live streams, marketplace content,
@@ -430,37 +431,37 @@ export default function Showcase() {
               icon: '📹',
               gradient: 'linear-gradient(135deg, #ef4444, #ec4899)',
               title: 'Live Streaming',
-              desc: 'Go live in HD with real-time gifts, multi-guest support, and beauty filters.',
+              desc: 'Go live and share with your audience. Multi-guest rooms and gifts are expanding.',
             },
             {
               icon: '🎬',
               gradient: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
               title: 'Immersive Reels',
-              desc: 'Create viral short-form videos with trending sounds and AR effects.',
+              desc: 'Post and watch short-form video clips in Reels.',
             },
             {
               icon: '💬',
               gradient: 'linear-gradient(135deg, #67e8f9, #4f7cff)',
-              title: 'Smart Messaging',
-              desc: 'End-to-end encrypted chats, video calls, and AI translation.',
+              title: 'Messaging',
+              desc: 'Private DMs that sync across your devices, plus video calls.',
             },
             {
               icon: '🛍️',
               gradient: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
               title: 'Marketplace',
-              desc: 'Buy, sell, and discover products with secure payments.',
+              desc: 'Browse and list products — payments deepen as we grow.',
             },
             {
               icon: '🎮',
               gradient: 'linear-gradient(135deg, #f59e0b, #ef4444)',
               title: 'Gaming Hub',
-              desc: 'Play chess, poker, puzzles and more with friends.',
+              desc: 'Play chess and more with friends on the platform.',
             },
             {
               icon: '📊',
               gradient: 'linear-gradient(135deg, #8b5cf6, #6ee7b7)',
               title: 'Creator Tools',
-              desc: 'Advanced analytics, monetization, and AI content assistant.',
+              desc: 'Profile, analytics surfaces, and studio tools for growing your presence.',
             },
           ].map((feature, i) => (
             <div
@@ -610,15 +611,15 @@ export default function Showcase() {
             <div>Bigo</div>
           </div>
           {[
-            ['Live + Gifts', '✓', 'Limited', '✓', '✗', '✓', '✓'],
-            ['Live Gifts', '✓', 'Limited', '✓', 'Limited', '✗', '✓'],
-            ['Short Video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
+            ['Live streaming', '✓', 'Limited', '✓', '✗', '✓', '✓'],
+            ['Live gifts', 'Soon', 'Limited', '✓', 'Limited', '✗', '✓'],
+            ['Short video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
             ['Stories', '✓', '✓', '✗', '✓', '✓', '✗'],
             ['Marketplace', '✓', 'Limited', '✓', '✓', '✗', '✗'],
             ['Jobs Board', '✓', '✗', '✗', '✓', '✗', '✗'],
             ['Games', '✓', '✗', '✗', '✓', '✓', '✓'],
-            ['AI Tools', '✓', 'Limited', 'Limited', 'Limited', '✓', '✗'],
-            ['Creator CRM', '✓', '✗', '✗', 'Limited', '✗', '✗'],
+            ['AI Tools', 'Limited', 'Limited', 'Limited', 'Limited', '✓', '✗'],
+            ['Creator CRM', 'Limited', '✗', '✗', 'Limited', '✗', '✗'],
           ].map((row, i) => (
             <div
               key={i}
