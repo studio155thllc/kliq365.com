@@ -25,6 +25,9 @@ import {
   suggestCaption,
   suggestHashtags,
   suggestBio,
+  fetchCoinPacks,
+  startCoinCheckout,
+  fetchGiftWallet,
 } from '@/api/creatorApi';
 import InviteFriendsButton from '@/components/InviteFriendsButton';
 
@@ -110,6 +113,10 @@ export default function StudioSectionPage() {
   const [aiTopic, setAiTopic] = useState('');
   const [aiOut, setAiOut] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
+  const [coinPacks, setCoinPacks] = useState([]);
+  const [stripeEnabled, setStripeEnabled] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
 
   useEffect(() => {
     if (isGuest) {
@@ -124,8 +131,17 @@ export default function StudioSectionPage() {
         if (sectionKey === 'analytics') setAnalytics(await fetchStudioAnalytics());
         else if (sectionKey === 'audience') setAudience(await fetchStudioAudience());
         else if (sectionKey === 'crm' || sectionKey === 'support') setCrm(await fetchStudioCrm());
-        else if (sectionKey === 'revenue') setRevenue(await fetchStudioRevenue());
-        else if (sectionKey === 'ai') setAiUsage(await fetchAiUsage());
+        else if (sectionKey === 'revenue') {
+          const [rev, packs, wallet] = await Promise.all([
+            fetchStudioRevenue(),
+            fetchCoinPacks().catch(() => ({ packs: [], stripeEnabled: false })),
+            fetchGiftWallet().catch(() => null),
+          ]);
+          setRevenue(rev);
+          setCoinPacks(Array.isArray(packs?.packs) ? packs.packs : []);
+          setStripeEnabled(!!packs?.stripeEnabled);
+          if (wallet) setWalletBalance(wallet.balance);
+        } else if (sectionKey === 'ai') setAiUsage(await fetchAiUsage());
       } catch (e) {
         if (!cancelled) setError(e.message || 'Failed to load studio data');
       } finally {
@@ -309,6 +325,45 @@ export default function StudioSectionPage() {
               />
             </div>
             <p className="text-sm text-gray-400">{revenue.note}</p>
+            {walletBalance != null && (
+              <p className="text-sm text-amber-300">Your gift wallet: {walletBalance} coins</p>
+            )}
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-5 space-y-3">
+              <h2 className="font-semibold">Buy coins</h2>
+              {!stripeEnabled ? (
+                <p className="text-sm text-gray-500">
+                  Stripe is not connected yet. Daily cheers still refill free coins. Set{' '}
+                  <code className="text-amber-300">STRIPE_SECRET_KEY</code> on Railway to enable paid packs.
+                </p>
+              ) : (
+                <div className="grid sm:grid-cols-2 gap-2">
+                  {coinPacks.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      disabled={checkoutBusy}
+                      onClick={async () => {
+                        setCheckoutBusy(true);
+                        try {
+                          const out = await startCoinCheckout(p.id);
+                          if (out.url) window.location.href = out.url;
+                        } catch (e) {
+                          setError(e.message);
+                        } finally {
+                          setCheckoutBusy(false);
+                        }
+                      }}
+                      className="rounded-xl border border-white/10 bg-black/30 px-4 py-3 text-left hover:bg-white/5 disabled:opacity-50"
+                    >
+                      <p className="font-semibold text-sm">{p.name}</p>
+                      <p className="text-xs text-amber-300 mt-1">
+                        ${(p.amountUsdCents / 100).toFixed(2)} USD
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
               <h2 className="font-semibold mb-3">Recent gifts</h2>
               {revenue.recent.length === 0 ? (

@@ -101,6 +101,20 @@ export async function sendLiveGift({ toUsername, giftId, channel }) {
   );
 }
 
+export async function fetchCoinPacks() {
+  return parse(await fetch(`${root()}/gifts/coin-packs`, { headers: authHeaders() }));
+}
+
+export async function startCoinCheckout(packId) {
+  return parse(
+    await fetch(`${root()}/gifts/checkout`, {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ packId }),
+    }),
+  );
+}
+
 export async function fetchChannelGifts(channel) {
   const ch = encodeURIComponent(String(channel || ''));
   return parse(await fetch(`${root()}/gifts/channel/${ch}`, { headers: authHeaders() }));

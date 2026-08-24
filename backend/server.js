@@ -46,6 +46,7 @@ const messagesStore = require('./lib/messagesStore');
 const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
 const aiAssist = require('./lib/aiAssist');
+const stripeCoins = require('./lib/stripeCoins');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
@@ -112,6 +113,19 @@ app.use(
     credentials: true,
   })
 );
+
+/** Stripe webhook needs raw body — must run before express.json() */
+app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const sig = req.headers['stripe-signature'];
+    const out = await stripeCoins.handleStripeWebhook(req.body, sig);
+    res.json(out);
+  } catch (err) {
+    console.error('[stripe-webhook]', err.message);
+    res.status(err.status || 400).json({ message: err.message });
+  }
+});
+
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 
 // Align with Vercel static headers — config/content-security-policy.txt (mitigates XSS; tighten connect-src if you use a fixed API host).
@@ -1533,8 +1547,33 @@ app.post('/api/ai/suggest-hashtags', authMiddleware, writeLimit, async (req, res
 app.get('/api/gifts/catalog', (_req, res) => {
   res.json({
     gifts: giftsStore.catalog(),
-    stripeEnabled: Boolean(process.env.STRIPE_SECRET_KEY),
+    stripeEnabled: stripeCoins.stripeEnabled(),
+    coinPacks: stripeCoins.packs(),
   });
+});
+
+app.get('/api/gifts/coin-packs', (_req, res) => {
+  res.json({
+    packs: stripeCoins.packs(),
+    stripeEnabled: stripeCoins.stripeEnabled(),
+  });
+});
+
+app.post('/api/gifts/checkout', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const packId = String(req.body?.packId || '').trim();
+    const base = String(FRONTEND_URL || 'https://kliq365.com').replace(/\/$/, '');
+    const out = await stripeCoins.createCoinCheckout({
+      userId: req.userId,
+      email: req.user.email,
+      packId,
+      successUrl: `${base}/studio/revenue?coins=success`,
+      cancelUrl: `${base}/studio/revenue?coins=cancel`,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
 });
 
 app.get('/api/gifts/wallet', authMiddleware, async (req, res) => {

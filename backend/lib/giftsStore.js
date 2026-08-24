@@ -225,6 +225,16 @@ async function ensureGiftIndexes() {
   }
 }
 
+async function creditCoins(userId, amount, type = 'purchase', meta = {}) {
+  const n = Math.floor(Number(amount) || 0);
+  if (n <= 0) {
+    const err = new Error('Invalid credit amount');
+    err.status = 400;
+    throw err;
+  }
+  return adjustBalance(userId, n, type, meta);
+}
+
 module.exports = {
   catalog,
   findGift,
@@ -233,5 +243,6 @@ module.exports = {
   sendGift,
   listRecentGiftsForChannel,
   ensureGiftIndexes,
+  creditCoins,
   GIFT_CATALOG,
 };
