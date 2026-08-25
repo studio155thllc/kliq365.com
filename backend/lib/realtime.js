@@ -50,9 +50,20 @@ async function initRealtime(httpServer, opts) {
     try {
       const { createClient } = require('redis');
       const { createAdapter } = require('@socket.io/redis-adapter');
-      const pubClient = createClient({ url: redisUrl });
+      const connectTimeout = Number(process.env.REDIS_CONNECT_TIMEOUT_MS) || 5000;
+      const pubClient = createClient({
+        url: redisUrl,
+        socket: { connectTimeout },
+      });
       const subClient = pubClient.duplicate();
-      await Promise.all([pubClient.connect(), subClient.connect()]);
+      pubClient.on('error', (err) => console.warn('[realtime redis pub]', err.message));
+      subClient.on('error', (err) => console.warn('[realtime redis sub]', err.message));
+      await Promise.race([
+        Promise.all([pubClient.connect(), subClient.connect()]),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error(`Redis adapter connect timeout after ${connectTimeout}ms`)), connectTimeout + 1000),
+        ),
+      ]);
       io.adapter(createAdapter(pubClient, subClient));
       redisAdapterActive = true;
       console.log('✅ Realtime: Socket.IO Redis adapter connected (multi-instance safe)');

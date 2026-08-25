@@ -2070,13 +2070,9 @@ async function seedUsersIfEmpty() {
 }
 
 (async () => {
-  // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/seed warm up.
+  // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/realtime warm up.
   const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
   const httpServer = http.createServer(app);
-  await initRealtime(httpServer, {
-    jwtSecret: JWT_SECRET,
-    corsOrigins,
-  });
   await new Promise((resolve, reject) => {
     const server = httpServer.listen(PORT, listenHost, () => {
       console.log(
@@ -2100,6 +2096,15 @@ async function seedUsersIfEmpty() {
       reject(err);
     });
   });
+
+  try {
+    await initRealtime(httpServer, {
+      jwtSecret: JWT_SECRET,
+      corsOrigins,
+    });
+  } catch (err) {
+    console.warn('⚠️  Realtime init failed (API still serving):', err.message);
+  }
 
   await mongo.connect();
   await mongo.ensureIndexes();
