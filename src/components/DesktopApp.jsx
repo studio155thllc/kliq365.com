@@ -31,6 +31,7 @@ import {
 } from '@/api/messagesApi';
 import InviteFriendsButton from '@/components/InviteFriendsButton';
 import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
+import { useRealtime } from '@/hooks/useRealtime';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -118,6 +119,40 @@ const DesktopApp = () => {
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const storePosts = useSyncStore((state) => state.posts);
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
+  const addNotification = useSyncStore((state) => state.addNotification);
+  const { lastMessage, lastNotification } = useRealtime();
+
+  useEffect(() => {
+    if (!lastNotification) return;
+    try {
+      addNotification({
+        id: lastNotification.id || crypto.randomUUID?.() || String(Date.now()),
+        type: lastNotification.type || 'notification',
+        message:
+          lastNotification.message ||
+          (lastNotification.type === 'new_post'
+            ? `@${lastNotification.authorUsername || 'someone'} posted`
+            : 'New notification'),
+        created_at: lastNotification.created_at || new Date().toISOString(),
+        read: false,
+        ...lastNotification,
+      });
+    } catch (_) {
+      /* store shape may vary */
+    }
+  }, [lastNotification, addNotification]);
+
+  useEffect(() => {
+    if (!lastMessage || typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('kliq365:message:new', { detail: lastMessage }));
+    fetchMessageThreads()
+      .then((data) => {
+        const threads = Array.isArray(data?.threads) ? data.threads : [];
+        setDmThreads(threads);
+        setMessageUnread(threads.reduce((n, t) => n + (t.unread || 0), 0));
+      })
+      .catch(() => {});
+  }, [lastMessage]);
   const profileShowcase = useSyncStore((state) => state.profileShowcase);
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const likedPosts = new Set(likedPostIds);

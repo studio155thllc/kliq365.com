@@ -19,6 +19,7 @@ import {
 } from '@/api/messagesApi';
 import InviteFriendsButton from '@/components/InviteFriendsButton';
 import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
+import { useRealtime } from '@/hooks/useRealtime';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -76,6 +77,38 @@ const MobileApp = () => {
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const postComments = useSyncStore((state) => state.postComments) || {};
+  const addNotification = useSyncStore((state) => state.addNotification);
+  const { lastMessage, lastNotification } = useRealtime();
+
+  useEffect(() => {
+    if (!lastNotification) return;
+    try {
+      addNotification({
+        id: lastNotification.id || String(Date.now()),
+        type: lastNotification.type || 'notification',
+        message:
+          lastNotification.message ||
+          (lastNotification.type === 'new_post'
+            ? `@${lastNotification.authorUsername || 'someone'} posted`
+            : 'New notification'),
+        created_at: lastNotification.created_at || new Date().toISOString(),
+        read: false,
+        ...lastNotification,
+      });
+    } catch (_) {
+      /* ignore */
+    }
+  }, [lastNotification, addNotification]);
+
+  useEffect(() => {
+    if (!lastMessage || typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('kliq365:message:new', { detail: lastMessage }));
+    fetchMessageThreads()
+      .then((data) => {
+        setDmThreads(Array.isArray(data?.threads) ? data.threads : Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+  }, [lastMessage]);
 
   // Guests hitting private deep links go to login with return intent (not Showcase).
   useEffect(() => {

@@ -39,6 +39,8 @@ const {
 const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = require('./lib/metrics');
 const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
+const http = require('http');
+const { initRealtime, emitToUser, emitToUsers } = require('./lib/realtime');
 const { optimizeImageFile } = require('./lib/optimizeImage');
 const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
@@ -458,6 +460,78 @@ const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ message: 'Invalid token' });
   }
 };
+
+/** Attach user when a Bearer token is present; otherwise continue as guest. */
+const optionalAuthMiddleware = async (req, res, next) => {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (!token) return next();
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.userId = decoded.userId;
+    let user = null;
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      user = await usersCol.findOne({ id: decoded.userId });
+    } else if (prisma) {
+      user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    } else {
+      user = db.users.find((u) => u.id === decoded.userId);
+    }
+    if (user) req.user = user;
+  } catch (_) {
+    /* guest */
+  }
+  return next();
+};
+
+async function listFollowingUsernames(followerId) {
+  if (!followerId) return [];
+  const followsCol = await mongo.getCollection('follows');
+  if (followsCol) {
+    const rows = await followsCol.find({ follower_id: followerId }).toArray();
+    return rows.map((r) => String(r.followee_username || '').toLowerCase()).filter(Boolean);
+  }
+  return db.follows
+    .filter((f) => f.follower_id === followerId)
+    .map((f) => String(f.followee_username || '').toLowerCase())
+    .filter(Boolean);
+}
+
+async function listFollowerUserIds(followeeUsername) {
+  const un = String(followeeUsername || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '');
+  if (!un) return [];
+  const followsCol = await mongo.getCollection('follows');
+  if (followsCol) {
+    const rows = await followsCol.find({ followee_username: un }).toArray();
+    return rows.map((r) => r.follower_id).filter(Boolean);
+  }
+  return db.follows
+    .filter((f) => String(f.followee_username || '').toLowerCase() === un)
+    .map((f) => f.follower_id)
+    .filter(Boolean);
+}
+
+/** Lightweight recency-weighted score (~24h half-life). Extend with likes/comments when denormalized. */
+function scorePost(post, now = Date.now()) {
+  const ageMs = now - new Date(post.created_at).getTime();
+  const ageHours = Math.max(0, ageMs / 3_600_000);
+  return Math.exp(-ageHours / 24);
+}
+
+/** Best-effort JWT decode for endpoints that work logged-out and logged-in. Never throws. */
+function getOptionalUserId(req) {
+  try {
+    const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!token) return null;
+    const decoded = jwt.verify(token, JWT_SECRET);
+    return decoded.userId || null;
+  } catch {
+    return null;
+  }
+}
 
 app.post('/api/auth/register', authLimit, async (req, res) => {
   try {
@@ -1072,6 +1146,19 @@ app.post('/api/follow', authMiddleware, async (req, res) => {
       });
       await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
       await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+      try {
+        emitToUser(followee.id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'follow',
+          from_user_id: followerId,
+          from_username: me.username,
+          message: `@${me.username || 'someone'} followed you`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
       return res.json({ ok: true, following: true });
     }
 
@@ -1193,16 +1280,22 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-// Posts (scalable MVP): persist to MongoDB when configured, otherwise fallback to memory.
-// Supports cursor pagination by created_at (descending) + Redis short-TTL page cache.
+/**
+ * Optionally-authed feed: personalized when JWT present; anonymous gets global feed.
+ * Cold start (follows nobody) falls back to global so new users aren't stuck on empty.
+ */
 app.get('/api/posts', async (req, res) => {
   try {
     metricsInc('feed_reads');
     const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
-    const cursor = req.query.cursor ? String(req.query.cursor) : null; // ISO timestamp
+    const cursor = req.query.cursor ? String(req.query.cursor) : null;
+    const viewerId = getOptionalUserId(req);
     const ttl = feedCacheTtlSec();
 
-    if (ttl > 0 && getRedis()) {
+    // Personalized feeds stay out of the shared anonymous cache key.
+    const cacheable = ttl > 0 && getRedis() && !viewerId;
+
+    if (cacheable) {
       const gen = await getFeedCacheGen();
       const key = feedPageCacheKey(gen, limit, cursor);
       const hit = await cacheGet(key);
@@ -1218,34 +1311,71 @@ app.get('/api/posts', async (req, res) => {
       metricsInc('feed_cache_misses');
       res.setHeader('X-Cache', 'MISS');
 
-      const payload = await loadFeedPage(limit, cursor);
+      const payload = await loadFeedPage(limit, cursor, null);
       await cacheSet(key, JSON.stringify(payload), ttl);
       return res.json(payload);
     }
 
-    res.setHeader('X-Cache', 'BYPASS');
-    return res.json(await loadFeedPage(limit, cursor));
+    res.setHeader('X-Cache', viewerId ? 'PERSONALIZED' : 'BYPASS');
+    return res.json(await loadFeedPage(limit, cursor, viewerId));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-async function loadFeedPage(limit, cursor) {
+async function loadFeedPage(limit, cursor, viewerId) {
   const postsCol = await mongo.getCollection('posts');
-  if (postsCol) {
-    const query = cursor ? { created_at: { $lt: cursor } } : {};
-    const items = (
-      await postsCol.find(query).sort({ created_at: -1 }).limit(limit).toArray()
-    ).map(serializePost);
-    const nextCursor = items.length ? items[items.length - 1].created_at : null;
-    return { posts: items, items, nextCursor };
+
+  let followedIds = null; // null = no personalization (global feed)
+  if (viewerId) {
+    const followsCol = await mongo.getCollection('follows');
+    let followedUsernames = [];
+    if (followsCol) {
+      const rows = await followsCol.find({ follower_id: viewerId }).toArray();
+      followedUsernames = rows.map((r) => r.followee_username).filter(Boolean);
+    } else {
+      followedUsernames = db.follows
+        .filter((f) => f.follower_id === viewerId)
+        .map((f) => f.followee_username);
+    }
+    // Cold start: follow nobody → global feed until they follow someone.
+    followedIds = followedUsernames.length ? followedUsernames : null;
   }
 
-  const items = [...db.posts]
-    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-    .filter((p) => (cursor ? String(p.created_at) < cursor : true))
+  if (postsCol) {
+    const query = {};
+    if (cursor) query.created_at = { $lt: cursor };
+    if (followedIds) {
+      query.$or = [
+        { author_username: { $in: followedIds } },
+        { author_id: viewerId },
+      ];
+    }
+    const fetchSize = Math.min(200, limit * 5);
+    const raw = await postsCol.find(query).sort({ created_at: -1 }).limit(fetchSize).toArray();
+    const now = Date.now();
+    const ranked = raw
+      .map((p) => ({ post: p, score: scorePost(p, now) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((r) => serializePost(r.post));
+    const nextCursor = raw.length === fetchSize ? raw[raw.length - 1].created_at : null;
+    return { posts: ranked, items: ranked, nextCursor };
+  }
+
+  let pool = [...db.posts];
+  if (followedIds) {
+    pool = pool.filter(
+      (p) => followedIds.includes(p.author_username) || p.author_id === viewerId,
+    );
+  }
+  if (cursor) pool = pool.filter((p) => String(p.created_at) < cursor);
+  const now = Date.now();
+  const items = pool
+    .map((p) => ({ post: p, score: scorePost(p, now) }))
+    .sort((a, b) => b.score - a.score)
     .slice(0, limit)
-    .map(serializePost);
+    .map((r) => serializePost(r.post));
   const nextCursor = items.length ? items[items.length - 1].created_at : null;
   return { posts: items, items, nextCursor };
 }
@@ -1273,17 +1403,46 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
       db.posts.unshift(post);
       metricsInc('posts_created');
       await invalidateFeedCache();
-      return res.json(post);
+      res.json(post);
+      await notifyFollowersOfNewPost(post);
+      return;
     }
 
     db.posts.unshift(post);
     metricsInc('posts_created');
     await invalidateFeedCache();
     res.json(post);
+    await notifyFollowersOfNewPost(post);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
+
+/** Fire-and-forget notification fanout after the response is sent. */
+async function notifyFollowersOfNewPost(post) {
+  try {
+    const followsCol = await mongo.getCollection('follows');
+    let followerIds = [];
+    if (followsCol) {
+      const rows = await followsCol.find({ followee_username: post.author_username }).toArray();
+      followerIds = rows.map((r) => r.follower_id).filter(Boolean);
+    } else {
+      followerIds = db.follows
+        .filter((f) => f.followee_username === post.author_username)
+        .map((f) => f.follower_id);
+    }
+    if (!followerIds.length) return;
+    emitToUsers(followerIds, 'notification:new', {
+      type: 'new_post',
+      postId: post.id,
+      authorUsername: post.author_username,
+      authorName: post.author_name,
+      created_at: post.created_at,
+    });
+  } catch (err) {
+    console.warn('notifyFollowersOfNewPost failed (non-fatal):', err.message);
+  }
+}
 
 /** ---- Video/voice call signaling + push device registry (before /api/:entity wildcard) ---- */
 
@@ -1453,6 +1612,9 @@ app.post('/api/messages', authMiddleware, writeLimit, async (req, res) => {
       text: req.body?.text || req.body?.message || '',
     });
     res.status(201).json({ message });
+
+    // Real-time push — recipient sees it instantly if online, on any Railway replica.
+    emitToUser(recipient.id, 'message:new', message);
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
   }
@@ -1910,8 +2072,13 @@ async function seedUsersIfEmpty() {
 (async () => {
   // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/seed warm up.
   const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
+  const httpServer = http.createServer(app);
+  await initRealtime(httpServer, {
+    jwtSecret: JWT_SECRET,
+    corsOrigins,
+  });
   await new Promise((resolve, reject) => {
-    const server = app.listen(PORT, listenHost, () => {
+    const server = httpServer.listen(PORT, listenHost, () => {
       console.log(
         `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
       );
