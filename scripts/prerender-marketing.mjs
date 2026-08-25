@@ -115,7 +115,7 @@ function policyExtras() {
       route: 'appeals',
       title: 'Appeals & Account Decisions · KLIQ365',
       description: 'Appeal content removals and account decisions on KLIQ365.',
-      body: wrapArticle({
+      bodyHtml: wrapArticle({
         h1: 'Appeals & Account Decisions',
         innerHtml: `
           <p>At KLIQ365, we strive to enforce our <a href="/community">Community Standards</a> and <a href="/terms">Terms of Service</a> fairly and consistently. If you believe we made a mistake in removing your content or taking action on your account, you have the right to appeal our decision.</p>
@@ -137,7 +137,7 @@ function policyExtras() {
       route: 'accessibility',
       title: 'Accessibility · KLIQ365',
       description: 'KLIQ365 accessibility commitment, WCAG goals, and support contacts.',
-      body: wrapArticle({
+      bodyHtml: wrapArticle({
         h1: 'Accessibility',
         innerHtml: `
           <p>KLIQ365 is committed to ensuring digital accessibility for people of all abilities. We strive to adhere to WCAG 2.1 Level AA and applicable accessibility laws including the ADA and Section 508.</p>
@@ -156,7 +156,7 @@ function policyExtras() {
       route: 'law-enforcement',
       title: 'Law Enforcement Guidelines · KLIQ365',
       description: 'How KLIQ365 handles lawful requests from law enforcement.',
-      body: wrapArticle({
+      bodyHtml: wrapArticle({
         h1: 'Law Enforcement Guidelines',
         innerHtml: `
           <p>KLIQ365 protects user privacy while complying with valid legal requests. We require valid legal process, notify users when legally permitted, and challenge overly broad requests.</p>
@@ -171,7 +171,7 @@ function policyExtras() {
       route: 'your-privacy-rights',
       title: 'Your Privacy Rights · KLIQ365',
       description: 'GDPR and CCPA/CPRA rights for KLIQ365 users.',
-      body: wrapArticle({
+      bodyHtml: wrapArticle({
         h1: 'Your Privacy Rights (GDPR &amp; CCPA)',
         innerHtml: `
           <p>This addendum supplements our <a href="/privacy">Privacy Policy</a> for EU/EEA (GDPR) and California (CCPA/CPRA) users.</p>
@@ -187,7 +187,7 @@ function policyExtras() {
       route: 'privacy-addendum',
       title: 'Your Privacy Rights · KLIQ365',
       description: 'GDPR and CCPA/CPRA rights for KLIQ365 users.',
-      body: wrapArticle({
+      bodyHtml: wrapArticle({
         h1: 'Your Privacy Rights (GDPR &amp; CCPA)',
         innerHtml: `
           <p>This addendum supplements our <a href="/privacy">Privacy Policy</a> for EU/EEA (GDPR) and California (CCPA/CPRA) users. See also <a href="/your-privacy-rights">/your-privacy-rights</a>.</p>
@@ -199,7 +199,10 @@ function policyExtras() {
 }
 
 function injectIntoTemplate(template, { title, description, route, bodyHtml }) {
-  const canonical = `${siteOrigin}/${route}`.replace(/\/$/, route === '' ? siteOrigin : `${siteOrigin}/${route}`);
+  if (!bodyHtml || typeof bodyHtml !== 'string') {
+    throw new Error(`Missing bodyHtml for route /${route}`);
+  }
+  const canonical = `${siteOrigin}/${route}`;
   let html = template;
 
   html = html.replace(/<title>[^<]*<\/title>/i, `<title>${escapeAttr(title)}</title>`);
@@ -221,13 +224,29 @@ function injectIntoTemplate(template, { title, description, route, bodyHtml }) {
     html = html.replace(/<\/title>/i, `</title>${metaBlock}`);
   }
 
-  if (!/<div id="root">/i.test(html)) {
+  if (!/<div id="root"[\s>]/i.test(html)) {
     throw new Error('dist/index.html missing #root — Vite build may have failed');
   }
 
+  // Replace the entire #root element (handles nested empty #main child in the shell).
   html = html.replace(
-    /<div id="root">[\s\S]*?<\/div>/i,
+    /<div id="root"[^>]*>[\s\S]*?<\/div>\s*<\/div>/i,
     `<div id="root">${bodyHtml}</div>`,
+  );
+  if (!html.includes('prerender-main')) {
+    html = html.replace(
+      /<div id="root"[^>]*>[\s\S]*?<\/div>/i,
+      `<div id="root">${bodyHtml}</div>`,
+    );
+  }
+  if (!html.includes('prerender-main')) {
+    throw new Error(`Failed to inject prerender body for /${route}`);
+  }
+
+  // Drop a stray leftover closing div from the nested-shell replace if present.
+  html = html.replace(
+    /(<div id="root">[\s\S]*?<\/div>)\s*<\/div>\s*(<\/body>)/i,
+    '$1\n$2',
   );
 
   return html;
