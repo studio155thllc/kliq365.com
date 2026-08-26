@@ -91,6 +91,26 @@
       "permanent": true
     },
     {
+      "source": "/Privacy",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/Privacy/",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/PRIVACY",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
+      "source": "/PRIVACY/",
+      "destination": "/privacy",
+      "permanent": true
+    },
+    {
       "source": "/old/page1",
       "destination": "/showcase",
       "permanent": true
