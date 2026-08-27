@@ -1,0 +1,140 @@
+import React, { useEffect, useRef } from 'react';
+
+const MASCOT_VIDEO = '/mascot/dragon-hero.mp4';
+const MASCOT_VIDEO_POSTER = '/mascot/dragon-hero-poster.jpg';
+
+// Hard ceiling so a slow/failed video load can never trap someone on this screen —
+// same asset is 5s; this fires slightly after in case 'ended' doesn't reliably reach us
+// on some mobile browsers.
+const MAX_DISPLAY_MS = 5600;
+
+/**
+ * Full-screen one-shot welcome moment shown right after a successful login, before
+ * navigating into the app. Plays once (not looped — this is a "welcome back" beat tied
+ * to a specific action, not ambient decoration) and always hands off to `onDone`,
+ * whether the video finishes normally, errors, or a user taps to skip.
+ *
+ * Usage (see Login.jsx): render this in place of the immediate `navigate()` call,
+ * call `navigate()` yourself inside `onDone`.
+ */
+export default function LoginWelcomeSplash({ name, onDone }) {
+  const videoRef = useRef(null);
+  const firedRef = useRef(false);
+
+  const finish = () => {
+    if (firedRef.current) return; // guard against onEnded + timeout both firing
+    firedRef.current = true;
+    onDone?.();
+  };
+
+  useEffect(() => {
+    const t = setTimeout(finish, MAX_DISPLAY_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Login submit is a user gesture; play with sound when the MP4 has an audio track.
+  // If the browser blocks unmuted playback (gesture lost after async auth), fall back muted.
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return undefined;
+    el.defaultMuted = false;
+    el.muted = false;
+    const tryPlay = () => {
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.catch(() => {
+          el.muted = true;
+          el.play().catch(() => {});
+        });
+      }
+    };
+    if (el.readyState >= 2) tryPlay();
+    else el.addEventListener('loadeddata', tryPlay, { once: true });
+    return () => el.removeEventListener('loadeddata', tryPlay);
+  }, []);
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      onClick={finish}
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 9999,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'radial-gradient(ellipse at 50% 32%, #16132e 0%, #0b0a17 62%, #060510 100%)',
+        cursor: 'pointer',
+      }}
+    >
+      <video
+        ref={videoRef}
+        src={MASCOT_VIDEO}
+        poster={MASCOT_VIDEO_POSTER}
+        autoPlay
+        playsInline
+        onEnded={finish}
+        onError={finish}
+        aria-label="KLIQ three sixty five — welcome animation"
+        style={{
+          width: 'min(72vmin, 360px)',
+          height: 'auto',
+          aspectRatio: '1 / 1',
+          objectFit: 'contain',
+          filter: 'drop-shadow(0 20px 40px rgba(110,231,183,0.3))',
+          borderRadius: '50%',
+          overflow: 'hidden',
+          background: 'radial-gradient(circle at 50% 45%, #1a1730 0%, #0b0a17 70%)',
+          border: '2px solid rgba(110,231,183,0.35)',
+          boxShadow: '0 8px 24px rgba(79,124,255,0.3)',
+        }}
+      />
+      <p
+        aria-hidden="true"
+        style={{
+          marginTop: '0.75rem',
+          fontSize: 'clamp(1.35rem, 4vw, 1.75rem)',
+          fontWeight: 800,
+          letterSpacing: '0.02em',
+        }}
+      >
+        <span style={{ color: '#4f7cff' }}>KL</span>
+        <span style={{ color: '#8b5cf6' }}>IQ</span>
+        <span
+          style={{
+            background: 'linear-gradient(135deg, #67e8f9, #6ee7b7)',
+            WebkitBackgroundClip: 'text',
+            WebkitTextFillColor: 'transparent',
+          }}
+        >
+          365
+        </span>
+      </p>
+      <p
+        style={{
+          marginTop: '0.5rem',
+          color: 'rgba(199, 193, 255, 0.85)',
+          fontSize: '1.05rem',
+          fontWeight: 500,
+        }}
+      >
+        {name ? `Welcome back, ${name}!` : 'Welcome back!'}
+      </p>
+      <p
+        style={{
+          marginTop: '0.5rem',
+          color: 'rgba(199, 193, 255, 0.4)',
+          fontSize: '0.75rem',
+          letterSpacing: '0.04em',
+          textTransform: 'uppercase',
+        }}
+      >
+        Tap to continue
+      </p>
+    </div>
+  );
+}

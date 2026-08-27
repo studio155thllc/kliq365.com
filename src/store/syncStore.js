@@ -323,7 +323,7 @@ export const useSyncStore = create(
       /**
        * Full sign-out: invalidate in-flight hydrate, clear JWT + entered flag + persist,
        * reset to guest, then hard-navigate to login so password is required again.
-       * @param {{ redirectTo?: string | false }} [opts] — default `/login`; `false` skips redirect
+       * @param {{ redirectTo?: string | false }} [opts] — default `/showcase`; `false` skips redirect
        */
       logout: (opts = {}) => {
         bumpAuthSessionEpoch();
@@ -356,7 +356,7 @@ export const useSyncStore = create(
         } catch {
           /* ignore */
         }
-        const redirectTo = opts.redirectTo === false ? false : (opts.redirectTo || '/login');
+        const redirectTo = opts.redirectTo === false ? false : (opts.redirectTo || '/showcase');
         if (redirectTo && typeof window !== 'undefined') {
           window.location.replace(redirectTo);
         }
@@ -828,7 +828,8 @@ export const useSyncStore = create(
           }
         } catch (e) {
           if (e?.status === 401) {
-            get().logout({ redirectTo: false });
+            // Hard bounce to marketing so home never sits in a dead guest shell.
+            get().logout({ redirectTo: '/showcase' });
           }
         }
       },

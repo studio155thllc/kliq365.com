@@ -122,6 +122,15 @@ const DesktopApp = () => {
   const addNotification = useSyncStore((state) => state.addNotification);
   const { lastMessage, lastNotification } = useRealtime();
 
+  const requireAccount = (action) => {
+    if (isGuestSession) {
+      const next = `${location.pathname}${location.search || ''}`;
+      navigate(authPathWithNext(next));
+      return;
+    }
+    if (typeof action === 'function') action();
+  };
+
   useEffect(() => {
     if (!lastNotification) return;
     try {
@@ -1371,7 +1380,7 @@ const DesktopApp = () => {
               </motion.span>
             </Link>
             <motion.button
-              onClick={() => setShowCreatePost(true)}
+              onClick={() => requireAccount(() => setShowCreatePost(true))}
               className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold rounded-xl hover:shadow-lg hover:shadow-indigo-500/30 transition-all"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -1391,7 +1400,11 @@ const DesktopApp = () => {
               {darkMode ? <Sun className="w-5 h-5 text-amber-400" aria-hidden /> : <Moon className="w-5 h-5 text-indigo-500" aria-hidden />}
             </motion.button>
 
-            <Link to="/messages" className="relative block" aria-label="Messages">
+            <Link
+              to={isGuestSession ? authPathWithNext('/messages') : '/messages'}
+              className="relative block"
+              aria-label="Messages"
+            >
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
@@ -1410,7 +1423,11 @@ const DesktopApp = () => {
               </motion.span>
             </Link>
 
-            <Link to="/notifications" className="relative block" aria-label="Notifications">
+            <Link
+              to={isGuestSession ? authPathWithNext('/notifications') : '/notifications'}
+              className="relative block"
+              aria-label="Notifications"
+            >
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
@@ -1506,14 +1523,14 @@ const DesktopApp = () => {
                   <button
                     onClick={() => {
                       if (typeof logout === 'function') {
-                        logout({ redirectTo: '/login' });
+                        logout({ redirectTo: '/showcase' });
                       } else if (typeof window !== 'undefined') {
                         try {
                           clearAuthToken();
                           localStorage.removeItem('kliq365-has-entered');
                           localStorage.removeItem('kliq365-sync-storage');
                         } catch (_) {}
-                        window.location.replace('/login');
+                        window.location.replace('/showcase');
                       }
                     }}
                     className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}
@@ -2333,7 +2350,7 @@ const DesktopApp = () => {
                   />
                 </div>
                 <button
-                  onClick={() => setShowCreatePost(true)}
+                  onClick={() => requireAccount(() => setShowCreatePost(true))}
                   className={`flex-1 text-left px-5 py-3.5 rounded-2xl ${darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-100 hover:bg-gray-200'} ${theme.textMuted} transition-colors`}
                 >
                   What's on your mind?
@@ -2345,25 +2362,25 @@ const DesktopApp = () => {
                     icon: Video,
                     label: 'Live',
                     color: 'red',
-                    onClick: () => navigate('/live'),
+                    onClick: () => requireAccount(() => navigate('/live')),
                   },
                   {
                     icon: Phone,
                     label: 'Call',
                     color: 'indigo',
-                    onClick: () => navigate('/call/start'),
+                    onClick: () => requireAccount(() => navigate('/call/start')),
                   },
                   {
                     icon: Camera,
                     label: 'Photo',
                     color: 'emerald',
-                    onClick: () => setShowCreatePost(true),
+                    onClick: () => requireAccount(() => setShowCreatePost(true)),
                   },
                   {
                     icon: Music,
                     label: 'Audio',
                     color: 'amber',
-                    onClick: () => navigate('/studio/music'),
+                    onClick: () => requireAccount(() => navigate('/studio/music')),
                   },
                 ].map((item, idx) => (
                   <motion.button
@@ -2441,7 +2458,7 @@ const DesktopApp = () => {
                   <div className="flex flex-wrap items-center justify-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setShowCreatePost(true)}
+                      onClick={() => requireAccount(() => setShowCreatePost(true))}
                       className="px-5 py-2.5 rounded-xl font-semibold text-white"
                       style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
                     >

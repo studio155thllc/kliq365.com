@@ -2,9 +2,11 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import SEOEnhanced from '../components/SEOEnhanced';
 
-// Use mascot SVG (always in public); PNG fallbacks if added later
+// Use mascot PNG as still fallback; hero plays the dragon video once (no loop).
 const LOGO_URL = '/kliq365_logo.png';
 const MASCOT_LOGO = '/kliq365_mascot.png';
+const MASCOT_VIDEO = '/mascot/dragon-hero.mp4';
+const MASCOT_VIDEO_POSTER = '/mascot/dragon-hero-poster.jpg';
 
 /** Marketing landing for kliq365.com. New visitors use Log In / Get Started → auth; CTAs must not skip Register/Login. */
 export default function Showcase() {
@@ -90,9 +92,9 @@ export default function Showcase() {
         @keyframes dragon-move { 0%, 100% { transform: translateX(0) translateY(0) rotate(0deg); } 25% { transform: translateX(5px) translateY(-3px) rotate(2deg); } 50% { transform: translateX(0) translateY(-5px) rotate(0deg); } 75% { transform: translateX(-5px) translateY(-3px) rotate(-2deg); } }
         .animate-float { animation: float 4s ease-in-out infinite; }
         .animate-bounce { animation: bounce 2s ease-in-out infinite; }
-        .animate-wiggle { animation: wiggle 3s ease-in-out infinite; }
+        .animate-wiggle { animation: wiggle 3s ease-in-out 1 both; }
         .animate-spin-slow { animation: spin-slow 8s linear infinite; }
-        .animate-dragon-move { animation: dragon-move 4s ease-in-out infinite; }
+        .animate-dragon-move { animation: dragon-move 4s ease-in-out 1 both; }
         .showcase-nav-link { color: #cbd5e1; text-decoration: none; font-weight: 500; transition: color 0.3s; }
         .showcase-nav-link:hover { color: #fff; }
         .showcase-btn { border-radius: 12px; cursor: pointer; text-decoration: none; display: inline-block; border: none; }
@@ -132,7 +134,7 @@ export default function Showcase() {
         .showcase-footer-links { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
         @media (max-width: 768px) {
           .showcase-nav, .showcase-header-actions { display: none !important; }
-          .showcase-hero-mascot { width: 160px !important; height: 160px !important; }
+          .showcase-hero-mascot { width: min(72vw, 280px) !important; height: auto !important; }
           .showcase-phone { width: 320px !important; height: 693px !important; border-radius: 40px !important; }
         }
       `,
@@ -190,23 +192,29 @@ export default function Showcase() {
 
       {/* Hero Section */}
       <section className="showcase-hero">
-        <img
-          src={MASCOT_LOGO}
-          alt="KLIQ365 mascot — friendly dragon character"
-          width={220}
-          height={220}
-          loading="eager"
-          fetchPriority="high"
-          decoding="async"
-          className="animate-bounce animate-dragon-move showcase-hero-mascot"
+        <video
+          src={MASCOT_VIDEO}
+          poster={MASCOT_VIDEO_POSTER}
+          aria-label="KLIQ365 — dragon mascot as the letter I in KLIQ, with 365"
+          width={360}
+          height={360}
+          autoPlay
+          muted
+          playsInline
+          preload="auto"
+          className="showcase-hero-mascot"
           style={{
-            width: '220px',
-            height: '220px',
+            width: 'min(72vw, 360px)',
+            height: 'auto',
+            aspectRatio: '1 / 1',
             marginBottom: '1.5rem',
             filter: 'drop-shadow(0 20px 40px rgba(110,231,183,0.3))',
-            objectFit: 'cover',
+            objectFit: 'contain',
             borderRadius: '50%',
             overflow: 'hidden',
+            background: 'radial-gradient(circle at 50% 45%, #1a1730 0%, #0b0a17 70%)',
+            border: '2px solid rgba(110,231,183,0.35)',
+            boxShadow: '0 8px 24px rgba(79,124,255,0.3)',
           }}
         />
         <div

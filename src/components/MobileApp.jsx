@@ -80,6 +80,15 @@ const MobileApp = () => {
   const addNotification = useSyncStore((state) => state.addNotification);
   const { lastMessage, lastNotification } = useRealtime();
 
+  const requireAccount = (action) => {
+    if (isGuestSession) {
+      const next = `${location.pathname}${location.search || ''}`;
+      navigate(authPathWithNext(next));
+      return;
+    }
+    if (typeof action === 'function') action();
+  };
+
   useEffect(() => {
     if (!lastNotification) return;
     try {
@@ -1029,14 +1038,14 @@ const MobileApp = () => {
         <motion.button
           onClick={() => {
             if (typeof logout === 'function') {
-              logout({ redirectTo: '/login' });
+              logout({ redirectTo: '/showcase' });
             } else if (typeof window !== 'undefined') {
               try {
                 clearAuthToken();
                 localStorage.removeItem('kliq365-has-entered');
                 localStorage.removeItem('kliq365-sync-storage');
               } catch (_) {}
-              window.location.replace('/login');
+              window.location.replace('/showcase');
             }
           }}
           className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"
@@ -1756,7 +1765,7 @@ const MobileApp = () => {
                   key={item.id}
                   type="button"
                   aria-label={item.label}
-                  onClick={() => setShowCreatePost(true)}
+                  onClick={() => requireAccount(() => setShowCreatePost(true))}
                   className="p-3.5 rounded-2xl shadow-lg"
                   style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', boxShadow: '0 4px 14px rgba(99, 102, 241, 0.45)' }}
                   whileTap={{ scale: 0.9 }}

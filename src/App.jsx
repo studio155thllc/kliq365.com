@@ -1,5 +1,5 @@
 import { useState, useEffect, Suspense } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Navigate } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
 import { prefetchAgoraRtc } from '@/lib/agoraLazy';
 import { lazyWithRetry as lazy } from '@/lib/lazyWithRetry';
@@ -10,16 +10,22 @@ import {
   SHELL_FIRST_SEGMENTS,
 } from '../shared/spaRouteRegistry.js';
 import { getAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
 
 const SHELL_SEGMENTS = new Set(SHELL_FIRST_SEGMENTS);
 
-/** Product app tabs / public profile — never dump these guests to Showcase. */
+/** In-app product routes that require a real account (JWT). */
 function isProductShellPath(pathname) {
   const path = pathname || '';
   if (path === '/' || path === '') return true;
   if (/^\/user\/[^/]+\/?$/.test(path)) return true;
   const first = path.replace(/^\//, '').split('/')[0]?.toLowerCase() || '';
   return SHELL_SEGMENTS.has(first);
+}
+
+/** Public profile pages can be viewed without an account (share links). */
+function isPublicProfilePath(pathname) {
+  return /^\/user\/[^/]+\/?$/.test(pathname || '');
 }
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
@@ -96,20 +102,33 @@ function App() {
   });
   const [hasEntered, setHasEntered] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return localStorage.getItem(ENTERED_KEY) === 'true';
+    // Only a real JWT unlocks the product app — marketing Showcase is for everyone else.
+    return hasPersistedRealSession();
   });
-  // Migration: returning users (JWT) skip Showcase.
-  // Product shell routes (/messages, /profile, /discover, /, …) and public /user/:username
-  // enter the app as guests — never dump them to marketing Showcase.
-  // Skip on /showcase so logout → /showcase always shows the landing page.
+
+  // Re-check when the route OR session identity changes (e.g. hydrate 401 → guest).
+  const sessionUserId = useSyncStore((s) => s.user?.id);
+
+  // Showcase = ads / onboarding only. Accounts with a JWT never stay on marketing.
+  // Guests who soft-gated into the app previously get cleared back to Showcase.
   useEffect(() => {
-    if (hasEntered) return;
-    if (location.pathname === '/showcase') return;
-    if (hasPersistedRealSession() || isProductShellPath(location.pathname)) {
-      localStorage.setItem(ENTERED_KEY, 'true');
+    const authed = hasPersistedRealSession();
+    if (authed) {
+      try {
+        localStorage.setItem(ENTERED_KEY, 'true');
+      } catch (_) {
+        /* ignore */
+      }
       setHasEntered(true);
+      return;
     }
-  }, [hasEntered, location.pathname]);
+    try {
+      localStorage.removeItem(ENTERED_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+    setHasEntered(false);
+  }, [location.pathname, sessionUserId]);
 
   // Drop seed/community identities left in sync storage without a JWT.
   useEffect(() => {
@@ -411,23 +430,34 @@ function App() {
       </Suspense>
     );
   }
-  // Showcase only on explicit /showcase (or ?showcase=1 / ?view=showcase) — never as a
-  // fallback for product routes like /, /messages, /profile, /discover.
+  // Showcase is advertisement + onboarding only.
+  // Signed-in accounts are sent into the product app; guests see marketing.
   if (location.pathname === '/showcase' || forceShowcase) {
+    if (hasEntered || hasPersistedRealSession()) {
+      return <Navigate to="/" replace />;
+    }
     return (
       <Suspense key="showcase" fallback={<PageFallback />}>
         <Showcase />
       </Suspense>
     );
   }
-  // Guests on product shell paths render Desktop/Mobile (soft-gate inside).
-  // Unknown non-shell paths without entry still get Showcase as a safe marketing fallback.
-  if (!hasEntered && !isProductShellPath(location.pathname)) {
-    return (
-      <Suspense key="showcase-fallback" fallback={<PageFallback />}>
-        <Showcase />
-      </Suspense>
-    );
+
+  // No account yet: home and unknown marketing paths → Showcase.
+  // Product deep links → login (with return URL). Public /user/:id stays viewable.
+  if (!hasEntered && !hasPersistedRealSession()) {
+    if (isPublicProfilePath(location.pathname)) {
+      // fall through to Desktop/Mobile for public profile viewing
+    } else if (isProductShellPath(location.pathname) && location.pathname !== '/' && location.pathname !== '') {
+      const next = `${location.pathname}${location.search || ''}`;
+      return <Navigate to={authPathWithNext(next)} replace />;
+    } else {
+      return (
+        <Suspense key="showcase-marketing" fallback={<PageFallback />}>
+          <Showcase />
+        </Suspense>
+      );
+    }
   }
 
   // Use a stable key based on mobile/desktop to ensure proper unmounting

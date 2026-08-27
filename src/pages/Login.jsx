@@ -12,6 +12,7 @@ import {
   setRememberLoginPreference,
 } from '@/lib/authToken';
 import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
+import LoginWelcomeSplash from '@/components/LoginWelcomeSplash';
 
 const LOGO_URL = '/kliq365_logo.png';
 
@@ -47,6 +48,7 @@ export default function Login({ onLoginSuccess }) {
   const [rememberLogin, setRememberLogin] = useState(() => getRememberLoginPreference());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [welcomeUser, setWelcomeUser] = useState(null); // non-null while the splash is showing
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -75,7 +77,8 @@ export default function Login({ onLoginSuccess }) {
       replaceUser(mapApiUserToSync(user));
       await useSyncStore.getState().syncFollowingFromServer?.();
       onLoginSuccess?.();
-      navigate(returnTo, { replace: true });
+      // Show the one-shot welcome moment; navigate once it finishes (or user taps skip).
+      setWelcomeUser(user);
     } catch (err) {
       if (err?.status === 401 || err?.status === 404) {
         setError('Invalid email or password.');
@@ -250,6 +253,12 @@ export default function Login({ onLoginSuccess }) {
           </p>
         </section>
       </main>
+      {welcomeUser && (
+        <LoginWelcomeSplash
+          name={welcomeUser.name || welcomeUser.username}
+          onDone={() => navigate(returnTo, { replace: true })}
+        />
+      )}
     </div>
   );
 }
