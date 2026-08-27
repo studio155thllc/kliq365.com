@@ -1,7 +1,9 @@
-import React, { useEffect, useRef } from 'react';
-
-const MASCOT_VIDEO = '/mascot/dragon-hero.mp4';
-const MASCOT_VIDEO_POSTER = '/mascot/dragon-hero-poster.jpg';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  getMascotVideoUrl,
+  getMascotPosterUrl,
+  resolveMascotAudioUrl,
+} from '@/constants/mascotMedia';
 
 // Hard ceiling so a slow/failed video load can never trap someone on this screen —
 // same asset is 5s; this fires slightly after in case 'ended' doesn't reliably reach us
@@ -14,16 +16,25 @@ const MAX_DISPLAY_MS = 5600;
  * to a specific action, not ambient decoration) and always hands off to `onDone`,
  * whether the video finishes normally, errors, or a user taps to skip.
  *
- * Usage (see Login.jsx): render this in place of the immediate `navigate()` call,
- * call `navigate()` yourself inside `onDone`.
+ * Audio: plays companion file from `npm run import:mascot-audio` when present;
+ * also tries unmuted video if the MP4 itself has a soundtrack.
  */
 export default function LoginWelcomeSplash({ name, onDone }) {
   const videoRef = useRef(null);
+  const audioRef = useRef(null);
   const firedRef = useRef(false);
+  const [audioUrl, setAudioUrl] = useState(null);
+  const [videoSrc] = useState(() => getMascotVideoUrl());
+  const posterSrc = getMascotPosterUrl();
 
   const finish = () => {
-    if (firedRef.current) return; // guard against onEnded + timeout both firing
+    if (firedRef.current) return;
     firedRef.current = true;
+    try {
+      audioRef.current?.pause();
+    } catch {
+      /* ignore */
+    }
     onDone?.();
   };
 
@@ -33,26 +44,60 @@ export default function LoginWelcomeSplash({ name, onDone }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Login submit is a user gesture; play with sound when the MP4 has an audio track.
-  // If the browser blocks unmuted playback (gesture lost after async auth), fall back muted.
   useEffect(() => {
-    const el = videoRef.current;
-    if (!el) return undefined;
-    el.defaultMuted = false;
-    el.muted = false;
-    const tryPlay = () => {
-      const p = el.play();
+    let cancelled = false;
+    resolveMascotAudioUrl().then((url) => {
+      if (!cancelled) setAudioUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Login submit is a user gesture; play companion audio, or unmuted video if no companion.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+
+    const tryPlayVideo = (withSound) => {
+      video.defaultMuted = !withSound;
+      video.muted = !withSound;
+      const p = video.play();
       if (p && typeof p.then === 'function') {
         p.catch(() => {
-          el.muted = true;
-          el.play().catch(() => {});
+          video.muted = true;
+          video.play().catch(() => {});
         });
       }
     };
-    if (el.readyState >= 2) tryPlay();
-    else el.addEventListener('loadeddata', tryPlay, { once: true });
-    return () => el.removeEventListener('loadeddata', tryPlay);
-  }, []);
+
+    // Prefer companion audio track so we don't double-play when video also has sound.
+    if (audioUrl) {
+      tryPlayVideo(false);
+      return undefined;
+    }
+
+    tryPlayVideo(true);
+    return undefined;
+  }, [audioUrl]);
+
+  useEffect(() => {
+    if (!audioUrl) return undefined;
+    const audio = audioRef.current;
+    if (!audio) return undefined;
+    audio.volume = 1;
+    const p = audio.play();
+    if (p && typeof p.then === 'function') {
+      p.catch(() => {});
+    }
+    return () => {
+      try {
+        audio.pause();
+      } catch {
+        /* ignore */
+      }
+    };
+  }, [audioUrl]);
 
   return (
     <div
@@ -71,10 +116,13 @@ export default function LoginWelcomeSplash({ name, onDone }) {
         cursor: 'pointer',
       }}
     >
+      {audioUrl ? (
+        <audio ref={audioRef} src={audioUrl} preload="auto" aria-hidden="true" />
+      ) : null}
       <video
         ref={videoRef}
-        src={MASCOT_VIDEO}
-        poster={MASCOT_VIDEO_POSTER}
+        src={videoSrc}
+        poster={posterSrc}
         autoPlay
         playsInline
         onEnded={finish}

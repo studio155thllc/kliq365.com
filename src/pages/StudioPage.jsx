@@ -2,7 +2,6 @@
  * Creator Studio - Creator hub (v p kliq365 features)
  * Analytics, monetization, collections, authentic engagement
  */
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -21,6 +20,7 @@ import {
   Radio,
   Bot,
 } from 'lucide-react';
+import MascotMediaImporter from '@/components/MascotMediaImporter';
 
 const STUDIO_SECTIONS = [
   {
@@ -125,6 +125,11 @@ export default function StudioPage() {
               </div>
             </section>
           ))}
+        </div>
+
+        <div className="mt-10">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-gray-400 mb-4">Brand mascot</h2>
+          <MascotMediaImporter dark />
         </div>
 
         {/* Premium badge */}

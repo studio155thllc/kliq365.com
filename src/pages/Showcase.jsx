@@ -1,12 +1,11 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import SEOEnhanced from '../components/SEOEnhanced';
+import ShowcaseMascotHero from '@/components/ShowcaseMascotHero';
 
 // Use mascot PNG as still fallback; hero plays the dragon video once (no loop).
 const LOGO_URL = '/kliq365_logo.png';
 const MASCOT_LOGO = '/kliq365_mascot.png';
-const MASCOT_VIDEO = '/mascot/dragon-hero.mp4';
-const MASCOT_VIDEO_POSTER = '/mascot/dragon-hero-poster.jpg';
 
 /** Marketing landing for kliq365.com. New visitors use Log In / Get Started → auth; CTAs must not skip Register/Login. */
 export default function Showcase() {
@@ -192,31 +191,7 @@ export default function Showcase() {
 
       {/* Hero Section */}
       <section className="showcase-hero">
-        <video
-          src={MASCOT_VIDEO}
-          poster={MASCOT_VIDEO_POSTER}
-          aria-label="KLIQ365 — dragon mascot as the letter I in KLIQ, with 365"
-          width={360}
-          height={360}
-          autoPlay
-          muted
-          playsInline
-          preload="auto"
-          className="showcase-hero-mascot"
-          style={{
-            width: 'min(72vw, 360px)',
-            height: 'auto',
-            aspectRatio: '1 / 1',
-            marginBottom: '1.5rem',
-            filter: 'drop-shadow(0 20px 40px rgba(110,231,183,0.3))',
-            objectFit: 'contain',
-            borderRadius: '50%',
-            overflow: 'hidden',
-            background: 'radial-gradient(circle at 50% 45%, #1a1730 0%, #0b0a17 70%)',
-            border: '2px solid rgba(110,231,183,0.35)',
-            boxShadow: '0 8px 24px rgba(79,124,255,0.3)',
-          }}
-        />
+        <ShowcaseMascotHero />
         <div
           style={{
             display: 'inline-flex',
