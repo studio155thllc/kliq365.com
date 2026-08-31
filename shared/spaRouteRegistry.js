@@ -120,6 +120,33 @@ export const SHELL_FIRST_SEGMENTS = [
   'page',
 ];
 
+/** Sidebar product tabs (stay inside app shell — not standalone full-page routes). */
+export const PRODUCT_TAB_SEGMENTS = [
+  'studio',
+  'kliqtube',
+  'collections',
+  'dating',
+  'radio',
+  'kliq-pro',
+  'games',
+];
+
+/**
+ * Guest visits to these paths should go to login (with return URL), not marketing.
+ * Public profile share links (/user/:name) stay open.
+ * @param {string} pathname
+ */
+export function isAuthRequiredProductPath(pathname) {
+  const path = pathname || '';
+  if (!path || path === '/') return false;
+  if (/^\/user\/[^/]+\/?$/.test(path)) return false;
+  const first = path.replace(/^\//, '').split('/')[0]?.toLowerCase() || '';
+  if (SHELL_FIRST_SEGMENTS.includes(first)) return true;
+  if (PRODUCT_TAB_SEGMENTS.includes(first)) return true;
+  if (first === 'admin' || first === 'call') return true;
+  return false;
+}
+
 /**
  * Bot / probe paths that should hard-404 even if we later fail-open unknowns.
  * Kept as a deny list so SEO junk never soft-200s.

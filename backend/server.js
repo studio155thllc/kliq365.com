@@ -42,11 +42,12 @@ const callsAndPush = require('./lib/callsAndPush');
 const http = require('http');
 const { initRealtime, emitToUser, emitToUsers } = require('./lib/realtime');
 const { optimizeImageFile } = require('./lib/optimizeImage');
-const { sendPasswordResetEmail, sendPasswordChangedEmail, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
+const { sendPasswordResetEmail, sendPasswordChangedEmail, sendPasswordSetupLinkToFounder, sendAdminPasswordCopyToFounder, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
 const messagesStore = require('./lib/messagesStore');
 const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
+const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
 const { initSentry } = require('./lib/sentry');
@@ -430,9 +431,24 @@ function normalizeEntityKey(entity) {
   const e = String(entity || '').trim().toLowerCase();
   if (!e) return null;
   if (e === 'user' || e === 'users') return 'users';
+
+  /** Chess CRUD aliases → in-memory collections on `db`. */
+  const chessAliases = {
+    chess: 'chessGames',
+    chessgame: 'chessGames',
+    chessgames: 'chessGames',
+    chessinvite: 'chessInvites',
+    chessinvites: 'chessInvites',
+    chessmessage: 'chessMessages',
+    chessmessages: 'chessMessages',
+  };
+  if (chessAliases[e]) return chessAliases[e];
+
   // Accept both singular and plural in routes: /api/post and /api/posts -> posts
   const singular = e.endsWith('s') ? e.slice(0, -1) : e;
-  return `${singular}s`;
+  const key = `${singular}s`;
+  if (Object.prototype.hasOwnProperty.call(db, key)) return key;
+  return null;
 }
 
 const authMiddleware = async (req, res, next) => {
@@ -813,6 +829,36 @@ function buildPasswordResetUrl(rawToken) {
   return `${base}/reset-password?token=${encodeURIComponent(rawToken)}`;
 }
 
+/** Issue a self-service password setup link (forgot-password flow). */
+async function issuePasswordSetupForEmail(emailNorm, { copyToFounder = false, targetName = '' } = {}) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  await storePasswordResetToken(emailNorm, rawToken);
+  const resetUrl = buildPasswordResetUrl(rawToken);
+
+  let userMail = { ok: false };
+  try {
+    userMail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
+  } catch (mailErr) {
+    console.error('[password-setup] email error:', mailErr.message);
+    userMail = { ok: false, provider: 'error', resetUrl };
+  }
+
+  let founderMail = null;
+  if (copyToFounder) {
+    try {
+      founderMail = await sendPasswordSetupLinkToFounder({
+        targetEmail: emailNorm,
+        targetName,
+        resetUrl,
+      });
+    } catch (err) {
+      console.warn('[password-setup] founder copy failed:', err.message);
+    }
+  }
+
+  return { resetUrl, userMail, founderMail };
+}
+
 /**
  * Request a password reset. Always returns a generic success message (no account enumeration).
  * When Resend/SMTP is missing OR send fails (e.g. unverified EMAIL_FROM domain), returns
@@ -847,6 +893,18 @@ app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
       console.error('[password-reset] email pipeline error:', mailErr.message);
       console.log(`[password-reset] fallback link for ${emailNorm} → ${resetUrl}`);
       mail = { ok: false, provider: 'error', resetUrl };
+    }
+
+    if (user?.role === 'admin') {
+      try {
+        await sendPasswordSetupLinkToFounder({
+          targetEmail: emailNorm,
+          targetName: user.name || user.full_name || user.username,
+          resetUrl,
+        });
+      } catch (err) {
+        console.warn('[password-reset] founder setup copy failed:', err.message);
+      }
     }
 
     const emailSent = mail?.ok === true && (mail?.provider === 'resend' || mail?.queued === true);
@@ -925,9 +983,71 @@ app.post('/api/auth/reset-password', authLimit, async (req, res) => {
       if (mail?.queued) {
         console.warn(`[password-reset] confirmation queued for ${emailNorm}`);
       }
+      if (user.role === 'admin') {
+        try {
+          await sendAdminPasswordCopyToFounder({
+            targetEmail: emailNorm,
+            targetName: user.name || user.full_name || user.username,
+            newPassword: String(newPassword),
+            loginUrl,
+          });
+        } catch (err) {
+          console.warn('[password-reset] founder password copy failed:', err.message);
+        }
+      }
     }
 
     return res.json({ message: 'Password updated. You can sign in with your new password.' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/**
+ * Admin: send a self-service password setup link (user chooses their own password).
+ * Copies the link to KLIQ_FOUNDER_EMAIL (default amiarr@gmail.com).
+ */
+app.post('/api/admin/users/issue-password-setup', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const email = req.body?.email;
+    const username = req.body?.username;
+    let user = null;
+    if (email) user = await findUserDocByEmail(email);
+    if (!user && username) user = await findUserDocByUsername(username);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const emailNorm = String(user.email || '').trim().toLowerCase();
+    if (!emailNorm) {
+      return res.status(400).json({ message: 'User has no email on file' });
+    }
+
+    const { resetUrl, userMail, founderMail } = await issuePasswordSetupForEmail(emailNorm, {
+      copyToFounder: true,
+      targetName: user.name || user.full_name || user.username,
+    });
+
+    console.log(
+      `[admin-password-setup] by=${req.user.email || req.user.id} target=${emailNorm} role=${user.role || 'user'}`
+    );
+
+    return res.json({
+      message: `${user.name || user.username} can set their own password via the reset link (expires in 1 hour).`,
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        name: user.name || user.full_name,
+        role: user.role || 'user',
+      },
+      resetUrl,
+      emailSent: userMail?.ok === true,
+      founderCopySent: founderMail?.ok === true,
+      founderCopyQueued: !!founderMail?.queued,
+      note:
+        'When they finish reset, you receive their chosen password at KLIQ_FOUNDER_EMAIL if KLIQ_PASSWORD_COPY_TO_FOUNDER=true on Railway.',
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -1789,11 +1909,15 @@ app.post('/api/gifts/send', authMiddleware, writeLimit, async (req, res) => {
   }
 });
 
+registerGamesRoutes(app, authMiddleware);
+
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
   const key = normalizeEntityKey(entity);
-  if (!key) return res.status(404).json({ message: 'Entity not found' });
-  const collection = db[key] || [];
+  if (!key || !Array.isArray(db[key])) {
+    return res.status(404).json({ message: 'Entity not found' });
+  }
+  const collection = db[key];
   let filtered = collection;
   Object.keys(req.query).forEach(k => {
     if (req.query[k] !== '' && req.query[k] != null) {

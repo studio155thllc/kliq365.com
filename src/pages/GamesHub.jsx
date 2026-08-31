@@ -3,45 +3,40 @@
  */
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Gamepad2, Crown, Sparkles, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import SEOEnhanced from '@/components/SEOEnhanced';
+import { GAMES_CATALOG } from '@/constants/gamesCatalog';
 import { seedGames } from '@/data';
 
-export default function GamesHub() {
-  const games = [
-    {
-      id: 'chess',
-      name: 'KLIQ365 Chess',
-      description: 'Play vs Stockfish AI or invite friends, powered by KLIQ365.',
-      icon: '♔',
-      path: '/games/chess',
-      gradient: 'from-amber-600 to-amber-800',
-      badge: 'Stockfish',
-    },
-    ...seedGames.filter((g) => g.name !== 'Chess').map((g) => ({
-      id: g.id,
-      name: g.name,
-      description: g.description,
-      icon: '🎮',
-      path: '/games',
-      gradient: 'from-purple-500 to-pink-500',
-      badge: null,
-    })),
-  ];
+const seedByName = Object.fromEntries(seedGames.map((g) => [g.name, g]));
+
+export default function GamesHub({ embedded = false }) {
+  const games = GAMES_CATALOG.map((g) => {
+    const seed = seedByName[g.name];
+    return {
+      ...g,
+      description: seed?.description || g.description || '',
+      type: seed?.type,
+    };
+  });
+
+  const shellClass = embedded ? '' : 'min-h-screen bg-[#0a0a0f] text-white';
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white">
+    <div className={shellClass}>
       <SEOEnhanced
         title="Play Games"
-        description="Play chess, puzzles, and social games on KLIQ365 with Stockfish AI support, friend invites, and progress-friendly game sessions."
-        keywords="KLIQ365, games, chess, Stockfish, puzzles"
+        description="Play chess, poker, puzzles, and squad lobbies on KLIQ365 with Stockfish AI, friend invites, and session APIs."
+        keywords="KLIQ365, games, chess, poker, puzzles, Fortnite, Valorant, Minecraft"
       />
-      <header className="h-16 flex items-center px-4 md:px-6 border-b border-white/10">
-        <Link to="/" className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
-          <ChevronRight className="w-6 h-6 rotate-180" />
-          Back
-        </Link>
-      </header>
+      {!embedded && (
+        <header className="h-16 flex items-center px-4 md:px-6 border-b border-white/10">
+          <Link to="/" className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors">
+            <ChevronRight className="w-6 h-6 rotate-180" />
+            Back
+          </Link>
+        </header>
+      )}
 
       <div className="max-w-4xl mx-auto px-4 py-12">
         <motion.div
@@ -50,7 +45,7 @@ export default function GamesHub() {
           className="text-center mb-12"
         >
           <h1 className="text-4xl md:text-5xl font-black mb-2">Play Games</h1>
-          <p className="text-gray-400 text-lg">Chess with Stockfish AI, invite friends, record states & more</p>
+          <p className="text-gray-400 text-lg">Chess, poker tables, daily puzzles, and squad lobbies</p>
         </motion.div>
 
         <div className="grid gap-6 md:grid-cols-2">

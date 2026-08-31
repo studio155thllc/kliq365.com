@@ -70,6 +70,42 @@
       "destination": "/api/k365-proxy?path=ai/:path*"
     },
     {
+      "source": "/api/games/:path*",
+      "destination": "/api/k365-proxy?path=games/:path*"
+    },
+    {
+      "source": "/api/games",
+      "destination": "/api/k365-proxy?path=games"
+    },
+    {
+      "source": "/api/chess/:path*",
+      "destination": "/api/k365-proxy?path=chess/:path*"
+    },
+    {
+      "source": "/api/chess",
+      "destination": "/api/k365-proxy?path=chess"
+    },
+    {
+      "source": "/api/chessGames",
+      "destination": "/api/k365-proxy?path=chessGames"
+    },
+    {
+      "source": "/api/chessInvites",
+      "destination": "/api/k365-proxy?path=chessInvites"
+    },
+    {
+      "source": "/api/chessMessages",
+      "destination": "/api/k365-proxy?path=chessMessages"
+    },
+    {
+      "source": "/api/functions/:path*",
+      "destination": "/api/k365-proxy?path=functions/:path*"
+    },
+    {
+      "source": "/api/functions",
+      "destination": "/api/k365-proxy?path=functions"
+    },
+    {
       "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }

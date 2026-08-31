@@ -63,13 +63,13 @@ const STUDIO_SECTIONS = [
   },
 ];
 
-export default function StudioPage() {
+export default function StudioPage({ embedded = false }) {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white font-['Outfit',sans-serif]">
+    <div className={embedded ? 'text-white font-[\'Outfit\',sans-serif]' : 'min-h-screen bg-[#0a0a0f] text-white font-[\'Outfit\',sans-serif]'}>
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-      {/* Header */}
+      {!embedded && (
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-4 py-5">
           <div className="flex items-center justify-between">
@@ -98,6 +98,7 @@ export default function StudioPage() {
           </div>
         </div>
       </header>
+      )}
 
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="space-y-10">

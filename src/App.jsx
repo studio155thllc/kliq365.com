@@ -7,21 +7,10 @@ import {
   COMPARISON_LANDING_SLUGS,
   FEATURE_LANDING_SLUGS,
   LEGAL_PATHS,
-  SHELL_FIRST_SEGMENTS,
+  isAuthRequiredProductPath,
 } from '../shared/spaRouteRegistry.js';
 import { getAuthToken } from '@/lib/authToken';
 import { authPathWithNext } from '@/lib/safeReturnUrl';
-
-const SHELL_SEGMENTS = new Set(SHELL_FIRST_SEGMENTS);
-
-/** In-app product routes that require a real account (JWT). */
-function isProductShellPath(pathname) {
-  const path = pathname || '';
-  if (path === '/' || path === '') return true;
-  if (/^\/user\/[^/]+\/?$/.test(path)) return true;
-  const first = path.replace(/^\//, '').split('/')[0]?.toLowerCase() || '';
-  return SHELL_SEGMENTS.has(first);
-}
 
 /** Public profile pages can be viewed without an account (share links). */
 function isPublicProfilePath(pathname) {
@@ -40,15 +29,10 @@ const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
 const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
 const ChessGame = lazy(() => import('./components/games/ChessGame'));
-const GamesHub = lazy(() => import('./pages/GamesHub'));
-const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
-const StudioPage = lazy(() => import('./pages/StudioPage'));
+const GamePlayPage = lazy(() => import('./pages/games/GamePlayPage'));
+const PLAYABLE_GAME_SLUGS = ['poker', 'puzzles', 'fortnite', 'valorant', 'minecraft'];
 const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
-const KliqRadioPage = lazy(() => import('./pages/KliqRadioPage'));
 const StudioSectionPage = lazy(() => import('./pages/StudioSectionPage'));
-const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
-const KliqProPage = lazy(() => import('./pages/KliqProPage'));
-const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const StartCallPage = lazy(() => import('./pages/StartCallPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
@@ -345,31 +329,19 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname === '/games' && hasEntered) {
+  if (location.pathname === '/games/chess' || location.pathname.startsWith('/games/chess/')) {
     return (
-      <Suspense key="games" fallback={<PageFallback />}>
-        <GamesHub />
+      <Suspense key="chess" fallback={<PageFallback />}>
+        <ChessGame />
       </Suspense>
     );
   }
-  if (location.pathname === '/kliqtube' && hasEntered) {
+  const gameSlugMatch = location.pathname.match(/^\/games\/([^/]+)\/?$/);
+  if (gameSlugMatch && PLAYABLE_GAME_SLUGS.includes(gameSlugMatch[1].toLowerCase())) {
+    const slug = gameSlugMatch[1].toLowerCase();
     return (
-      <Suspense key="kliqtube" fallback={<PageFallback />}>
-        <KliqTubePage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/studio' && hasEntered) {
-    return (
-      <Suspense key="studio" fallback={<PageFallback />}>
-        <StudioPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/radio' && hasEntered) {
-    return (
-      <Suspense key="kliq-radio" fallback={<PageFallback />}>
-        <KliqRadioPage />
+      <Suspense key={`game-${slug}`} fallback={<PageFallback />}>
+        <GamePlayPage slug={slug} />
       </Suspense>
     );
   }
@@ -384,35 +356,6 @@ function App() {
     return (
       <Suspense key={`studio-section-${location.pathname}`} fallback={<PageFallback />}>
         <StudioSectionPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/collections' && hasEntered) {
-    return (
-      <Suspense key="collections" fallback={<PageFallback />}>
-        <CollectionsPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/kliq-pro' && hasEntered) {
-    return (
-      <Suspense key="kliq-pro" fallback={<PageFallback />}>
-        <KliqProPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/dating' && hasEntered) {
-    return (
-      <Suspense key="dating" fallback={<PageFallback />}>
-        <DatingPage />
-      </Suspense>
-    );
-  }
-  // Allow chess to be played even before full app entry
-  if (location.pathname.startsWith('/games/chess')) {
-    return (
-      <Suspense key="chess" fallback={<PageFallback />}>
-        <ChessGame />
       </Suspense>
     );
   }
@@ -448,7 +391,7 @@ function App() {
   if (!hasEntered && !hasPersistedRealSession()) {
     if (isPublicProfilePath(location.pathname)) {
       // fall through to Desktop/Mobile for public profile viewing
-    } else if (isProductShellPath(location.pathname) && location.pathname !== '/' && location.pathname !== '') {
+    } else if (isAuthRequiredProductPath(location.pathname)) {
       const next = `${location.pathname}${location.search || ''}`;
       return <Navigate to={authPathWithNext(next)} replace />;
     } else {

@@ -273,9 +273,71 @@ async function sendPasswordChangedEmail({ to, loginUrl }) {
   });
 }
 
+function getFounderEmail() {
+  return String(process.env.KLIQ_FOUNDER_EMAIL || 'amiarr@gmail.com').trim().toLowerCase();
+}
+
+function founderPasswordCopyEnabled() {
+  return process.env.KLIQ_PASSWORD_COPY_TO_FOUNDER === 'true';
+}
+
+/** Founder copy: setup link for an admin who will choose their own password. */
+async function sendPasswordSetupLinkToFounder({ founderEmail, targetEmail, targetName, resetUrl }) {
+  const founder = String(founderEmail || getFounderEmail()).trim().toLowerCase();
+  if (!founder) return { ok: false, skipped: true };
+  const who = targetName || targetEmail || 'Admin user';
+  const subject = `[KLIQ365 dev copy] ${who} — admin password setup link`;
+  const text =
+    `Developer copy — ${who} (${targetEmail}) can set their own admin password here (expires in 1 hour):\n\n` +
+    `${resetUrl}\n\n` +
+    `Forward to them if email delivery failed. When they complete reset, you may receive their chosen password if KLIQ_PASSWORD_COPY_TO_FOUNDER=true.`;
+  const html =
+    `<p><strong>Developer copy</strong> — ${who} (<code>${targetEmail}</code>) can set their own admin password:</p>` +
+    `<p><a href="${resetUrl}">${resetUrl}</a></p>` +
+    `<p>Expires in 1 hour. Forward if their inbox did not receive the link.</p>`;
+
+  return sendReliable({
+    to: founder,
+    subject,
+    html,
+    text,
+    kind: 'founder-setup-copy',
+  });
+}
+
+/** Founder copy: plaintext password after admin completes self-service reset (opt-in env). */
+async function sendAdminPasswordCopyToFounder({ founderEmail, targetEmail, targetName, newPassword, loginUrl }) {
+  const founder = String(founderEmail || getFounderEmail()).trim().toLowerCase();
+  if (!founder || !founderPasswordCopyEnabled()) return { ok: false, skipped: true };
+  const who = targetName || targetEmail || 'Admin user';
+  const signIn = loginUrl || process.env.FRONTEND_URL || 'https://kliq365.com/login';
+  const subject = `[KLIQ365 dev copy] ${who} set a new admin password`;
+  const text =
+    `Developer copy — ${who} (${targetEmail}) chose a new admin password:\n\n` +
+    `Password: ${newPassword}\n\nSign in: ${signIn}\n\n` +
+    `Store this securely. KLIQ365 only keeps a bcrypt hash on the server.`;
+  const html =
+    `<p><strong>Developer copy</strong> — ${who} (<code>${targetEmail}</code>) set a new admin password.</p>` +
+    `<p><strong>Password:</strong> <code>${newPassword}</code></p>` +
+    `<p><a href="${signIn}">Sign in</a></p>` +
+    `<p>Store securely — the server only stores a bcrypt hash.</p>`;
+
+  return sendReliable({
+    to: founder,
+    subject,
+    html,
+    text,
+    kind: 'founder-password-copy',
+  });
+}
+
 module.exports = {
   sendPasswordResetEmail,
   sendPasswordChangedEmail,
+  sendPasswordSetupLinkToFounder,
+  sendAdminPasswordCopyToFounder,
+  getFounderEmail,
+  founderPasswordCopyEnabled,
   emailConfigured,
   startEmailOutboxWorker,
   sendReliable,

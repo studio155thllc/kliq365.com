@@ -26,14 +26,10 @@ import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
 import { MobileLegalFooter, MOBILE_LEGAL_FOOTER_HEIGHT_PX } from './MobileLegalFooter';
+import ShellProductPanel from '@/components/shell/ShellProductPanel';
+import { pathToShellTab, SHELL_PRODUCT_TABS } from '@/lib/shellRoute';
 
-const pathToPage = (path) => {
-  const p = (path || '').replace(/^\//, '');
-  const parts = p.split('/');
-  if (parts[0] === 'page' && parts[1]) return parts[1].toLowerCase();
-  const segment = parts[0];
-  return segment || 'home';
-};
+const pathToPage = pathToShellTab;
 
 const getPostMediaUrl = (post) => {
   const m = post?.media;
@@ -1640,7 +1636,9 @@ const MobileApp = () => {
       case 'messages': return chatUsername ? <ChatThreadScreen /> : <MessagesScreen />;
       case 'notifications': return <NotificationsScreen />;
       case 'groups': return <GroupsScreen />;
-      default: return <HomeScreen />;
+      default:
+        if (SHELL_PRODUCT_TABS.has(activeTab)) return <ShellProductPanel tab={activeTab} />;
+        return <HomeScreen />;
     }
   };
 

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
-  Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag, Gamepad2,
+  Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag,
   Radio, Video, ChevronRight, ChevronLeft, Sparkles, Crown, Gift, Music, Camera, Mic, X, Check, Phone,
   Briefcase, Calendar, Pin, PinOff, Database, Bot,
   Star, Globe, Moon, Sun, Menu, Flame, Diamond, Shield, Share2, Eye, ThumbsUp, FolderPlus,
@@ -22,7 +22,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { getUsersAsStories, seedGames, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, seedGroups, seedJobListings } from '@/data';
 import {
   fetchMessageThreads,
   fetchThreadWith,
@@ -39,14 +39,10 @@ import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
+import ShellProductPanel from '@/components/shell/ShellProductPanel';
+import { pathToShellTab, SHELL_HANDLED_TABS, SHELL_PRODUCT_TABS } from '@/lib/shellRoute';
 
-const pathToPage = (path) => {
-  const p = (path || '').replace(/^\//, '');
-  const parts = p.split('/');
-  if (parts[0] === 'page' && parts[1]) return parts[1].toLowerCase();
-  const segment = parts[0];
-  return segment || 'home';
-};
+const pathToPage = pathToShellTab;
 
 /** Avatar for suggestion lists when `avatar` / blob URL is missing (matches Discover search fallback). */
 function suggestionAvatarSrc(u) {
@@ -2124,40 +2120,11 @@ const DesktopApp = () => {
               <motion.section
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="space-y-6"
+                className="space-y-4"
               >
-                <h1 className={`text-xl font-bold ${theme.text}`}>Gaming</h1>
-                <div className="space-y-4">
-                  {liveStreams.filter(s => s.category === 'Gaming').map((stream) => (
-                    <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
-                  ))}
-                  <div className={`grid grid-cols-2 gap-3 ${theme.bgCard} rounded-2xl border ${theme.border} p-4`}>
-                    <Link to="/games/chess">
-                      <motion.div className={`flex items-center gap-3 p-3 rounded-xl ${theme.hover} cursor-pointer`} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-600 to-amber-800 flex items-center justify-center text-2xl">
-                          ♔
-                        </div>
-                        <div>
-                          <span className={`font-semibold block ${theme.text}`}>Chess</span>
-                          <span className={`text-xs ${theme.textMuted}`}>vs Stockfish AI or friends • Record states</span>
-                        </div>
-                      </motion.div>
-                    </Link>
-                    {seedGames.filter((g) => g.name !== 'Chess').map((game) => (
-                      <Link key={game.id} to="/games">
-                        <motion.div className={`flex items-center gap-3 p-3 rounded-xl ${theme.hover} cursor-pointer`} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
-                            <Gamepad2 className="w-6 h-6 text-white" />
-                          </div>
-                          <div>
-                            <span className={`font-semibold block ${theme.text}`}>{game.name}</span>
-                            {game.description && <span className={`text-xs ${theme.textMuted}`}>{game.description}</span>}
-                          </div>
-                        </motion.div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+                {liveStreams.filter(s => s.category === 'Gaming').map((stream) => (
+                  <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
+                ))}
               </motion.section>
             )}
 
@@ -2238,7 +2205,11 @@ const DesktopApp = () => {
               </motion.section>
             )}
 
-            {(activeTab === 'home' || !['profile','messages','notifications','discover','reels','live','marketplace','gaming','groups','jobs','events','saved'].includes(activeTab)) && !viewUser && (
+            {SHELL_PRODUCT_TABS.has(activeTab) && (
+              <ShellProductPanel tab={activeTab} />
+            )}
+
+            {(activeTab === 'home' || !SHELL_HANDLED_TABS.has(activeTab)) && !viewUser && (
               <>
             <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Home — your feed</h1>
             {/* Stories Section */}

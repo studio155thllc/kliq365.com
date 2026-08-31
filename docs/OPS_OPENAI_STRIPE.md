@@ -47,6 +47,8 @@ https://kliq365com-production.up.railway.app/api/gifts/stripe-webhook
 3. Event: `checkout.session.completed`  
 4. Copy **Signing secret** (`whsec_...`)
 
+**Production note (test mode):** endpoint `we_1U7pUiEXp9dUNwru2UspoCEY` was created and `STRIPE_WEBHOOK_SECRET` set on Railway service `kliq365.com`.
+
 ### Railway variables
 
 | Variable | Value |
