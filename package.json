@@ -15,7 +15,7 @@
     "dev:next": "next dev",
     "dev:vite": "vite",
     "dev:seo": "vite --config vite.seo.config.js",
-    "prebuild": "node -e \"console.log('[prebuild] Node', process.version)\" && node scripts/optimize-favicon.js && node scripts/generate-sitemap.js && node scripts/check-spa-routes.mjs",
+    "prebuild": "node -e \"console.log('[prebuild] Node', process.version)\" && node scripts/optimize-favicon.js && node scripts/generate-showcase-prerender.mjs && node scripts/generate-sitemap.js && node scripts/check-spa-routes.mjs",
     "generate:sitemap": "node scripts/generate-sitemap.js",
     "check:routes": "node scripts/check-spa-routes.mjs",
     "build": "vite build",
