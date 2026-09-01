@@ -1,6 +1,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { apiClient } from '@/api/standaloneClient';
-import { useSyncStore } from '@/store/syncStore';
+import { getAuthSessionEpoch, useSyncStore } from '@/store/syncStore';
+import { getAuthToken } from '@/lib/authToken';
 
 const AuthContext = createContext();
 
@@ -18,20 +19,33 @@ export const AuthProvider = ({ children }) => {
     try {
       setIsLoadingAuth(true);
       setAuthError(null);
-      const token = apiClient.auth.getToken?.() ?? (typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null);
+      const token = apiClient.auth.getToken?.() ?? getAuthToken();
       if (!token) {
+        setUser(null);
         setIsAuthenticated(false);
         setIsLoadingAuth(false);
         return;
       }
+      const epochAtStart = getAuthSessionEpoch();
       const currentUser = await apiClient.auth.me();
+      if (epochAtStart !== getAuthSessionEpoch() || !getAuthToken()) {
+        setUser(null);
+        setIsAuthenticated(false);
+        return;
+      }
       setUser(currentUser);
       setIsAuthenticated(true);
     } catch (error) {
       console.error('User auth check failed:', error);
+      setUser(null);
       setIsAuthenticated(false);
       if (error?.status === 401 || error?.status === 403) {
         setAuthError({ type: 'auth_required', message: 'Authentication required' });
+        try {
+          useSyncStore.getState().logout?.({ redirectTo: false });
+        } catch {
+          /* ignore */
+        }
       }
     } finally {
       setIsLoadingAuth(false);
@@ -43,12 +57,13 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(false);
     apiClient.auth.logout?.();
     try {
-      useSyncStore.getState().logout?.();
+      useSyncStore.getState().logout?.({
+        redirectTo: shouldRedirect ? '/login' : false,
+      });
     } catch {
-      /* sync store optional during teardown */
-    }
-    if (shouldRedirect && typeof window !== 'undefined') {
-      window.location.href = '/showcase';
+      if (shouldRedirect && typeof window !== 'undefined') {
+        window.location.replace('/login');
+      }
     }
   };
 

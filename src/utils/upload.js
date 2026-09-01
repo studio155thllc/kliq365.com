@@ -1,4 +1,5 @@
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
+import { getAuthToken } from '@/lib/authToken';
 
 /**
  * Client helper: upload a File to /api/upload (Vercel Blob).
@@ -20,7 +21,7 @@ export async function uploadFile(file, baseUrl = '') {
     formData.append('file', file);
     const headers = {};
     if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('auth_token');
+      const token = getAuthToken();
       if (token) headers['Authorization'] = `Bearer ${token}`;
     }
     return fetch(join(path), {

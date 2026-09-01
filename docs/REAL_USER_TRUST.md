@@ -5,22 +5,25 @@ KLIQ365 cannot compete with other social apps until these behave correctly every
 | Capability | Status | Notes |
 |------------|--------|--------|
 | Login = only your account | Fixed | JWT cleared on logout; hydrate only from token |
-| Logout does not leave another face as “me” | Fixed | Guest avatar blank/placeholder; sync storage cleared |
+| Logout does not leave another face as “me” | Fixed | Guest avatar blank; sync storage cleared; showcase = brand only |
+| Remember me choice | Fixed | localStorage vs sessionStorage; password never stored by app |
 | Forgot password discoverable | Fixed | Stronger CTA on `/login` |
-| Reset when Resend domain unverified | Fixed | API returns `resetUrl` + “Open reset link” if email fails |
-| Password email actually arrives | Needs you | Verify `kliq365.com` in [Resend Domains](https://resend.com/domains), or users use the on-page reset link |
-| Mongo + Redis healthy | OK | Deep health gate green; 2 API replicas |
-| Blob uploads durable | OK | Token on Railway + Vercel |
+| Password email actually arrives | Fixed | `kliq365.com` verified in Resend; retries + outbox |
+| Direct messages durable | Fixed | Mongo `messages` collection; inbox syncs across devices |
+| Mongo + Redis healthy | OK | Deep health gate; production refuses boot without them |
+| Blob uploads durable | OK | Production refuses disk fallback without Blob token |
+| `/user/someoneelse` while guest | Fixed | Public profile routes load without requiring “has entered” |
 
 ## Verify on production (5 minutes)
 
 1. Incognito → Login as yourself → Profile shows **you**.
 2. Logout → hard refresh → Showcase/guest, **not** another member’s photo.
-3. `/forgot-password` → if inbox empty, use **Open reset link** on the success screen until Resend domain is verified.
-4. Visit `/user/someoneelse` → their profile; your Profile tab still you (when logged in) or guest (when logged out).
+3. `/forgot-password` → check inbox (and spam) for the reset email from `noreply@kliq365.com`.
+4. Message another user → refresh / other device → thread still there.
+5. Visit `/user/someoneelse` → their profile; your Profile tab still you (when logged in) or guest (when logged out).
 
-## Still later (not blockers for “real users” identity)
+## Still later (ops / growth — not code blockers)
 
 - Vercel Pro when Hobby limits hit
 - Atlas upgrade when Railway Mongo limits hit
-- Migrate remaining in-memory entities (DMs, etc.) to Mongo
+- Migrate remaining niche entities (chess invites, marketplace drafts, etc.) off in-memory generic CRUD when those features go primary

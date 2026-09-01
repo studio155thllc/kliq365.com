@@ -1,9 +1,19 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { apiClient } from '@/api/standaloneClient';
+import {
+  getRememberLoginPreference,
+  getRememberedEmail,
+  setRememberedEmail,
+  clearRememberedEmail,
+  setRememberLoginPreference,
+} from '@/lib/authToken';
+import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
+import LoginWelcomeSplash from '@/components/LoginWelcomeSplash';
 
 const LOGO_URL = '/kliq365_logo.png';
 
@@ -25,16 +35,22 @@ const mapApiUserToSync = (u) => ({
 });
 
 /**
- * Login landing page. Users enter credentials; on success, sets hasEntered and redirects to home.
+ * Login landing page. Users enter credentials; on success, sets hasEntered and redirects
+ * to a safe `next` / `returnUrl` path (same-origin only) or home.
  * Session identity always comes from the backend JWT — never from seed/localStorage restore.
  * @param {{ onLoginSuccess: () => void }} props
  */
 export default function Login({ onLoginSuccess }) {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  const returnTo = getSafeReturnPathFromSearch(searchParams) || '/';
+  const [email, setEmail] = useState(() => getRememberedEmail());
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberLogin, setRememberLogin] = useState(() => getRememberLoginPreference());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [welcomeUser, setWelcomeUser] = useState(null); // non-null while the splash is showing
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -53,11 +69,18 @@ export default function Login({ onLoginSuccess }) {
       const replaceUser = useSyncStore.getState().replaceUser;
 
       const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
-      apiClient.auth.setToken(token);
+      apiClient.auth.setToken(token, { remember: rememberLogin });
+      setRememberLoginPreference(rememberLogin);
+      if (rememberLogin) {
+        setRememberedEmail(normalizedEmail);
+      } else {
+        clearRememberedEmail();
+      }
       replaceUser(mapApiUserToSync(user));
       await useSyncStore.getState().syncFollowingFromServer?.();
       onLoginSuccess?.();
-      navigate('/');
+      // Show the one-shot welcome moment; navigate once it finishes (or user taps skip).
+      setWelcomeUser(user);
     } catch (err) {
       if (err?.status === 401 || err?.status === 404) {
         setError('Invalid email or password.');
@@ -112,12 +135,13 @@ export default function Login({ onLoginSuccess }) {
               </label>
               <input
                 id="email"
+                name="username"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
-                autoComplete="email"
+                autoComplete={rememberLogin ? 'username' : 'email'}
               />
             </div>
             <div>
@@ -132,16 +156,51 @@ export default function Login({ onLoginSuccess }) {
                   Forgot password?
                 </Link>
               </div>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
-                autoComplete="current-password"
-              />
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-3 pr-12 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                  autoComplete={rememberLogin ? 'current-password' : 'off'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-800 dark:text-[#9ca3af] dark:hover:text-white"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" aria-hidden /> : <Eye className="w-5 h-5" aria-hidden />}
+                </button>
+              </div>
             </div>
+
+            <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/80 dark:bg-white/5 px-4 py-3 space-y-2">
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  id="remember-login"
+                  type="checkbox"
+                  checked={rememberLogin}
+                  onChange={(e) => setRememberLogin(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-[#4f7cff] focus:ring-[#4f7cff]"
+                />
+                <span className="text-sm text-gray-800 dark:text-gray-200">
+                  <span className="font-semibold">Remember my login on this device</span>
+                  <span className="block mt-1 text-gray-600 dark:text-[#9ca3af] font-normal leading-snug">
+                    Stay signed in and save your email for next time. Uncheck for a one-session sign-in
+                    (you’ll need your password again after closing the browser).
+                  </span>
+                </span>
+              </label>
+              <p className="text-xs text-gray-500 dark:text-[#6b7280] pl-7">
+                KLIQ365 never stores your password. Your browser may still offer to save it securely when
+                this option is on.
+              </p>
+            </div>
+
             {error && (
               <p className="text-sm text-red-400 bg-red-500/10 px-4 py-2 rounded-lg">{error}</p>
             )}
@@ -165,7 +224,7 @@ export default function Login({ onLoginSuccess }) {
 
           <p className="mt-4 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+            <Link to={authPathWithNext(returnTo, 'register')} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Get Started
             </Link>
           </p>
@@ -206,6 +265,12 @@ export default function Login({ onLoginSuccess }) {
           </p>
         </section>
       </main>
+      {welcomeUser && (
+        <LoginWelcomeSplash
+          name={welcomeUser.name || welcomeUser.username}
+          onDone={() => navigate(returnTo, { replace: true })}
+        />
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
-  Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag, Gamepad2,
+  Film, User, Bell, Settings, Zap, TrendingUp, Play, Users, ShoppingBag,
   Radio, Video, ChevronRight, ChevronLeft, Sparkles, Crown, Gift, Music, Camera, Mic, X, Check, Phone,
   Briefcase, Calendar, Pin, PinOff, Database, Bot,
   Star, Globe, Moon, Sun, Menu, Flame, Diamond, Shield, Share2, Eye, ThumbsUp, FolderPlus,
@@ -12,6 +12,8 @@ import {
   ExternalLink, LogOut
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
+import { clearAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -20,7 +22,16 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedGames, seedGroups, seedJobListings } from '@/data';
+import { getUsersAsStories, seedGroups, seedJobListings } from '@/data';
+import {
+  fetchMessageThreads,
+  fetchThreadWith,
+  sendDirectMessage,
+  formatMessageTime,
+} from '@/api/messagesApi';
+import InviteFriendsButton from '@/components/InviteFriendsButton';
+import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
+import { useRealtime } from '@/hooks/useRealtime';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
@@ -28,14 +39,10 @@ import { DesktopLeftSidebar } from './DesktopLeftSidebar';
 import { ACHIEVEMENT_CONFIG } from '@/types/profileShowcase';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
+import ShellProductPanel from '@/components/shell/ShellProductPanel';
+import { pathToShellTab, SHELL_HANDLED_TABS, SHELL_PRODUCT_TABS } from '@/lib/shellRoute';
 
-const pathToPage = (path) => {
-  const p = (path || '').replace(/^\//, '');
-  const parts = p.split('/');
-  if (parts[0] === 'page' && parts[1]) return parts[1].toLowerCase();
-  const segment = parts[0];
-  return segment || 'home';
-};
+const pathToPage = pathToShellTab;
 
 /** Avatar for suggestion lists when `avatar` / blob URL is missing (matches Discover search fallback). */
 function suggestionAvatarSrc(u) {
@@ -66,6 +73,9 @@ const DesktopApp = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const activeTab = pathToPage(location.pathname);
+  const chatUsername = location.pathname.startsWith('/messages/')
+    ? location.pathname.replace(/^\/messages\//, '').split('/')[0]
+    : '';
   const settingsTheme = useSyncStore((state) => state.settings?.theme ?? 'dark');
   const updateSettings = useSyncStore((state) => state.updateSettings);
   const darkMode = settingsTheme === 'dark';
@@ -73,8 +83,15 @@ const DesktopApp = () => {
   const [activeStory, setActiveStory] = useState(null);
   const [showCreatePost, setShowCreatePost] = useState(false);
   const [savedPosts, setSavedPosts] = useState(new Set());
-  const [notifications, setNotifications] = useState(7);
-  const [messages, setMessages] = useState(3);
+  const [messageUnread, setMessageUnread] = useState(0);
+  const [dmThreads, setDmThreads] = useState([]);
+  const [dmThreadsLoading, setDmThreadsLoading] = useState(false);
+  const [dmDraft, setDmDraft] = useState('');
+  const [dmMessages, setDmMessages] = useState([]);
+  const [dmPeer, setDmPeer] = useState(null);
+  const [dmLoadingThread, setDmLoadingThread] = useState(false);
+  const [dmSending, setDmSending] = useState(false);
+  const [dmSendError, setDmSendError] = useState('');
   const [showLiveModal, setShowLiveModal] = useState(false);
   const [fullscreenPost, setFullscreenPost] = useState(null);
   const [createPostContent, setCreatePostContent] = useState('');
@@ -93,15 +110,54 @@ const DesktopApp = () => {
   const [profileRouteLoading, setProfileRouteLoading] = useState(false);
   const [profileRouteResolved, setProfileRouteResolved] = useState(false);
 
-  useEffect(() => {
-    setShowFullScreenProfile(location.pathname === '/profile');
-  }, [location.pathname]);
-  
   const user = useSyncStore((state) => state.user);
   const isGuestSession = !user?.id || user.id === 'guest';
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const storePosts = useSyncStore((state) => state.posts);
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
+  const addNotification = useSyncStore((state) => state.addNotification);
+  const { lastMessage, lastNotification } = useRealtime();
+
+  const requireAccount = (action) => {
+    if (isGuestSession) {
+      const next = `${location.pathname}${location.search || ''}`;
+      navigate(authPathWithNext(next));
+      return;
+    }
+    if (typeof action === 'function') action();
+  };
+
+  useEffect(() => {
+    if (!lastNotification) return;
+    try {
+      addNotification({
+        id: lastNotification.id || crypto.randomUUID?.() || String(Date.now()),
+        type: lastNotification.type || 'notification',
+        message:
+          lastNotification.message ||
+          (lastNotification.type === 'new_post'
+            ? `@${lastNotification.authorUsername || 'someone'} posted`
+            : 'New notification'),
+        created_at: lastNotification.created_at || new Date().toISOString(),
+        read: false,
+        ...lastNotification,
+      });
+    } catch (_) {
+      /* store shape may vary */
+    }
+  }, [lastNotification, addNotification]);
+
+  useEffect(() => {
+    if (!lastMessage || typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('kliq365:message:new', { detail: lastMessage }));
+    fetchMessageThreads()
+      .then((data) => {
+        const threads = Array.isArray(data?.threads) ? data.threads : [];
+        setDmThreads(threads);
+        setMessageUnread(threads.reduce((n, t) => n + (t.unread || 0), 0));
+      })
+      .catch(() => {});
+  }, [lastMessage]);
   const profileShowcase = useSyncStore((state) => state.profileShowcase);
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const likedPosts = new Set(likedPostIds);
@@ -111,6 +167,82 @@ const DesktopApp = () => {
   const loadMoreRemotePosts = useSyncStore((state) => state.loadMoreRemotePosts);
   const feedHasMore = useSyncStore((state) => state.feedHasMore);
   const feedLoadingMore = useSyncStore((state) => state.feedLoadingMore);
+
+  useEffect(() => {
+    setShowFullScreenProfile(location.pathname === '/profile');
+  }, [location.pathname]);
+
+  // Guests hitting private deep links go to login with return intent (not Showcase).
+  useEffect(() => {
+    if (!isGuestSession) return;
+    if (activeTab !== 'messages' && activeTab !== 'notifications') return;
+    const next = `${location.pathname}${location.search || ''}`;
+    navigate(authPathWithNext(next), { replace: true });
+  }, [isGuestSession, activeTab, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
+    if (!user?.id || user.id === 'guest') {
+      setDmThreads([]);
+      setMessageUnread(0);
+      return undefined;
+    }
+    let cancelled = false;
+    const load = () => {
+      fetchMessageThreads()
+        .then((data) => {
+          if (cancelled) return;
+          const threads = Array.isArray(data?.threads) ? data.threads : [];
+          setDmThreads(threads);
+          setMessageUnread(threads.reduce((n, t) => n + (t.unread || 0), 0));
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setDmThreads([]);
+            setMessageUnread(0);
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setDmThreadsLoading(false);
+        });
+    };
+    setDmThreadsLoading(true);
+    load();
+    const id = setInterval(load, 45000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [user?.id, activeTab, location.pathname]);
+
+  useEffect(() => {
+    if (!chatUsername || !user?.id || user.id === 'guest') {
+      setDmMessages([]);
+      setDmPeer(null);
+      return undefined;
+    }
+    let cancelled = false;
+    setDmLoadingThread(true);
+    setDmSendError('');
+    fetchThreadWith(chatUsername)
+      .then((data) => {
+        if (cancelled) return;
+        setDmPeer(data?.peer || null);
+        setDmMessages(Array.isArray(data?.messages) ? data.messages : []);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDmMessages([]);
+          setDmPeer({ username: chatUsername, name: `@${chatUsername}`, avatar: '' });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDmLoadingThread(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [chatUsername, user?.id]);
+
   const updatePost = useSyncStore((state) => state.updatePost);
   const addComment = useSyncStore((state) => state.addComment);
   const postComments = useSyncStore((state) => state.postComments) || {};
@@ -128,6 +260,8 @@ const DesktopApp = () => {
   const followUser = useSyncStore((state) => state.followUser);
   const unfollowUser = useSyncStore((state) => state.unfollowUser);
   const resolveProfileByUsername = useSyncStore((state) => state.resolveProfileByUsername);
+  const storeNotifications = useSyncStore((state) => state.notifications) || [];
+  const notificationUnread = storeNotifications.filter((n) => n && !n.read).length;
 
   const getUserByUsername = (username) => {
     const q = String(username || '').trim().toLowerCase();
@@ -236,19 +370,20 @@ const DesktopApp = () => {
           )
         : postsRaw;
 
-  const liveStreams = [
-    { id: 1, user: 'gaming_pro', title: '🔴 LIVE: Epic Battle Royale!', viewers: 15420, avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150', category: 'Gaming', thumbnail: 'https://images.unsplash.com/photo-1542751371-adc38448a05e?w=600' },
-    { id: 2, user: 'music_session', title: '🎸 Acoustic Vibes', viewers: 8234, avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', category: 'Music', thumbnail: 'https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=600' },
-    { id: 3, user: 'cooking_master', title: '👨‍🍳 Italian Cuisine Night', viewers: 4521, avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', category: 'Food', thumbnail: 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600' },
-  ];
+  // Live streams — only real rooms when wired; never fake viewer counts
+  const liveStreams = [];
 
   // Trending tags — populated from real post hashtags in the future
   const trending = [];
 
-  // Suggested users — from syncStore (IndexedDB + API merge)
+  // Suggested users — people you may know (not already following)
   const suggestions = realUsers
-    .filter((u) => u.username && u.username !== user?.username)
-    .slice(0, 6)
+    .filter((u) => {
+      const un = (u.username || '').toLowerCase();
+      if (!un || un === (user?.username || '').toLowerCase()) return false;
+      return !followingUsernames.includes(un);
+    })
+    .slice(0, 8)
     .map((u) => ({ ...u, mutuals: 0 }));
 
   const isSamplePost = (id) => typeof id === 'string' && id.startsWith('sample-');
@@ -1241,7 +1376,7 @@ const DesktopApp = () => {
               </motion.span>
             </Link>
             <motion.button
-              onClick={() => setShowCreatePost(true)}
+              onClick={() => requireAccount(() => setShowCreatePost(true))}
               className="hidden sm:flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold rounded-xl hover:shadow-lg hover:shadow-indigo-500/30 transition-all"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -1261,39 +1396,47 @@ const DesktopApp = () => {
               {darkMode ? <Sun className="w-5 h-5 text-amber-400" aria-hidden /> : <Moon className="w-5 h-5 text-indigo-500" aria-hidden />}
             </motion.button>
 
-            <Link to="/messages" className="relative block" aria-label="Messages">
+            <Link
+              to={isGuestSession ? authPathWithNext('/messages') : '/messages'}
+              className="relative block"
+              aria-label="Messages"
+            >
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
               >
                 <MessageCircle className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
-              {messages > 0 && (
+              {messageUnread > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs font-bold rounded-full flex items-center justify-center"
                 >
-                  {messages}
+                  {messageUnread > 99 ? '99+' : messageUnread}
                 </motion.span>
               )}
               </motion.span>
             </Link>
 
-            <Link to="/notifications" className="relative block" aria-label="Notifications">
+            <Link
+              to={isGuestSession ? authPathWithNext('/notifications') : '/notifications'}
+              className="relative block"
+              aria-label="Notifications"
+            >
               <motion.span
                 className={`inline-flex p-3 rounded-xl ${theme.hover} transition-colors cursor-pointer`}
                 whileHover={{ scale: 1.1 }}
                 whileTap={{ scale: 0.9 }}
               >
                 <Bell className={`w-5 h-5 ${theme.textSecondary}`} aria-hidden />
-              {notifications > 0 && (
+              {notificationUnread > 0 && (
                 <motion.span
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-red-500 to-pink-500 text-white text-xs font-bold rounded-full flex items-center justify-center"
                 >
-                  {notifications}
+                  {notificationUnread > 99 ? '99+' : notificationUnread}
                 </motion.span>
               )}
               </motion.span>
@@ -1326,7 +1469,7 @@ const DesktopApp = () => {
                 {/* Profile section */}
                 <div className={`p-4 border-b ${darkMode ? 'border-white/10' : 'border-gray-200'}`}>
                   <Link
-                    to={isGuestSession ? '/login' : '/profile'}
+                    to={isGuestSession ? authPathWithNext(`${location.pathname}${location.search || ''}`) : '/profile'}
                     onClick={() => {
                       if (isGuestSession) return;
                       setShowFullScreenProfile(true);
@@ -1375,13 +1518,16 @@ const DesktopApp = () => {
                   </a>
                   <button
                     onClick={() => {
-                      if (typeof logout === 'function') logout();
-                      try {
-                        localStorage.removeItem('auth_token');
-                        localStorage.removeItem('kliq365-has-entered');
-                        localStorage.removeItem('kliq365-sync-storage');
-                      } catch (_) {}
-                      window.location.href = '/showcase';
+                      if (typeof logout === 'function') {
+                        logout({ redirectTo: '/showcase' });
+                      } else if (typeof window !== 'undefined') {
+                        try {
+                          clearAuthToken();
+                          localStorage.removeItem('kliq365-has-entered');
+                          localStorage.removeItem('kliq365-sync-storage');
+                        } catch (_) {}
+                        window.location.replace('/showcase');
+                      }
                     }}
                     className={`w-full flex items-center gap-2 px-4 py-2.5 text-sm hover:bg-white/5 ${theme.text} text-left`}
                   >
@@ -1425,8 +1571,8 @@ const DesktopApp = () => {
           activeTab={activeTab}
           showFullScreenProfile={showFullScreenProfile}
           onProfileClick={() => setShowFullScreenProfile(true)}
-          messages={messages}
-          notifications={notifications}
+          messages={messageUnread}
+          notifications={notificationUnread}
           user={user}
           onEditProfile={() => setShowEditProfile(true)}
           onThemeToggle={() => updateSettings({ theme: darkMode ? 'light' : 'dark' })}
@@ -1451,14 +1597,14 @@ const DesktopApp = () => {
                 </p>
                 <div className="flex flex-col sm:flex-row gap-3 justify-center">
                   <Link
-                    to="/login"
+                    to={authPathWithNext('/profile')}
                     className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
                     style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
                   >
                     Sign in
                   </Link>
                   <Link
-                    to="/register"
+                    to={authPathWithNext('/profile', 'register')}
                     className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
                   >
                     Create account
@@ -1558,42 +1704,190 @@ const DesktopApp = () => {
                   {activeTab === 'messages' ? 'Messages' : 'Notifications'}
                 </h1>
                 {activeTab === 'messages' && (
-                  <div className="space-y-3">
-                    {getMessageThreadsFromFriends(user?.username, followingUsernames).map((thread) => {
-                      const rowClass = `flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer`;
-                      const rowBody = (
-                        <>
-                          <div className="relative">
-                            <img src={blobDisplayUrl(thread.avatar)} alt="" className="w-12 h-12 rounded-full object-cover" />
-                            {thread.online && <div className={`absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 ${theme.bgCard} bg-emerald-500`} />}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
-                            <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
-                          </div>
-                          <span className={`text-xs ${theme.textMuted}`}>{thread.time}</span>
-                        </>
-                      );
-                      return thread.username ? (
-                        <Link key={thread.id} to={`/user/${thread.username}`} className={rowClass}>
-                          {rowBody}
-                        </Link>
+                  <div className={`grid gap-4 ${chatUsername ? 'lg:grid-cols-[320px_1fr]' : 'grid-cols-1'}`}>
+                    <div className="space-y-3">
+                      {dmThreadsLoading ? (
+                        <p className={`py-6 text-center text-sm ${theme.textMuted}`}>Loading conversations…</p>
+                      ) : dmThreads.length === 0 ? (
+                        <p className={`py-6 text-center text-sm ${theme.textMuted}`}>
+                          No messages yet. Open a profile and message someone — chats sync across devices.
+                        </p>
                       ) : (
-                        <div key={thread.id} className={rowClass}>
-                          {rowBody}
+                        dmThreads.map((thread) => {
+                          const rowClass = `flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover} cursor-pointer ${
+                            chatUsername === thread.username ? 'ring-1 ring-indigo-500/40' : ''
+                          }`;
+                          const rowBody = (
+                            <>
+                              <div className="relative">
+                                <img
+                                  src={blobDisplayUrl(thread.avatar) || '/kliq365_logo.png'}
+                                  alt=""
+                                  className="w-12 h-12 rounded-full object-cover"
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className={`font-semibold ${theme.text}`}>{thread.user}</p>
+                                <p className={`text-sm truncate ${theme.textMuted}`}>{thread.lastMessage}</p>
+                              </div>
+                              <div className="flex flex-col items-end gap-1">
+                                <span className={`text-xs ${theme.textMuted}`}>{formatMessageTime(thread.time)}</span>
+                                {thread.unread > 0 && (
+                                  <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-indigo-500 text-white text-[10px] font-bold flex items-center justify-center">
+                                    {thread.unread}
+                                  </span>
+                                )}
+                              </div>
+                            </>
+                          );
+                          return (
+                            <Link key={thread.id} to={`/messages/${thread.username}`} className={rowClass}>
+                              {rowBody}
+                            </Link>
+                          );
+                        })
+                      )}
+                    </div>
+                    {chatUsername && (
+                      <div className={`flex flex-col min-h-[28rem] rounded-2xl border ${theme.border} overflow-hidden`}>
+                        <div className={`px-4 py-3 border-b ${theme.border} flex items-center gap-3`}>
+                          <img
+                            src={blobDisplayUrl(dmPeer?.avatar) || '/kliq365_logo.png'}
+                            alt=""
+                            className="w-10 h-10 rounded-full object-cover"
+                          />
+                          <div>
+                            <p className={`font-semibold ${theme.text}`}>
+                              {dmPeer?.name || `@${chatUsername}`}
+                            </p>
+                            <Link to={`/user/${chatUsername}`} className={`text-xs ${theme.textMuted} hover:underline`}>
+                              View profile
+                            </Link>
+                          </div>
                         </div>
-                      );
-                    })}
-                    {getMessageThreadsFromFriends(user?.username, followingUsernames).length === 0 && (
-                      <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No messages yet. Add friends to start chatting!</p>
+                        <div className={`flex-1 overflow-y-auto p-4 space-y-2 ${darkMode ? 'bg-black/20' : 'bg-gray-50'}`}>
+                          {dmLoadingThread ? (
+                            <p className={`text-sm text-center ${theme.textMuted}`}>Loading…</p>
+                          ) : dmMessages.length === 0 ? (
+                            <p className={`text-sm text-center ${theme.textMuted}`}>
+                              Start the conversation with @{chatUsername}.
+                            </p>
+                          ) : (
+                            dmMessages.map((m) => (
+                              <div key={m.id} className={`flex ${m.fromSelf ? 'justify-end' : 'justify-start'}`}>
+                                <div
+                                  className={`max-w-[75%] rounded-2xl px-3 py-2 text-sm ${
+                                    m.fromSelf
+                                      ? 'bg-gradient-to-r from-indigo-500 to-violet-500 text-white'
+                                      : darkMode
+                                        ? 'bg-white/10 text-white'
+                                        : 'bg-white border border-gray-200 text-gray-900'
+                                  }`}
+                                >
+                                  <p>{m.text}</p>
+                                  <p className={`text-[10px] mt-0.5 text-right ${m.fromSelf ? 'text-white/70' : theme.textMuted}`}>
+                                    {formatMessageTime(m.created_at)}
+                                  </p>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                        <div className={`p-3 border-t ${theme.border}`}>
+                          {dmSendError && <p className="text-xs text-red-400 mb-2">{dmSendError}</p>}
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={dmDraft}
+                              onChange={(e) => setDmDraft(e.target.value)}
+                              onKeyDown={async (e) => {
+                                if (e.key !== 'Enter' || !dmDraft.trim() || dmSending) return;
+                                const text = dmDraft.trim();
+                                setDmSending(true);
+                                setDmSendError('');
+                                try {
+                                  const { message } = await sendDirectMessage(chatUsername, text);
+                                  setDmMessages((prev) => [...prev, message]);
+                                  setDmDraft('');
+                                  setDmThreads((prev) => {
+                                    const rest = prev.filter((t) => t.username !== chatUsername);
+                                    return [
+                                      {
+                                        id: `thread-${chatUsername}`,
+                                        username: chatUsername,
+                                        user: dmPeer?.name || chatUsername,
+                                        avatar: dmPeer?.avatar || '',
+                                        lastMessage: text,
+                                        time: message.created_at,
+                                        unread: 0,
+                                      },
+                                      ...rest,
+                                    ];
+                                  });
+                                } catch (err) {
+                                  setDmSendError(err?.message || 'Could not send.');
+                                } finally {
+                                  setDmSending(false);
+                                }
+                              }}
+                              placeholder="Message..."
+                              className={`flex-1 py-2 px-3 rounded-full text-sm outline-none ${
+                                darkMode ? 'bg-white/5 text-white' : 'bg-gray-100 text-gray-900'
+                              }`}
+                            />
+                            <button
+                              type="button"
+                              disabled={!dmDraft.trim() || dmSending}
+                              onClick={async () => {
+                                if (!dmDraft.trim() || dmSending) return;
+                                const text = dmDraft.trim();
+                                setDmSending(true);
+                                setDmSendError('');
+                                try {
+                                  const { message } = await sendDirectMessage(chatUsername, text);
+                                  setDmMessages((prev) => [...prev, message]);
+                                  setDmDraft('');
+                                  setDmThreads((prev) => {
+                                    const rest = prev.filter((t) => t.username !== chatUsername);
+                                    return [
+                                      {
+                                        id: `thread-${chatUsername}`,
+                                        username: chatUsername,
+                                        user: dmPeer?.name || chatUsername,
+                                        avatar: dmPeer?.avatar || '',
+                                        lastMessage: text,
+                                        time: message.created_at,
+                                        unread: 0,
+                                      },
+                                      ...rest,
+                                    ];
+                                  });
+                                } catch (err) {
+                                  setDmSendError(err?.message || 'Could not send.');
+                                } finally {
+                                  setDmSending(false);
+                                }
+                              }}
+                              className="p-2 rounded-full bg-indigo-500 text-white disabled:opacity-40"
+                            >
+                              <Send className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                 )}
                 {activeTab === 'notifications' && (
                   <div className="space-y-3">
-                    {notifications.length === 0 ? (
-                      <p className={`py-6 text-center text-sm ${theme.textMuted}`}>No notifications yet.</p>
-                    ) : notifications.slice(0, 10).map((n, i) => (
+                    {storeNotifications.length === 0 ? (
+                      <div className="py-8 text-center space-y-3">
+                        <p className={`text-sm ${theme.textMuted}`}>
+                          No notifications yet. Follow people and start conversations — activity will show up here.
+                        </p>
+                        <InviteFriendsButton username={user?.username} dark={darkMode} />
+                      </div>
+                    ) : storeNotifications.slice(0, 20).map((n, i) => (
                       <div key={n.id || i} className={`flex items-center gap-4 py-3 px-4 rounded-2xl ${theme.hover}`}>
                         <div className={`w-10 h-10 rounded-full flex items-center justify-center bg-indigo-500/20 text-lg`}>
                           {n.type === 'like' ? '❤️' : n.type === 'follow' ? '👤' : n.type === 'comment' ? '💬' : '🔔'}
@@ -1826,40 +2120,11 @@ const DesktopApp = () => {
               <motion.section
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="space-y-6"
+                className="space-y-4"
               >
-                <h1 className={`text-xl font-bold ${theme.text}`}>Gaming</h1>
-                <div className="space-y-4">
-                  {liveStreams.filter(s => s.category === 'Gaming').map((stream) => (
-                    <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
-                  ))}
-                  <div className={`grid grid-cols-2 gap-3 ${theme.bgCard} rounded-2xl border ${theme.border} p-4`}>
-                    <Link to="/games/chess">
-                      <motion.div className={`flex items-center gap-3 p-3 rounded-xl ${theme.hover} cursor-pointer`} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                        <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-amber-600 to-amber-800 flex items-center justify-center text-2xl">
-                          ♔
-                        </div>
-                        <div>
-                          <span className={`font-semibold block ${theme.text}`}>Chess</span>
-                          <span className={`text-xs ${theme.textMuted}`}>vs Stockfish AI or friends • Record states</span>
-                        </div>
-                      </motion.div>
-                    </Link>
-                    {seedGames.filter((g) => g.name !== 'Chess').map((game) => (
-                      <Link key={game.id} to="/games">
-                        <motion.div className={`flex items-center gap-3 p-3 rounded-xl ${theme.hover} cursor-pointer`} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center">
-                            <Gamepad2 className="w-6 h-6 text-white" />
-                          </div>
-                          <div>
-                            <span className={`font-semibold block ${theme.text}`}>{game.name}</span>
-                            {game.description && <span className={`text-xs ${theme.textMuted}`}>{game.description}</span>}
-                          </div>
-                        </motion.div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+                {liveStreams.filter(s => s.category === 'Gaming').map((stream) => (
+                  <LiveStreamCard key={stream.id} stream={stream} navigate={navigate} />
+                ))}
               </motion.section>
             )}
 
@@ -1940,7 +2205,11 @@ const DesktopApp = () => {
               </motion.section>
             )}
 
-            {(activeTab === 'home' || !['profile','messages','notifications','discover','reels','live','marketplace','gaming','groups','jobs','events','saved'].includes(activeTab)) && !viewUser && (
+            {SHELL_PRODUCT_TABS.has(activeTab) && (
+              <ShellProductPanel tab={activeTab} />
+            )}
+
+            {(activeTab === 'home' || !SHELL_HANDLED_TABS.has(activeTab)) && !viewUser && (
               <>
             <h1 className={`text-xl font-bold mb-4 ${theme.text}`}>Home — your feed</h1>
             {/* Stories Section */}
@@ -2052,7 +2321,7 @@ const DesktopApp = () => {
                   />
                 </div>
                 <button
-                  onClick={() => setShowCreatePost(true)}
+                  onClick={() => requireAccount(() => setShowCreatePost(true))}
                   className={`flex-1 text-left px-5 py-3.5 rounded-2xl ${darkMode ? 'bg-white/5 hover:bg-white/10' : 'bg-gray-100 hover:bg-gray-200'} ${theme.textMuted} transition-colors`}
                 >
                   What's on your mind?
@@ -2064,25 +2333,25 @@ const DesktopApp = () => {
                     icon: Video,
                     label: 'Live',
                     color: 'red',
-                    onClick: () => navigate('/live'),
+                    onClick: () => requireAccount(() => navigate('/live')),
                   },
                   {
                     icon: Phone,
                     label: 'Call',
                     color: 'indigo',
-                    onClick: () => navigate('/call/start'),
+                    onClick: () => requireAccount(() => navigate('/call/start')),
                   },
                   {
                     icon: Camera,
                     label: 'Photo',
                     color: 'emerald',
-                    onClick: () => setShowCreatePost(true),
+                    onClick: () => requireAccount(() => setShowCreatePost(true)),
                   },
                   {
                     icon: Music,
                     label: 'Audio',
                     color: 'amber',
-                    onClick: () => navigate('/studio/music'),
+                    onClick: () => requireAccount(() => navigate('/studio/music')),
                   },
                 ].map((item, idx) => (
                   <motion.button
@@ -2101,7 +2370,20 @@ const DesktopApp = () => {
               </div>
             </motion.section>
 
-            {/* Live Streams Banner */}
+            {!isGuestSession && (
+              <PeopleYouMayKnow
+                people={realUsers}
+                followingUsernames={followingUsernames}
+                currentUsername={user?.username}
+                onFollow={(un) => followUser?.(un)}
+                onUnfollow={(un) => unfollowUser?.(un)}
+                theme={theme}
+                darkMode={darkMode}
+              />
+            )}
+
+            {/* Live Streams — only when real streams exist */}
+            {liveStreams.length > 0 && (
             <motion.section
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -2131,12 +2413,35 @@ const DesktopApp = () => {
                 ))}
               </div>
             </motion.section>
+            )}
 
             {/* Feed Posts — windowed + cursor pagination */}
             <section className="space-y-6" aria-labelledby="home-feed-heading">
               <h2 id="home-feed-heading" className={`text-lg font-bold mb-2 ${theme.text}`}>
                 Feed
               </h2>
+              {posts.length === 0 ? (
+                <div className={`${theme.bgCard} backdrop-blur-xl rounded-3xl border ${theme.border} p-10 text-center space-y-4`}>
+                  <h3 className={`text-lg font-bold ${theme.text}`}>Your feed is waiting</h3>
+                  <p className={`text-sm max-w-sm mx-auto ${theme.textMuted}`}>
+                    Follow people, invite friends, or create the first post — that&apos;s how home fills up in seconds.
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => requireAccount(() => setShowCreatePost(true))}
+                      className="px-5 py-2.5 rounded-xl font-semibold text-white"
+                      style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+                    >
+                      Create post
+                    </button>
+                    <InviteFriendsButton username={user?.username} dark={darkMode} />
+                    <Link to="/discover" className={`px-5 py-2.5 rounded-xl text-sm font-semibold no-underline ${darkMode ? 'bg-white/10 text-white' : 'bg-gray-100 text-gray-900'}`}>
+                      Find people
+                    </Link>
+                  </div>
+                </div>
+              ) : (
               <VirtualizedFeed
                 items={posts}
                 className="space-y-6"
@@ -2147,6 +2452,7 @@ const DesktopApp = () => {
                 }}
                 renderItem={(post, index) => <PostCard post={post} index={index} />}
               />
+              )}
             </section>
 
             {/* Load More */}
@@ -2221,7 +2527,10 @@ const DesktopApp = () => {
             </div>
             <div className="space-y-1">
               {suggestions.length === 0 ? (
-                <p className={`text-sm text-center py-3 ${theme.textMuted}`}>Invite friends to grow your network!</p>
+                <div className="text-center py-3 space-y-3">
+                  <p className={`text-sm ${theme.textMuted}`}>Invite friends to grow your network.</p>
+                  <InviteFriendsButton username={user?.username} dark={darkMode} className="w-full" />
+                </div>
               ) : suggestions.map((u) => {
                   const isFollowing = u.username
                     ? followingUsernames.includes((u.username || '').toLowerCase())
@@ -2652,14 +2961,14 @@ const DesktopApp = () => {
                     </p>
                     <div className="flex flex-col sm:flex-row gap-3 justify-center">
                       <Link
-                        to="/login"
+                        to={authPathWithNext('/profile')}
                         className="px-6 py-2.5 rounded-xl font-semibold text-white text-sm"
                         style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
                       >
                         Sign in
                       </Link>
                       <Link
-                        to="/register"
+                        to={authPathWithNext('/profile', 'register')}
                         className={`px-6 py-2.5 rounded-xl font-semibold text-sm border ${theme.border} ${theme.text}`}
                       >
                         Create account

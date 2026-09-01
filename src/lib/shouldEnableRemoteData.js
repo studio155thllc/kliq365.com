@@ -1,3 +1,5 @@
+import { getAuthToken } from '@/lib/authToken';
+
 const AUTH_ONLY_PATHS = new Set([
   '/login',
   '/register',
@@ -19,7 +21,7 @@ export function shouldEnableRemoteData(pathname = '/') {
   if (AUTH_ONLY_PATHS.has(path)) return false;
 
   try {
-    if (localStorage.getItem('auth_token')) return true;
+    if (getAuthToken()) return true;
     if (localStorage.getItem('kliq365-has-entered') !== 'true') return false;
   } catch {
     return false;

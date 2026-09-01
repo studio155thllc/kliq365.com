@@ -5,6 +5,7 @@ import { useSyncStore } from '@/store/syncStore';
 import { setAppNavigate } from '@/lib/navigateBridge';
 import { initMobilePush } from '@/lib/mobilePush';
 import { fetchIncomingCalls, acceptCall, declineCall } from '@/lib/callsApi';
+import { getAuthToken } from '@/lib/authToken';
 import { Button } from '@/components/ui/button';
 
 export default function IncomingCallsShell() {
@@ -24,7 +25,7 @@ export default function IncomingCallsShell() {
       pushInitStarted.current = false;
       return undefined;
     }
-    if (typeof localStorage === 'undefined' || !localStorage.getItem('auth_token')) return undefined;
+    if (!getAuthToken()) return undefined;
 
     if (!pushInitStarted.current) {
       pushInitStarted.current = true;

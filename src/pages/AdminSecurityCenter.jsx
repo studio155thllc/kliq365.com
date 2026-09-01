@@ -8,6 +8,7 @@ import { seedUsers } from '@/data/seedUsers';
 import { apiClient, getApiBaseUrl } from '@/api/standaloneClient';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import { evaluatePasswordStrength } from '@/lib/passwordStrength';
+import { getAuthToken } from '@/lib/authToken';
 
 const STATUS_UI = {
   pass: { icon: CheckCircle2, color: 'text-emerald-400', label: 'Pass' },
@@ -42,7 +43,7 @@ export default function AdminSecurityCenter() {
       const base = getApiBaseUrl() || '/api';
       const headers = { 'Content-Type': 'application/json' };
       try {
-        const token = localStorage.getItem('auth_token');
+        const token = getAuthToken();
         if (token) headers.Authorization = `Bearer ${token}`;
       } catch (_) {
         /* ignore */

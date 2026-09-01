@@ -12,38 +12,8 @@
   <meta name="theme-color" content="#6366f1">
   <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
 
-  <script>
-    (function () {
-      var BUILD = '__KLIQ_APP_VERSION__';
-      try {
-        var v = localStorage.getItem('kliq365_cookie_consent');
-        if (v === null || v === '') document.documentElement.setAttribute('data-cookie-banner', 'pending');
-      } catch (e) {}
-      try {
-        var entered = localStorage.getItem('kliq365-has-entered') === 'true';
-        var authed = localStorage.getItem('auth_token');
-        if (entered || authed) {
-          document.documentElement.setAttribute('data-skip-landing-shell', '1');
-        }
-      } catch (e) {}
-      try {
-        var stored = localStorage.getItem('kliq365_asset_version');
-        if (stored !== BUILD) {
-          localStorage.setItem('kliq365_asset_version', BUILD);
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations().then(function (regs) {
-              regs.forEach(function (r) { r.unregister(); });
-            });
-          }
-          if (window.caches && caches.keys) {
-            caches.keys().then(function (keys) {
-              keys.forEach(function (k) { caches.delete(k); });
-            });
-          }
-        }
-      } catch (e) {}
-    })();
-  </script>
+  <meta name="kliq-build" content="__KLIQ_APP_VERSION__">
+  <script src="/init.js"></script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

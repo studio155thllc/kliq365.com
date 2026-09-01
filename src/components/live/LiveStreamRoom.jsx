@@ -14,6 +14,7 @@ import {
   setCallMediaSessionMetadata,
   clearCallMediaSessionMetadata,
 } from '@/lib/realtimeMediaHelpers';
+import LiveGiftPanel from '@/components/live/LiveGiftPanel';
 
 function RemoteVideoPlayer({ user }) {
   const containerRef = useRef(null);
@@ -339,6 +340,25 @@ export default function LiveStreamRoom() {
               </div>
             ))}
           </div>
+          {joined && !isHost && user?.id && user.id !== 'guest' && (
+            <div className="p-3 border-t border-white/10">
+              <LiveGiftPanel
+                toUsername={decodeURIComponent(String(channelName || '')).replace(/^@/, '')}
+                channel={String(channelName || '')}
+                onSent={(gift) => {
+                  if (!gift) return;
+                  setChatMessages((prev) => [
+                    ...prev,
+                    {
+                      id: `gift-${gift.id}`,
+                      user: 'Gift',
+                      text: `${gift.emoji} ${gift.name} from @${gift.fromUsername}`,
+                    },
+                  ]);
+                }}
+              />
+            </div>
+          )}
           {joined && (
             <div className="p-3 border-t border-white/10 flex gap-2">
               <input

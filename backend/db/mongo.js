@@ -12,6 +12,28 @@ try {
   attachDatabasePool = () => {};
 }
 
+/** Lazily loaded — no-op if @sentry/node isn't installed or SENTRY_DSN isn't set. */
+function captureFallback(message, extra) {
+  if (process.env.NODE_ENV !== 'production') return;
+  try {
+    const Sentry = require('@sentry/node');
+    Sentry.captureMessage(message, { level: 'error', extra });
+  } catch {
+    /* @sentry/node not installed */
+  }
+}
+
+/** Throttle so a persistent Atlas outage pages once per window, not once per request. */
+let lastFallbackAlertAt = 0;
+const FALLBACK_ALERT_THROTTLE_MS = 5 * 60_000;
+function alertOnFallback(reason, detail) {
+  const now = Date.now();
+  if (now - lastFallbackAlertAt < FALLBACK_ALERT_THROTTLE_MS) return;
+  lastFallbackAlertAt = now;
+  console.error('🚨 MongoDB fallback to in-memory store:', reason, detail || '');
+  captureFallback(`MongoDB fallback to in-memory store: ${reason}`, { detail });
+}
+
 const uri = process.env.MONGODB_URI || '';
 const dbName = process.env.MONGODB_DB_NAME || 'kliq365';
 
@@ -37,7 +59,12 @@ const clientOptions = {
 };
 
 async function connect() {
-  if (!uri) return null;
+  if (!uri) {
+    if (process.env.NODE_ENV === 'production') {
+      alertOnFallback('MONGODB_URI not set', 'production process started with no MONGODB_URI env var');
+    }
+    return null;
+  }
   if (db) return db;
   if (connectDisabled) {
     if (Date.now() < connectRetryAfter) return null;
@@ -64,6 +91,7 @@ async function connect() {
     } else {
       console.warn('ℹ️  Continuing without MongoDB (in-memory store). Fix MONGODB_URI; auto-retry scheduled.');
     }
+    alertOnFallback('connect() threw', msg);
     connectDisabled = true;
     connectRetryAfter = Date.now() + CONNECT_RETRY_MS;
     try {
@@ -148,10 +176,22 @@ async function ensureIndexes() {
       { name: 'password_resets_ttl', expireAfterSeconds: 0 }
     );
 
-    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets)');
+    const messages = database.collection('messages');
+    await messages.createIndex({ id: 1 }, { name: 'messages_id', unique: true, sparse: true });
+    await messages.createIndex({ pair_key: 1, created_at: -1 }, { name: 'messages_pair_created' });
+    await messages.createIndex(
+      { recipient_id: 1, read_at: 1, created_at: -1 },
+      { name: 'messages_inbox' }
+    );
+    await messages.createIndex(
+      { sender_id: 1, recipient_username: 1, created_at: -1 },
+      { name: 'messages_outbox' }
+    );
+
+    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets, messages)');
   } catch (err) {
     console.warn('MongoDB ensureIndexes:', err.message);
   }
 }
 
-module.exports = { connect, getDb, getClient, getCollection, ensureIndexes, ping };
+module.exports = { connect, getDb, getClient, getCollection, ensureIndexes, ping, alertOnFallback };

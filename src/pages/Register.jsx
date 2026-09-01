@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Camera, Eye, EyeOff } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
@@ -10,6 +10,7 @@ import { putUser } from '@/data/kliq365Db';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadRegistrationPhoto } from '@/utils/upload';
 import { evaluatePasswordStrength } from '@/lib/passwordStrength';
+import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
 
 const ACCEPT_PHOTO = 'image/jpeg,image/png,image/webp,image/gif';
 
@@ -38,6 +39,12 @@ const mapApiUserToSync = (u) => ({
  */
 export default function Register({ onRegisterSuccess }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const returnTo = getSafeReturnPathFromSearch(searchParams) || '/profile';
+  const inviteFrom = String(searchParams.get('invite') || '')
+    .trim()
+    .replace(/^@/, '')
+    .toLowerCase();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [username, setUsername] = useState('');
@@ -173,7 +180,7 @@ export default function Register({ onRegisterSuccess }) {
           console.warn('[Register] putUser (offline) failed:', putErr?.message ?? putErr);
         }
         onRegisterSuccess?.();
-        navigate('/profile');
+        navigate(returnTo, { replace: true });
         return;
       }
 
@@ -185,13 +192,20 @@ export default function Register({ onRegisterSuccess }) {
           username: cleanUsername,
           avatar,
         });
-        apiClient.auth.setToken(token);
+        apiClient.auth.setToken(token, { remember: true });
         const syncUser = mapApiUserToSync(user);
         useSyncStore.getState().replaceUser(syncUser);
         useSyncStore.setState({
           profileShowcase: createDefaultProfileShowcase(syncUser.email),
         });
         await useSyncStore.getState().syncFollowingFromServer?.();
+        if (inviteFrom) {
+          try {
+            await useSyncStore.getState().followUser?.(inviteFrom);
+          } catch {
+            /* invite follow is best-effort */
+          }
+        }
         try {
           await putUser({ ...syncUser, migratedAt: new Date().toISOString() });
           useSyncStore.getState().addRealUser?.(syncUser);
@@ -199,7 +213,7 @@ export default function Register({ onRegisterSuccess }) {
           console.warn('[Register] putUser (API) failed:', putErr?.message ?? putErr);
         }
         onRegisterSuccess?.();
-        navigate('/profile');
+        navigate(returnTo, { replace: true });
         return;
       } catch (apiErr) {
         const st = apiErr?.status;
@@ -243,7 +257,7 @@ export default function Register({ onRegisterSuccess }) {
         console.warn('[Register] putUser (local) failed:', putErr?.message ?? putErr);
       }
       onRegisterSuccess?.();
-      navigate('/profile');
+      navigate(returnTo, { replace: true });
     } catch (err) {
       const msg = err?.data?.message || err?.message || 'Registration failed. Please try again.';
       console.error('[Register] registration failed:', err);
@@ -283,7 +297,11 @@ export default function Register({ onRegisterSuccess }) {
         <div className="w-full max-w-md bg-white/95 dark:bg-[rgba(20,20,31,0.9)] backdrop-blur-xl border border-gray-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl">
           <div className="text-center mb-8">
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Create your account</h1>
-            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">Join KLIQ365 and start connecting today</p>
+            <p className="text-gray-600 dark:text-[#9ca3af] text-sm">
+              {inviteFrom
+                ? `Invited by @${inviteFrom} — join KLIQ365 and you will follow them automatically.`
+                : 'Join KLIQ365 to post, message friends, and grow with your community.'}
+            </p>
           </div>
 
           <h2 id="register-form-heading" className="text-base font-semibold text-gray-900 dark:text-white mb-4">
@@ -460,7 +478,7 @@ export default function Register({ onRegisterSuccess }) {
 
           <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Already have an account?{' '}
-            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+            <Link to={authPathWithNext(returnTo)} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Log in
             </Link>
           </p>
@@ -491,7 +509,7 @@ export default function Register({ onRegisterSuccess }) {
           <p>
             After you create an account you can explore Discover, follow creators, join conversations, and—on
             supported plans—access Studio, marketplace, jobs, or games. If you already have credentials,{' '}
-            <Link to="/login" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">log in here</Link> instead
+            <Link to={authPathWithNext(returnTo)} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">log in here</Link> instead
             of registering again.
           </p>
           <p>

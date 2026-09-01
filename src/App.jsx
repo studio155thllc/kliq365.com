@@ -1,5 +1,5 @@
 import { useState, useEffect, Suspense } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, Navigate } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
 import { prefetchAgoraRtc } from '@/lib/agoraLazy';
 import { markSessionReady } from '@/lib/markSessionReady';
@@ -8,7 +8,15 @@ import {
   COMPARISON_LANDING_SLUGS,
   FEATURE_LANDING_SLUGS,
   LEGAL_PATHS,
+  isAuthRequiredProductPath,
 } from '../shared/spaRouteRegistry.js';
+import { getAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
+
+/** Public profile pages can be viewed without an account (share links). */
+function isPublicProfilePath(pathname) {
+  return /^\/user\/[^/]+\/?$/.test(pathname || '');
+}
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
@@ -22,15 +30,10 @@ const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
 const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
 const ChessGame = lazy(() => import('./components/games/ChessGame'));
-const GamesHub = lazy(() => import('./pages/GamesHub'));
-const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
-const StudioPage = lazy(() => import('./pages/StudioPage'));
+const GamePlayPage = lazy(() => import('./pages/games/GamePlayPage'));
+const PLAYABLE_GAME_SLUGS = ['poker', 'puzzles', 'fortnite', 'valorant', 'minecraft'];
 const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
-const KliqRadioPage = lazy(() => import('./pages/KliqRadioPage'));
 const StudioSectionPage = lazy(() => import('./pages/StudioSectionPage'));
-const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
-const KliqProPage = lazy(() => import('./pages/KliqProPage'));
-const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const StartCallPage = lazy(() => import('./pages/StartCallPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
@@ -47,29 +50,14 @@ const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
 const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
-const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
-const AUTH_TOKEN_KEY = 'auth_token';
-
-/** Offline Register creates ids like `user_<ts>_<username>` when API is down. */
-function isOfflineLocalUserId(id) {
-  return typeof id === 'string' && id.startsWith('user_');
-}
 
 /**
- * True when this device has a real session (JWT) or a legitimate offline-local account.
- * Seed/community profiles must NOT auto-enter — id "guest" and bare non-guest ids without
- * auth_token are not enough (that previously re-opened Nikki B / seed accounts after logout).
+ * True when this device has a JWT (remembered localStorage or session-only).
+ * Password is required after logout.
  */
 function hasPersistedRealSession() {
   try {
-    if (typeof localStorage === 'undefined') return false;
-    if (localStorage.getItem(AUTH_TOKEN_KEY)) return true;
-    const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    const id = parsed?.state?.user?.id;
-    if (!id || id === 'guest') return false;
-    return isOfflineLocalUserId(id);
+    return !!getAuthToken();
   } catch (_) {
     return false;
   }
@@ -99,20 +87,34 @@ function App() {
   });
   const [hasEntered, setHasEntered] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return localStorage.getItem(ENTERED_KEY) === 'true';
+    // Only a real JWT unlocks the product app — marketing Showcase is for everyone else.
+    return hasPersistedRealSession();
   });
-  // Migration: returning users (JWT or offline-local account) skip Showcase.
-  // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
-  // Skip on /showcase so logout → /showcase always shows the landing page
+
+  // Re-check when the route OR session identity changes (e.g. hydrate 401 → guest).
+  const sessionUserId = useSyncStore((s) => s.user?.id);
+
+  // Showcase = ads / onboarding only. Accounts with a JWT never stay on marketing.
+  // Guests who soft-gated into the app previously get cleared back to Showcase.
   useEffect(() => {
-    if (hasEntered) return;
-    if (location.pathname === '/showcase') return;
-    if (hasPersistedRealSession()) {
-      localStorage.setItem(ENTERED_KEY, 'true');
+    const authed = hasPersistedRealSession();
+    if (authed) {
+      try {
+        localStorage.setItem(ENTERED_KEY, 'true');
+      } catch (_) {
+        /* ignore */
+      }
       setHasEntered(true);
       markSessionReady();
+      return;
     }
-  }, [hasEntered, location.pathname]);
+    try {
+      localStorage.removeItem(ENTERED_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+    setHasEntered(false);
+  }, [location.pathname, sessionUserId]);
 
   // Drop seed/community identities left in sync storage without a JWT.
   useEffect(() => {
@@ -330,31 +332,19 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname === '/games' && hasEntered) {
+  if (location.pathname === '/games/chess' || location.pathname.startsWith('/games/chess/')) {
     return (
-      <Suspense key="games" fallback={<PageFallback />}>
-        <GamesHub />
+      <Suspense key="chess" fallback={<PageFallback />}>
+        <ChessGame />
       </Suspense>
     );
   }
-  if (location.pathname === '/kliqtube' && hasEntered) {
+  const gameSlugMatch = location.pathname.match(/^\/games\/([^/]+)\/?$/);
+  if (gameSlugMatch && PLAYABLE_GAME_SLUGS.includes(gameSlugMatch[1].toLowerCase())) {
+    const slug = gameSlugMatch[1].toLowerCase();
     return (
-      <Suspense key="kliqtube" fallback={<PageFallback />}>
-        <KliqTubePage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/studio' && hasEntered) {
-    return (
-      <Suspense key="studio" fallback={<PageFallback />}>
-        <StudioPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/radio' && hasEntered) {
-    return (
-      <Suspense key="kliq-radio" fallback={<PageFallback />}>
-        <KliqRadioPage />
+      <Suspense key={`game-${slug}`} fallback={<PageFallback />}>
+        <GamePlayPage slug={slug} />
       </Suspense>
     );
   }
@@ -372,35 +362,6 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname === '/collections' && hasEntered) {
-    return (
-      <Suspense key="collections" fallback={<PageFallback />}>
-        <CollectionsPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/kliq-pro' && hasEntered) {
-    return (
-      <Suspense key="kliq-pro" fallback={<PageFallback />}>
-        <KliqProPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/dating' && hasEntered) {
-    return (
-      <Suspense key="dating" fallback={<PageFallback />}>
-        <DatingPage />
-      </Suspense>
-    );
-  }
-  // Allow chess to be played even before full app entry
-  if (location.pathname.startsWith('/games/chess')) {
-    return (
-      <Suspense key="chess" fallback={<PageFallback />}>
-        <ChessGame />
-      </Suspense>
-    );
-  }
   if (location.pathname === '/call/start' && hasEntered) {
     return (
       <Suspense key="call-start" fallback={<PageFallback />}>
@@ -415,21 +376,34 @@ function App() {
       </Suspense>
     );
   }
-  // Dedicated /showcase route – always shows the Showcase page only
-  if (location.pathname === '/showcase') {
+  // Showcase is advertisement + onboarding only.
+  // Signed-in accounts are sent into the product app; guests see marketing.
+  if (location.pathname === '/showcase' || forceShowcase) {
+    if (hasEntered || hasPersistedRealSession()) {
+      return <Navigate to="/" replace />;
+    }
     return (
       <Suspense key="showcase" fallback={<PageFallback />}>
         <Showcase />
       </Suspense>
     );
   }
-  // Unregistered users: show Showcase first; Get Started → /register
-  if (forceShowcase || !hasEntered) {
-    return (
-      <Suspense key="showcase-fallback" fallback={<PageFallback />}>
-        <Showcase />
-      </Suspense>
-    );
+
+  // No account yet: home and unknown marketing paths → Showcase.
+  // Product deep links → login (with return URL). Public /user/:id stays viewable.
+  if (!hasEntered && !hasPersistedRealSession()) {
+    if (isPublicProfilePath(location.pathname)) {
+      // fall through to Desktop/Mobile for public profile viewing
+    } else if (isAuthRequiredProductPath(location.pathname)) {
+      const next = `${location.pathname}${location.search || ''}`;
+      return <Navigate to={authPathWithNext(next)} replace />;
+    } else {
+      return (
+        <Suspense key="showcase-marketing" fallback={<PageFallback />}>
+          <Showcase />
+        </Suspense>
+      );
+    }
   }
 
   // Use a stable key based on mobile/desktop to ensure proper unmounting
