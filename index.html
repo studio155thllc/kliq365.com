@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Title fallback before React; canonical/OG/robots come from SEOEnhanced (react-helmet-async) only -->
-  <title>KLIQ365</title>
+  <meta name="description" content="KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, short-form video, messaging, and monetization.">
+  <title>KLIQ365 · Feed, live &amp; video</title>
 
   <!-- Favicons -->
   <link rel="icon" type="image/png" href="/favicon.png">
@@ -15,45 +15,158 @@
 
   <script>
     (function () {
+      var BUILD = '__KLIQ_APP_VERSION__';
       try {
         var v = localStorage.getItem('kliq365_cookie_consent');
         if (v === null || v === '') document.documentElement.setAttribute('data-cookie-banner', 'pending');
       } catch (e) {}
-      // Drop stale service workers / Cache Storage so old hashed /assets/* chunks cannot stick after deploy.
       try {
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function (regs) {
-            regs.forEach(function (r) { r.unregister(); });
-          });
+        var entered = localStorage.getItem('kliq365-has-entered') === 'true';
+        var authed = localStorage.getItem('auth_token');
+        if (entered || authed) {
+          document.documentElement.setAttribute('data-skip-landing-shell', '1');
         }
       } catch (e) {}
+      // Bust SW / Cache Storage only when deploy version changes (not every visit).
       try {
-        if (window.caches && caches.keys) {
-          caches.keys().then(function (keys) {
-            keys.forEach(function (k) { caches.delete(k); });
-          });
+        var stored = localStorage.getItem('kliq365_asset_version');
+        if (stored !== BUILD) {
+          localStorage.setItem('kliq365_asset_version', BUILD);
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(function (regs) {
+              regs.forEach(function (r) { r.unregister(); });
+            });
+          }
+          if (window.caches && caches.keys) {
+            caches.keys().then(function (keys) {
+              keys.forEach(function (k) { caches.delete(k); });
+            });
+          }
         }
       } catch (e) {}
     })();
   </script>
 
-  <!-- Preconnect for performance -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Outfit is used by the app (index.css); load early to reduce font-swap CLS on landing -->
   <link
-    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=optional"
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=optional"
     rel="stylesheet"
   />
   <style>
-    /* Reserve viewport height before React paints to limit layout jump */
-    #root {
+    #root { min-height: 100vh; min-height: 100dvh; }
+    html[data-cookie-banner="pending"] body { padding-bottom: 5.75rem; }
+
+    /* Instant landing shell for new visitors (replaced when React mounts) */
+    #kliq-landing-shell {
+      font-family: Outfit, system-ui, -apple-system, sans-serif;
+      background: #0a0a0f;
+      color: #fff;
       min-height: 100vh;
       min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
     }
-    /* Reserve space when cookie banner will show (matches fixed bar ~ height) */
-    html[data-cookie-banner="pending"] body {
-      padding-bottom: 5.75rem;
+    html[data-skip-landing-shell] #kliq-landing-shell,
+    html[data-app-ready] #kliq-landing-shell { display: none; }
+
+    .kliq-landing-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1.25rem;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      background: rgba(10,10,15,0.9);
+    }
+    .kliq-landing-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      text-decoration: none;
+      color: inherit;
+      font-weight: 800;
+      font-size: 1.25rem;
+    }
+    .kliq-landing-brand img { width: 44px; height: 44px; border-radius: 50%; }
+    .kliq-landing-kl { color: #4f7cff; }
+    .kliq-landing-iq { color: #8b5cf6; }
+    .kliq-landing-365 {
+      background: linear-gradient(135deg, #67e8f9, #6ee7b7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .kliq-landing-actions { display: flex; gap: 0.5rem; }
+    .kliq-landing-btn {
+      padding: 0.55rem 0.9rem;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.875rem;
+      text-decoration: none;
+      border: 1px solid rgba(255,255,255,0.12);
+      color: #fff;
+    }
+    .kliq-landing-btn-primary {
+      border: none;
+      background: linear-gradient(135deg, #6ee7b7, #67e8f9);
+      color: #0a0a0f;
+    }
+    .kliq-landing-hero {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem 1.25rem 3rem;
+      gap: 1rem;
+    }
+    .kliq-landing-hero img { width: min(180px, 40vw); height: auto; }
+    .kliq-landing-hero h1 {
+      margin: 0;
+      font-size: clamp(1.75rem, 5vw, 2.75rem);
+      line-height: 1.15;
+      max-width: 16ch;
+    }
+    .kliq-landing-hero p {
+      margin: 0;
+      color: #cbd5e1;
+      max-width: 34ch;
+      line-height: 1.5;
+      font-size: 1.05rem;
+    }
+    .kliq-landing-cta {
+      margin-top: 0.5rem;
+      padding: 0.85rem 1.75rem;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 1rem;
+      text-decoration: none;
+      background: linear-gradient(135deg, #4f7cff, #8b5cf6);
+      color: #fff;
+    }
+
+    /* Returning users: branded boot spinner until React hydrates */
+    #kliq-boot-shell {
+      display: none;
+      min-height: 100vh;
+      min-height: 100dvh;
+      align-items: center;
+      justify-content: center;
+      background: #0a0a0f;
+    }
+    html[data-skip-landing-shell]:not([data-app-ready]) #kliq-boot-shell { display: flex; }
+    html[data-app-ready] #kliq-boot-shell { display: none; }
+    .kliq-boot-spinner {
+      width: 2.5rem;
+      height: 2.5rem;
+      border: 2px solid rgba(99,102,241,0.25);
+      border-top-color: #6366f1;
+      border-radius: 50%;
+      animation: kliq-spin 0.8s linear infinite;
+    }
+    @keyframes kliq-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .kliq-boot-spinner { animation: none; border-top-color: #818cf8; }
     }
   </style>
 </head>
@@ -61,9 +174,30 @@
   <nav class="skip-nav" aria-label="Skip links">
     <a href="#main" class="skip-link skip-to-main">Skip to main content</a>
   </nav>
-  <!-- Skip target + React mount (div avoids nested <main> vs route-level <main> in App). -->
   <div id="root">
-    <div id="main" tabindex="-1"></div>
+    <div id="main" tabindex="-1">
+      <div id="kliq-landing-shell">
+        <header class="kliq-landing-header">
+          <a class="kliq-landing-brand" href="/">
+            <img src="/kliq365_logo.png" alt="" width="44" height="44" decoding="async">
+            <span><span class="kliq-landing-kl">KL</span><span class="kliq-landing-iq">IQ</span><span class="kliq-landing-365">365</span></span>
+          </a>
+          <div class="kliq-landing-actions">
+            <a class="kliq-landing-btn" href="/login">Log In</a>
+            <a class="kliq-landing-btn kliq-landing-btn-primary" href="/register">Get Started</a>
+          </div>
+        </header>
+        <main class="kliq-landing-hero">
+          <img src="/kliq365_mascot.png" alt="" width="180" height="180" decoding="async" fetchpriority="high">
+          <h1>Connect. Create. Go live.</h1>
+          <p>All-in-one social platform for creators and communities — feed, live, video, and messaging.</p>
+          <a class="kliq-landing-cta" href="/register">Join free</a>
+        </main>
+      </div>
+      <div id="kliq-boot-shell" aria-hidden="true">
+        <div class="kliq-boot-spinner"></div>
+      </div>
+    </div>
   </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

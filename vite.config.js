@@ -36,7 +36,19 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'inject-kliq-app-version',
+        transformIndexHtml(html) {
+          const version =
+            process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ||
+            process.env.npm_package_version ||
+            'dev';
+          return html.replaceAll('__KLIQ_APP_VERSION__', version);
+        },
+      },
+    ],
     resolve: {
       alias: { '@': path.resolve(__dirname, 'src') },
     },

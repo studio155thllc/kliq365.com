@@ -2,6 +2,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
 import { prefetchAgoraRtc } from '@/lib/agoraLazy';
+import { markSessionReady } from '@/lib/markSessionReady';
 import { lazyWithRetry as lazy } from '@/lib/lazyWithRetry';
 import {
   COMPARISON_LANDING_SLUGS,
@@ -109,6 +110,7 @@ function App() {
     if (hasPersistedRealSession()) {
       localStorage.setItem(ENTERED_KEY, 'true');
       setHasEntered(true);
+      markSessionReady();
     }
   }, [hasEntered, location.pathname]);
 
@@ -164,6 +166,7 @@ function App() {
   const onEnterApp = () => {
     localStorage.setItem(ENTERED_KEY, 'true');
     setHasEntered(true);
+    markSessionReady();
   };
 
   const forceShowcase = typeof window !== 'undefined' && (
