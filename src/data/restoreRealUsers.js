@@ -297,27 +297,23 @@ if (typeof window !== 'undefined') {
   window.restoreRealUsers = restoreRealUsers;
   window.loadUsersFromIndexedDB = loadUsersFromIndexedDB;
   
-  // Auto-restore on load (runs once to restore users)
-  // Use a small delay to ensure IndexedDB is ready
-  setTimeout(() => {
-    const RESTORE_KEY = 'kliq365_real_users_restored';
-    if (localStorage.getItem(RESTORE_KEY) !== 'true') {
-      restoreRealUsers().then((result) => {
+  // Auto-restore on load (deferred import from main.jsx via requestIdleCallback)
+  const RESTORE_KEY = 'kliq365_real_users_restored';
+  if (localStorage.getItem(RESTORE_KEY) !== 'true') {
+    restoreRealUsers()
+      .then((result) => {
         if (result?.success) {
           localStorage.setItem(RESTORE_KEY, 'true');
         }
-      }).catch((err) => {
-        // Suppress errors - might be IndexedDB not available or already restored
+      })
+      .catch((err) => {
         const errMsg = err?.message || err?.toString() || 'Unknown error';
         console.warn('Auto-restore skipped:', errMsg);
       });
-    } else {
-      // Just load existing users from IndexedDB
-      loadUsersFromIndexedDB().catch((err) => {
-        // Suppress errors - might be IndexedDB not available
-        const errMsg = err?.message || err?.toString() || 'Unknown error';
-        console.warn('Auto-load skipped:', errMsg);
-      });
-    }
-  }, 500); // Small delay to ensure IndexedDB is ready
+  } else {
+    loadUsersFromIndexedDB().catch((err) => {
+      const errMsg = err?.message || err?.toString() || 'Unknown error';
+      console.warn('Auto-load skipped:', errMsg);
+    });
+  }
 }

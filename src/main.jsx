@@ -145,19 +145,20 @@ if (typeof window !== 'undefined') {
   };
 }
 
-// Migrate seed users/profiles to IndexedDB (kliq365-db) on load
-migrateDataToDb().then((didMigrate) => {
-  if (didMigrate) console.log('KLIQ365: Migrated 22 users to IndexedDB');
-});
+// Migrate seed users/profiles to IndexedDB (kliq365-db) on load — non-blocking.
+migrateDataToDb().catch(() => {});
 
-// Restore real users to IndexedDB and load into syncStore
-import('./data/restoreRealUsers.js').then((module) => {
-  // Module handles auto-restore on first load, then loads from IndexedDB
-  // Users are automatically loaded into syncStore by the module
-}).catch((err) => {
-  // Silently fail if module doesn't exist or fails
-  console.warn('KLIQ365: Could not restore/load users:', err.message);
-});
+function scheduleRestoreRealUsers() {
+  const run = () => {
+    import('./data/restoreRealUsers.js').catch(() => {});
+  };
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    window.requestIdleCallback(run, { timeout: 5000 });
+  } else {
+    setTimeout(run, 2500);
+  }
+}
+scheduleRestoreRealUsers();
 
 // Strip one-time cache-bust query from hard reloads after stale chunk recovery.
 try {
@@ -177,27 +178,30 @@ if (!mainEl) {
 }
 const root = ReactDOM.createRoot(mainEl);
 
-// Small delay to ensure BrowserRouter context is fully set up
-requestAnimationFrame(() => {
-  root.render(
-    <ErrorBoundary>
-      <HelmetProvider>
-        <QueryClientProvider client={queryClientInstance}>
-          <OfficialDomainGuard>
-            <BrowserRouter>
-              <>
-                <ThemeSync />
-                <RemoteDataBridge />
-                <IncomingCallsShell />
-                <App />
-                <CookieConsentBanner />
-                <Analytics />
-                <SpeedInsights />
-              </>
-            </BrowserRouter>
-          </OfficialDomainGuard>
-        </QueryClientProvider>
-      </HelmetProvider>
-    </ErrorBoundary>
-  );
-});
+root.render(
+  <ErrorBoundary>
+    <HelmetProvider>
+      <QueryClientProvider client={queryClientInstance}>
+        <OfficialDomainGuard>
+          <BrowserRouter>
+            <>
+              <ThemeSync />
+              <RemoteDataBridge />
+              <IncomingCallsShell />
+              <App />
+              <CookieConsentBanner />
+              <Analytics />
+              <SpeedInsights />
+            </>
+          </BrowserRouter>
+        </OfficialDomainGuard>
+      </QueryClientProvider>
+    </HelmetProvider>
+  </ErrorBoundary>
+);
+
+try {
+  document.documentElement.setAttribute('data-app-ready', '1');
+} catch (_) {
+  /* ignore */
+}
