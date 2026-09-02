@@ -1,0 +1,20 @@
+{
+  "name": "KLIQ365",
+  "install": "npm install",
+  "terminals": [
+    {
+      "name": "api",
+      "command": "npm run backend",
+      "description": "Express API server (backend/server.js) on port 3001. Uses an in-memory store seeded with demo users when MONGODB_URI/DATABASE_URL are not set."
+    },
+    {
+      "name": "web",
+      "command": "npm run dev -- --host",
+      "description": "Vite dev server for the React SPA on port 3000. Proxies /api requests to the Express backend on port 3001."
+    }
+  ],
+  "ports": [
+    { "name": "web", "port": 3000 },
+    { "name": "api", "port": 3001 }
+  ]
+}
