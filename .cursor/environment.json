@@ -1,6 +1,10 @@
 {
   "name": "KLIQ365",
-  "install": "npm install",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "user": "ubuntu",
+  "install": "node -v && npm install",
   "terminals": [
     {
       "name": "api",
