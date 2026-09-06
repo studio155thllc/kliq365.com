@@ -1,0 +1,52 @@
+/**
+ * Shared KLIQ domain models used by the modern (Lovable-generated) UI.
+ *
+ * These are the camelCase, view-friendly shapes the React components consume.
+ * The KLIQ365 Express backend returns snake_case / flattened records, so the
+ * adapters in `src/api/kliqAdapters.ts` translate between the two. Keep this
+ * file as the single source of truth for the client-facing data contract.
+ */
+
+export interface KliqUser {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  verified?: boolean;
+  bio?: string;
+  followersCount?: number;
+  followingCount?: number;
+}
+
+export interface KliqComment {
+  id: string;
+  postId: string;
+  author: KliqUser;
+  text: string;
+  createdAt: string;
+  likesCount: number;
+}
+
+export interface KliqPost {
+  id: string;
+  author: KliqUser;
+  text: string;
+  mediaUrl?: string | undefined;
+  mediaType?: "image" | "video" | undefined;
+  createdAt: string;
+  likesCount: number;
+  commentsCount: number;
+  sharesCount: number;
+  likedByMe: boolean;
+}
+
+export interface NewPostInput {
+  text: string;
+  mediaFile?: File | null;
+}
+
+/** A page of feed results returned by `kliqApi.getFeed`. */
+export interface KliqFeedPage {
+  posts: KliqPost[];
+  nextCursor: string | null;
+}

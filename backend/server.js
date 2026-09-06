@@ -375,6 +375,9 @@ const db = {
   users: [],
   posts: [],
   comments: [],
+  likes: [],
+  stories: [],
+  storyViews: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -1400,11 +1403,203 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+/** Count a user's posts (author_username or author_id). */
+async function countPostsByUser(user) {
+  const uname = String(user.username || '').toLowerCase();
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) {
+    return postsCol.countDocuments({
+      $or: [{ author_username: uname }, { author_id: user.id }],
+    });
+  }
+  return db.posts.filter(
+    (p) => String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+  ).length;
+}
+
+/** Build the KliqProfile payload for a user (counts + the viewer's follow state). */
+async function buildUserProfile(user, viewerId) {
+  const uname = String(user.username || '').toLowerCase();
+  const [followerIds, followingUsernames, postsCount, viewerFollowing] = await Promise.all([
+    listFollowerUserIds(uname),
+    listFollowingUsernames(user.id),
+    countPostsByUser(user),
+    viewerId ? listFollowingUsernames(viewerId) : Promise.resolve([]),
+  ]);
+  const isFollowing = viewerId
+    ? viewerFollowing.map((n) => String(n).toLowerCase()).includes(uname)
+    : false;
+  const { password, ...safe } = user;
+  return {
+    ...safe,
+    id: String(user.id),
+    username: user.username,
+    displayName: user.name || user.full_name || user.username,
+    name: user.name || user.full_name || user.username,
+    avatarUrl: user.avatar || undefined,
+    followersCount: followerIds.length,
+    followingCount: followingUsernames.length,
+    postsCount,
+    isFollowing,
+  };
+}
+
+/** Add a follow edge (idempotent) + bump counters + notify. */
+async function applyFollow(me, followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const exists = await followsCol.findOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (exists) return;
+    await followsCol.insertOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
+    await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+  } else {
+    if (db.follows.some((f) => f.follower_id === followerId && f.followee_username === followeeUsername)) {
+      return;
+    }
+    db.follows.push({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = db.users.findIndex((u) => u.id === followee.id);
+    if (fi !== -1) db.users[fi].following = (db.users[fi].following || 0) + 1;
+    if (ti !== -1) db.users[ti].followers = (db.users[ti].followers || 0) + 1;
+  }
+  try {
+    emitToUser(followee.id, 'notification:new', {
+      id: crypto.randomUUID(),
+      type: 'follow',
+      from_user_id: followerId,
+      from_username: me.username,
+      message: `@${me.username || 'someone'} followed you`,
+      created_at: new Date().toISOString(),
+      read: false,
+    });
+  } catch (_) {
+    /* ignore */
+  }
+}
+
+/** Remove a follow edge (idempotent) + decrement counters. */
+async function applyUnfollow(followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const del = await followsCol.deleteOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (del.deletedCount === 0) return;
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: -1 } });
+    if (followee?.id) await usersCol.updateOne({ id: followee.id }, { $inc: { followers: -1 } });
+  } else {
+    const idx = db.follows.findIndex(
+      (f) => f.follower_id === followerId && f.followee_username === followeeUsername,
+    );
+    if (idx === -1) return;
+    db.follows.splice(idx, 1);
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = followee ? db.users.findIndex((u) => u.id === followee.id) : -1;
+    if (fi !== -1) db.users[fi].following = Math.max(0, (db.users[fi].following || 0) - 1);
+    if (ti !== -1) db.users[ti].followers = Math.max(0, (db.users[ti].followers || 0) - 1);
+  }
+}
+
+/** Public profile with follower/following/post counts + the viewer's follow state (modern UI). */
+app.get('/api/users/:username', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    if (!username) return res.status(400).json({ message: 'username required' });
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    return res.json(await buildUserProfile(user, req.userId || null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** A user's posts (newest first), enriched for the modern UI. Returns a KliqPost[]. */
+app.get('/api/users/:username/posts', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const uname = String(user.username || username).toLowerCase();
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const postsCol = await mongo.getCollection('posts');
+    let raw;
+    if (postsCol) {
+      raw = await postsCol
+        .find({ $or: [{ author_username: uname }, { author_id: user.id }] })
+        .sort({ created_at: -1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      raw = db.posts
+        .filter(
+          (p) =>
+            String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+        )
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+    const enriched = await enrichPosts(raw.map((p) => serializePost(p)), req.userId || null);
+    return res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Toggle follow for a user. Returns the updated KliqProfile. */
+app.post('/api/users/:username/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const followeeUsername = String(req.params.username || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase();
+    if (!followeeUsername) return res.status(400).json({ message: 'username required' });
+    const me = req.user;
+    if (String(me.username || '').toLowerCase() === followeeUsername) {
+      return res.status(400).json({ message: 'Cannot follow yourself' });
+    }
+    const followee = await findUserDocByUsername(followeeUsername);
+    if (!followee) return res.status(404).json({ message: 'User not found' });
+
+    const followerId = req.userId;
+    const already = (await listFollowingUsernames(followerId))
+      .map((n) => String(n).toLowerCase())
+      .includes(followeeUsername);
+
+    if (already) {
+      await applyUnfollow(followerId, followeeUsername, followee);
+    } else {
+      await applyFollow(me, followerId, followeeUsername, followee);
+    }
+
+    const updated = await buildUserProfile(followee, followerId);
+    return res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 /**
  * Optionally-authed feed: personalized when JWT present; anonymous gets global feed.
  * Cold start (follows nobody) falls back to global so new users aren't stuck on empty.
  */
-app.get('/api/posts', async (req, res) => {
+async function handleFeedRequest(req, res) {
   try {
     metricsInc('feed_reads');
     const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
@@ -1441,7 +1636,95 @@ app.get('/api/posts', async (req, res) => {
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
-});
+}
+
+app.get('/api/posts', handleFeedRequest);
+/** Alias used by the modern UI (Lovable). Identical personalized/global feed. */
+app.get('/api/feed', handleFeedRequest);
+
+/** Media-type inference shared by posts + stories. */
+const MEDIA_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)(\?|#|$)/i;
+function inferMediaType(url, hint) {
+  const h = typeof hint === 'string' ? hint.toLowerCase() : '';
+  if (h.startsWith('video')) return 'video';
+  if (h.startsWith('image')) return 'image';
+  return MEDIA_VIDEO_EXT_RE.test(String(url || '')) ? 'video' : 'image';
+}
+
+/** Derive a single { mediaUrl, mediaType } from a post's media array/field. */
+function derivePostMedia(p) {
+  const arr = Array.isArray(p.media) ? p.media : p.media ? [p.media] : [];
+  const first = arr[0];
+  if (!first) return { mediaUrl: undefined, mediaType: undefined };
+  if (typeof first === 'string') return { mediaUrl: first, mediaType: inferMediaType(first) };
+  if (typeof first === 'object') {
+    const url = first.url || first.src || first.uri || undefined;
+    return { mediaUrl: url, mediaType: inferMediaType(url, first.type || first.mediaType) };
+  }
+  return { mediaUrl: undefined, mediaType: undefined };
+}
+
+/** Nested camelCase author object for the modern UI, from flattened author_* fields. */
+function postAuthorObject(p) {
+  const avatar = p.author_avatar || undefined;
+  const displayName = p.author_name || p.author_username || '';
+  return {
+    id: p.author_id != null ? String(p.author_id) : '',
+    username: p.author_username || '',
+    displayName,
+    name: displayName,
+    avatarUrl: avatar,
+    avatar,
+    verified: !!p.author_verified,
+  };
+}
+
+/** Likes/comments counts for a post (and whether the viewer liked it). */
+async function getPostEngagement(postId, viewerId) {
+  const id = String(postId);
+  const [likesCol, commentsCol] = await Promise.all([
+    mongo.getCollection('likes'),
+    mongo.getCollection('comments'),
+  ]);
+  let likesCount = 0;
+  let commentsCount = 0;
+  let likedByMe = false;
+  if (likesCol) {
+    likesCount = await likesCol.countDocuments({ post_id: id });
+    if (viewerId) {
+      likedByMe = !!(await likesCol.findOne({ post_id: id, user_id: viewerId }));
+    }
+  } else {
+    likesCount = db.likes.filter((l) => l.post_id === id).length;
+    if (viewerId) likedByMe = db.likes.some((l) => l.post_id === id && l.user_id === viewerId);
+  }
+  if (commentsCol) {
+    commentsCount = await commentsCol.countDocuments({ post_id: id });
+  } else {
+    commentsCount = db.comments.filter((c) => c.post_id === id).length;
+  }
+  return { likesCount, commentsCount, likedByMe };
+}
+
+/** Attach engagement counts + nested author to serialized posts (for the modern UI). */
+async function enrichPosts(posts, viewerId) {
+  return Promise.all(
+    posts.map(async (p) => {
+      const eng = await getPostEngagement(String(p.id), viewerId);
+      const { mediaUrl, mediaType } = derivePostMedia(p);
+      return {
+        ...p,
+        author: postAuthorObject(p),
+        mediaUrl,
+        mediaType,
+        likesCount: eng.likesCount,
+        commentsCount: eng.commentsCount,
+        sharesCount: Number(p.sharesCount || p.shares_count || p.shares || 0),
+        likedByMe: eng.likedByMe,
+      };
+    }),
+  );
+}
 
 async function loadFeedPage(limit, cursor, viewerId) {
   const postsCol = await mongo.getCollection('posts');
@@ -1480,7 +1763,8 @@ async function loadFeedPage(limit, cursor, viewerId) {
       .slice(0, limit)
       .map((r) => serializePost(r.post));
     const nextCursor = raw.length === fetchSize ? raw[raw.length - 1].created_at : null;
-    return { posts: ranked, items: ranked, nextCursor };
+    const enriched = await enrichPosts(ranked, viewerId);
+    return { posts: enriched, items: enriched, nextCursor };
   }
 
   let pool = [...db.posts];
@@ -1497,7 +1781,8 @@ async function loadFeedPage(limit, cursor, viewerId) {
     .slice(0, limit)
     .map((r) => serializePost(r.post));
   const nextCursor = items.length ? items[items.length - 1].created_at : null;
-  return { posts: items, items, nextCursor };
+  const enriched = await enrichPosts(items, viewerId);
+  return { posts: enriched, items: enriched, nextCursor };
 }
 
 app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
@@ -1906,6 +2191,391 @@ app.post('/api/gifts/send', authMiddleware, writeLimit, async (req, res) => {
     res.status(201).json(out);
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** ---- Post engagement: likes + comments (modern UI contract) ---- */
+
+async function findPostById(postId) {
+  const id = String(postId || '');
+  if (!id) return null;
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) return postsCol.findOne({ id });
+  return db.posts.find((p) => String(p.id) === id) || null;
+}
+
+/** Serialize a comment for the modern UI (nested author + both camel/snake keys). */
+function serializeComment(c) {
+  const avatar = c.author_avatar || undefined;
+  const displayName = c.author_name || c.author_username || '';
+  const text = c.content || c.text || '';
+  return {
+    id: String(c.id),
+    postId: c.post_id,
+    post_id: c.post_id,
+    author: {
+      id: c.author_id != null ? String(c.author_id) : '',
+      username: c.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!c.author_verified,
+    },
+    author_id: c.author_id,
+    author_username: c.author_username,
+    author_name: c.author_name,
+    author_avatar: c.author_avatar,
+    text,
+    content: text,
+    createdAt: c.created_at,
+    created_at: c.created_at,
+    likesCount: Number(c.likesCount || c.likes_count || 0),
+  };
+}
+
+/** Toggle like on a post. Returns the new like state + count. */
+app.post('/api/posts/:id/like', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    const userId = req.user.id;
+
+    const likesCol = await mongo.getCollection('likes');
+    let liked;
+    if (likesCol) {
+      const existing = await likesCol.findOne({ post_id: postId, user_id: userId });
+      if (existing) {
+        await likesCol.deleteOne({ _id: existing._id });
+        liked = false;
+      } else {
+        await likesCol.insertOne({
+          post_id: postId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+        liked = true;
+      }
+    } else {
+      const idx = db.likes.findIndex((l) => l.post_id === postId && l.user_id === userId);
+      if (idx !== -1) {
+        db.likes.splice(idx, 1);
+        liked = false;
+      } else {
+        db.likes.push({ post_id: postId, user_id: userId, created_at: new Date().toISOString() });
+        liked = true;
+      }
+    }
+
+    const eng = await getPostEngagement(postId, userId);
+    await invalidateFeedCache();
+
+    if (liked && post.author_id && post.author_id !== userId) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'like',
+          post_id: postId,
+          from_user_id: userId,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} liked your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.json({
+      ok: true,
+      liked,
+      likedByMe: liked,
+      likesCount: eng.likesCount,
+      likes_count: eng.likesCount,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** List comments for a post (oldest first). */
+app.get('/api/posts/:id/comments', async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
+    const commentsCol = await mongo.getCollection('comments');
+    let rows;
+    if (commentsCol) {
+      rows = await commentsCol
+        .find({ post_id: postId })
+        .sort({ created_at: 1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      rows = db.comments
+        .filter((c) => c.post_id === postId)
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+        .slice(0, limit);
+    }
+    const comments = rows.map(serializeComment);
+    return res.json({ comments, items: comments });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Add a comment to a post. */
+app.post('/api/posts/:id/comments', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const text = String(req.body?.text || req.body?.content || '').trim();
+    if (!text) return res.status(400).json({ message: 'Comment text is required' });
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+
+    const comment = {
+      id: crypto.randomUUID(),
+      post_id: postId,
+      content: text,
+      author_id: req.user.id,
+      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+      author_name: req.user.name || req.user.full_name || req.user.username,
+      author_avatar: req.user.avatar || null,
+      author_verified: !!req.user.verified,
+      created_at: new Date().toISOString(),
+      likesCount: 0,
+    };
+
+    const commentsCol = await mongo.getCollection('comments');
+    if (commentsCol) await commentsCol.insertOne(comment);
+    db.comments.push(comment);
+    await invalidateFeedCache();
+
+    if (post.author_id && post.author_id !== req.user.id) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'comment',
+          post_id: postId,
+          from_user_id: req.user.id,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} commented on your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.status(201).json({ comment: serializeComment(comment) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** ---- Stories: 24h ephemeral media (modern UI contract) ---- */
+
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Multer for story uploads — accepts images and common video formats. */
+const storyUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, uploadsDir),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname) || '';
+      cb(null, 'story-' + Date.now() + '-' + Math.round(Math.random() * 1e9) + ext);
+    },
+  }),
+  limits: { fileSize: STORY_UPLOAD_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    const ok = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime|ogg))$/i.test(
+      file.mimetype || '',
+    );
+    if (ok) cb(null, true);
+    else cb(new Error('Only image (JPEG, PNG, WebP, GIF) or video (MP4, WebM, MOV, OGG) files are allowed'));
+  },
+});
+
+async function findStoryById(id) {
+  const sid = String(id || '');
+  if (!sid) return null;
+  const storiesCol = await mongo.getCollection('stories');
+  if (storiesCol) return storiesCol.findOne({ id: sid });
+  return db.stories.find((s) => String(s.id) === sid) || null;
+}
+
+/** Serialize a story for the modern UI (nested author + both camel/snake keys). */
+function serializeStory(s, viewedByMe) {
+  const avatar = s.author_avatar || undefined;
+  const displayName = s.author_name || s.author_username || '';
+  return {
+    id: String(s.id),
+    author: {
+      id: s.author_id != null ? String(s.author_id) : '',
+      username: s.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!s.author_verified,
+    },
+    author_id: s.author_id,
+    author_username: s.author_username,
+    author_name: s.author_name,
+    author_avatar: s.author_avatar,
+    mediaUrl: s.media_url,
+    media_url: s.media_url,
+    mediaType: s.media_type,
+    media_type: s.media_type,
+    caption: s.caption || undefined,
+    createdAt: s.created_at,
+    created_at: s.created_at,
+    expiresAt: s.expires_at,
+    expires_at: s.expires_at,
+    viewedByMe: !!viewedByMe,
+  };
+}
+
+/** Active (non-expired) stories, newest first, with the viewer's viewed state. Returns KliqStory[]. */
+app.get('/api/stories', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    const viewerId = req.userId || null;
+    const storiesCol = await mongo.getCollection('stories');
+    let rows;
+    if (storiesCol) {
+      rows = await storiesCol
+        .find({ expires_at: { $gt: nowIso } })
+        .sort({ created_at: -1 })
+        .toArray();
+    } else {
+      const now = Date.now();
+      rows = db.stories
+        .filter((s) => new Date(s.expires_at).getTime() > now)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    }
+
+    let viewedSet = new Set();
+    if (viewerId) {
+      const viewsCol = await mongo.getCollection('story_views');
+      if (viewsCol) {
+        const vs = await viewsCol.find({ user_id: viewerId }).toArray();
+        viewedSet = new Set(vs.map((v) => String(v.story_id)));
+      } else {
+        viewedSet = new Set(
+          db.storyViews.filter((v) => v.user_id === viewerId).map((v) => String(v.story_id)),
+        );
+      }
+    }
+
+    const stories = rows.map((s) => serializeStory(s, viewedSet.has(String(s.id))));
+    return res.json(stories);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/**
+ * Create a story (expires 24h after creation). Accepts either:
+ *   - multipart/form-data with a `media` file (image or video) + optional `caption`, or
+ *   - JSON `{ mediaUrl, caption }`.
+ * Returns the created story (KliqStory shape).
+ */
+app.post(
+  '/api/stories',
+  authMiddleware,
+  writeLimit,
+  (req, res, next) => {
+    storyUpload.single('media')(req, res, (err) => {
+      if (err) return res.status(400).json({ message: err.message || 'Upload failed' });
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      let mediaUrl = String(req.body?.mediaUrl || req.body?.media_url || req.body?.media || '').trim();
+      let mediaTypeHint = req.body?.mediaType || req.body?.media_type;
+
+      if (req.file) {
+        let fileForUpload = req.file;
+        if (/^image\//i.test(req.file.mimetype || '')) {
+          try {
+            const optimized = await optimizeImageFile(req.file.path, req.file.mimetype);
+            fileForUpload = {
+              ...req.file,
+              filename: optimized.filename,
+              path: optimized.filepath,
+              mimetype: optimized.mimetype,
+            };
+          } catch (optErr) {
+            console.warn('Story image optimize skipped:', optErr?.message || optErr);
+          }
+        }
+        const base = req.protocol + '://' + req.get('host');
+        const out = await uploadLocalFileToBlobOrDisk(fileForUpload, { reqBaseUrl: base });
+        mediaUrl = out.url || out.file_url || mediaUrl;
+        mediaTypeHint = mediaTypeHint || req.file.mimetype;
+      }
+
+      if (!mediaUrl) {
+        return res
+          .status(400)
+          .json({ message: 'A media file (field "media") or mediaUrl is required' });
+      }
+
+      const mediaType = inferMediaType(mediaUrl, mediaTypeHint);
+      const caption = req.body?.caption != null ? String(req.body.caption) : null;
+      const now = new Date();
+      const story = {
+        id: crypto.randomUUID(),
+        author_id: req.user.id,
+        author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+        author_name: req.user.name || req.user.full_name || req.user.username,
+        author_avatar: req.user.avatar || null,
+        author_verified: !!req.user.verified,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        caption,
+        created_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + STORY_TTL_MS).toISOString(),
+      };
+      const storiesCol = await mongo.getCollection('stories');
+      if (storiesCol) await storiesCol.insertOne(story);
+      db.stories.push(story);
+      return res.status(201).json(serializeStory(story, false));
+    } catch (err) {
+      res.status(err.status || 500).json({ message: err.message });
+    }
+  },
+);
+
+/** Mark a story as viewed by the current user. */
+app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
+  try {
+    const storyId = String(req.params.id);
+    const story = await findStoryById(storyId);
+    if (!story) return res.status(404).json({ message: 'Story not found' });
+    const userId = req.user.id;
+    const viewsCol = await mongo.getCollection('story_views');
+    if (viewsCol) {
+      const existing = await viewsCol.findOne({ story_id: storyId, user_id: userId });
+      if (!existing) {
+        await viewsCol.insertOne({
+          story_id: storyId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else if (!db.storyViews.some((v) => v.story_id === storyId && v.user_id === userId)) {
+      db.storyViews.push({ story_id: storyId, user_id: userId, created_at: new Date().toISOString() });
+    }
+    return res.json(serializeStory(story, true));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 });
 
