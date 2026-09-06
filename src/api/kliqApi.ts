@@ -19,6 +19,7 @@ import {
 import {
   adaptComment,
   adaptPost,
+  adaptProfile,
   adaptUser,
   toCreatePostPayload,
 } from "@/api/kliqAdapters";
@@ -26,6 +27,7 @@ import type {
   KliqComment,
   KliqFeedPage,
   KliqPost,
+  KliqProfile,
   KliqUser,
   NewPostInput,
 } from "@/types/kliq";
@@ -88,6 +90,12 @@ export async function getUsers(): Promise<KliqUser[]> {
   return users.map((u) => adaptUser(u as Dict));
 }
 
+/** Public profile for a username, mapped to `KliqProfile` (includes `isFollowing` when authed). */
+export async function getProfile(username: string): Promise<KliqProfile> {
+  const raw = await client.entities.users.get(username);
+  return adaptProfile(raw as Dict);
+}
+
 /**
  * Create a post. If a media file is attached it is uploaded first and the
  * resulting URL is attached to the post.
@@ -134,6 +142,7 @@ export function unfollowUser(username: string): Promise<unknown> {
 export const kliqApi = {
   getFeed,
   getUsers,
+  getProfile,
   createPost,
   getComments,
   addComment,

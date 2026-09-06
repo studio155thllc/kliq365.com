@@ -18,6 +18,13 @@ export interface KliqUser {
   followingCount?: number;
 }
 
+export interface KliqProfile extends KliqUser {
+  followersCount: number;
+  followingCount: number;
+  postsCount: number;
+  isFollowing: boolean;
+}
+
 export interface KliqComment {
   id: string;
   postId: string;
