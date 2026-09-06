@@ -1642,6 +1642,28 @@ app.get('/api/posts', handleFeedRequest);
 /** Alias used by the modern UI (Lovable). Identical personalized/global feed. */
 app.get('/api/feed', handleFeedRequest);
 
+/** Media-type inference shared by posts + stories. */
+const MEDIA_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)(\?|#|$)/i;
+function inferMediaType(url, hint) {
+  const h = typeof hint === 'string' ? hint.toLowerCase() : '';
+  if (h.startsWith('video')) return 'video';
+  if (h.startsWith('image')) return 'image';
+  return MEDIA_VIDEO_EXT_RE.test(String(url || '')) ? 'video' : 'image';
+}
+
+/** Derive a single { mediaUrl, mediaType } from a post's media array/field. */
+function derivePostMedia(p) {
+  const arr = Array.isArray(p.media) ? p.media : p.media ? [p.media] : [];
+  const first = arr[0];
+  if (!first) return { mediaUrl: undefined, mediaType: undefined };
+  if (typeof first === 'string') return { mediaUrl: first, mediaType: inferMediaType(first) };
+  if (typeof first === 'object') {
+    const url = first.url || first.src || first.uri || undefined;
+    return { mediaUrl: url, mediaType: inferMediaType(url, first.type || first.mediaType) };
+  }
+  return { mediaUrl: undefined, mediaType: undefined };
+}
+
 /** Nested camelCase author object for the modern UI, from flattened author_* fields. */
 function postAuthorObject(p) {
   const avatar = p.author_avatar || undefined;
@@ -1689,9 +1711,12 @@ async function enrichPosts(posts, viewerId) {
   return Promise.all(
     posts.map(async (p) => {
       const eng = await getPostEngagement(String(p.id), viewerId);
+      const { mediaUrl, mediaType } = derivePostMedia(p);
       return {
         ...p,
         author: postAuthorObject(p),
+        mediaUrl,
+        mediaType,
         likesCount: eng.likesCount,
         commentsCount: eng.commentsCount,
         sharesCount: Number(p.sharesCount || p.shares_count || p.shares || 0),
@@ -2354,14 +2379,26 @@ app.post('/api/posts/:id/comments', authMiddleware, writeLimit, async (req, res)
 /** ---- Stories: 24h ephemeral media (modern UI contract) ---- */
 
 const STORY_TTL_MS = 24 * 60 * 60 * 1000;
-const STORY_VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)(\?|#|$)/i;
+const STORY_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
 
-function inferStoryMediaType(url, hint) {
-  const h = typeof hint === 'string' ? hint.toLowerCase() : '';
-  if (h.startsWith('video')) return 'video';
-  if (h.startsWith('image')) return 'image';
-  return STORY_VIDEO_EXT.test(String(url || '')) ? 'video' : 'image';
-}
+/** Multer for story uploads — accepts images and common video formats. */
+const storyUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, uploadsDir),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname) || '';
+      cb(null, 'story-' + Date.now() + '-' + Math.round(Math.random() * 1e9) + ext);
+    },
+  }),
+  limits: { fileSize: STORY_UPLOAD_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    const ok = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime|ogg))$/i.test(
+      file.mimetype || '',
+    );
+    if (ok) cb(null, true);
+    else cb(new Error('Only image (JPEG, PNG, WebP, GIF) or video (MP4, WebM, MOV, OGG) files are allowed'));
+  },
+});
 
 async function findStoryById(id) {
   const sid = String(id || '');
@@ -2442,35 +2479,79 @@ app.get('/api/stories', optionalAuthMiddleware, async (req, res) => {
   }
 });
 
-/** Create a story (expires 24h after creation). */
-app.post('/api/stories', authMiddleware, writeLimit, async (req, res) => {
-  try {
-    const mediaUrl = String(req.body?.mediaUrl || req.body?.media_url || req.body?.media || '').trim();
-    if (!mediaUrl) return res.status(400).json({ message: 'mediaUrl is required' });
-    const mediaType = inferStoryMediaType(mediaUrl, req.body?.mediaType || req.body?.media_type);
-    const caption = req.body?.caption != null ? String(req.body.caption) : null;
-    const now = new Date();
-    const story = {
-      id: crypto.randomUUID(),
-      author_id: req.user.id,
-      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
-      author_name: req.user.name || req.user.full_name || req.user.username,
-      author_avatar: req.user.avatar || null,
-      author_verified: !!req.user.verified,
-      media_url: mediaUrl,
-      media_type: mediaType,
-      caption,
-      created_at: now.toISOString(),
-      expires_at: new Date(now.getTime() + STORY_TTL_MS).toISOString(),
-    };
-    const storiesCol = await mongo.getCollection('stories');
-    if (storiesCol) await storiesCol.insertOne(story);
-    db.stories.push(story);
-    return res.status(201).json({ story: serializeStory(story, false) });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
+/**
+ * Create a story (expires 24h after creation). Accepts either:
+ *   - multipart/form-data with a `media` file (image or video) + optional `caption`, or
+ *   - JSON `{ mediaUrl, caption }`.
+ * Returns the created story (KliqStory shape).
+ */
+app.post(
+  '/api/stories',
+  authMiddleware,
+  writeLimit,
+  (req, res, next) => {
+    storyUpload.single('media')(req, res, (err) => {
+      if (err) return res.status(400).json({ message: err.message || 'Upload failed' });
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      let mediaUrl = String(req.body?.mediaUrl || req.body?.media_url || req.body?.media || '').trim();
+      let mediaTypeHint = req.body?.mediaType || req.body?.media_type;
+
+      if (req.file) {
+        let fileForUpload = req.file;
+        if (/^image\//i.test(req.file.mimetype || '')) {
+          try {
+            const optimized = await optimizeImageFile(req.file.path, req.file.mimetype);
+            fileForUpload = {
+              ...req.file,
+              filename: optimized.filename,
+              path: optimized.filepath,
+              mimetype: optimized.mimetype,
+            };
+          } catch (optErr) {
+            console.warn('Story image optimize skipped:', optErr?.message || optErr);
+          }
+        }
+        const base = req.protocol + '://' + req.get('host');
+        const out = await uploadLocalFileToBlobOrDisk(fileForUpload, { reqBaseUrl: base });
+        mediaUrl = out.url || out.file_url || mediaUrl;
+        mediaTypeHint = mediaTypeHint || req.file.mimetype;
+      }
+
+      if (!mediaUrl) {
+        return res
+          .status(400)
+          .json({ message: 'A media file (field "media") or mediaUrl is required' });
+      }
+
+      const mediaType = inferMediaType(mediaUrl, mediaTypeHint);
+      const caption = req.body?.caption != null ? String(req.body.caption) : null;
+      const now = new Date();
+      const story = {
+        id: crypto.randomUUID(),
+        author_id: req.user.id,
+        author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+        author_name: req.user.name || req.user.full_name || req.user.username,
+        author_avatar: req.user.avatar || null,
+        author_verified: !!req.user.verified,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        caption,
+        created_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + STORY_TTL_MS).toISOString(),
+      };
+      const storiesCol = await mongo.getCollection('stories');
+      if (storiesCol) await storiesCol.insertOne(story);
+      db.stories.push(story);
+      return res.status(201).json(serializeStory(story, false));
+    } catch (err) {
+      res.status(err.status || 500).json({ message: err.message });
+    }
+  },
+);
 
 /** Mark a story as viewed by the current user. */
 app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
@@ -2492,7 +2573,7 @@ app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
     } else if (!db.storyViews.some((v) => v.story_id === storyId && v.user_id === userId)) {
       db.storyViews.push({ story_id: storyId, user_id: userId, created_at: new Date().toISOString() });
     }
-    return res.json({ ok: true, viewedByMe: true, story: serializeStory(story, true) });
+    return res.json(serializeStory(story, true));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
