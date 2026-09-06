@@ -66,7 +66,9 @@ const client = apiClient as unknown as KliqApiClient;
 /** Authed JSON fetch for routes not covered by the entity proxy (e.g. nested user routes). */
 async function apiFetch(path: string, init: RequestInit = {}): Promise<unknown> {
   const base = (getApiBaseUrl() || "").replace(/\/$/, "");
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {};
+  // Let the browser set the multipart boundary for FormData bodies.
+  if (!(init.body instanceof FormData)) headers["Content-Type"] = "application/json";
   try {
     const token = getAuthToken();
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -166,18 +168,25 @@ export async function getStories(): Promise<KliqStory[]> {
   return list.map((s) => adaptStory(s as Dict));
 }
 
-/** Create a story. Uploads the media file first when provided. Returns the created `KliqStory`. */
+/**
+ * Create a story. Sends the media file as multipart `media` (supports image and video),
+ * or posts a JSON `mediaUrl`. Returns the created `KliqStory`.
+ */
 export async function createStory(input: NewStoryInput): Promise<KliqStory> {
-  let mediaUrl = input.mediaUrl ?? null;
-  if (!mediaUrl && input.mediaFile) {
-    const uploaded = await client.upload.file({ file: input.mediaFile });
-    mediaUrl = uploaded?.file_url ?? null;
+  let data: unknown;
+  if (input.mediaFile) {
+    const form = new FormData();
+    form.append("media", input.mediaFile);
+    if (input.caption) form.append("caption", input.caption);
+    data = await apiFetch(`/stories`, { method: "POST", body: form });
+  } else if (input.mediaUrl) {
+    data = await apiFetch(`/stories`, {
+      method: "POST",
+      body: JSON.stringify({ mediaUrl: input.mediaUrl, caption: input.caption }),
+    });
+  } else {
+    throw new Error("A media file or mediaUrl is required to create a story");
   }
-  if (!mediaUrl) throw new Error("A media file or mediaUrl is required to create a story");
-  const data = await apiFetch(`/stories`, {
-    method: "POST",
-    body: JSON.stringify({ mediaUrl, caption: input.caption }),
-  });
   const story = (data as { story?: unknown }).story ?? data;
   return adaptStory(story as Dict);
 }
