@@ -1401,6 +1401,58 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+/** Public profile with follower/following/post counts + the viewer's follow state (modern UI). */
+app.get('/api/users/:username', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    if (!username) return res.status(400).json({ message: 'username required' });
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+
+    const viewerId = req.userId || null;
+    const uname = String(user.username || username).toLowerCase();
+    const postsCol = await mongo.getCollection('posts');
+
+    const [followerIds, followingUsernames, postsCount, viewerFollowing] = await Promise.all([
+      listFollowerUserIds(uname),
+      listFollowingUsernames(user.id),
+      (async () => {
+        if (postsCol) {
+          return postsCol.countDocuments({
+            $or: [{ author_username: uname }, { author_id: user.id }],
+          });
+        }
+        return db.posts.filter(
+          (p) =>
+            String(p.author_username || '').toLowerCase() === uname ||
+            p.author_id === user.id,
+        ).length;
+      })(),
+      viewerId ? listFollowingUsernames(viewerId) : Promise.resolve([]),
+    ]);
+
+    const isFollowing = viewerId
+      ? viewerFollowing.map((n) => String(n).toLowerCase()).includes(uname)
+      : false;
+
+    const { password, ...safe } = user;
+    return res.json({
+      ...safe,
+      id: String(user.id),
+      username: user.username,
+      displayName: user.name || user.full_name || user.username,
+      name: user.name || user.full_name || user.username,
+      avatarUrl: user.avatar || undefined,
+      followersCount: followerIds.length,
+      followingCount: followingUsernames.length,
+      postsCount,
+      isFollowing,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 /**
  * Optionally-authed feed: personalized when JWT present; anonymous gets global feed.
  * Cold start (follows nobody) falls back to global so new users aren't stuck on empty.
