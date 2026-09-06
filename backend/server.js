@@ -1401,6 +1401,120 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+/** Count a user's posts (author_username or author_id). */
+async function countPostsByUser(user) {
+  const uname = String(user.username || '').toLowerCase();
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) {
+    return postsCol.countDocuments({
+      $or: [{ author_username: uname }, { author_id: user.id }],
+    });
+  }
+  return db.posts.filter(
+    (p) => String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+  ).length;
+}
+
+/** Build the KliqProfile payload for a user (counts + the viewer's follow state). */
+async function buildUserProfile(user, viewerId) {
+  const uname = String(user.username || '').toLowerCase();
+  const [followerIds, followingUsernames, postsCount, viewerFollowing] = await Promise.all([
+    listFollowerUserIds(uname),
+    listFollowingUsernames(user.id),
+    countPostsByUser(user),
+    viewerId ? listFollowingUsernames(viewerId) : Promise.resolve([]),
+  ]);
+  const isFollowing = viewerId
+    ? viewerFollowing.map((n) => String(n).toLowerCase()).includes(uname)
+    : false;
+  const { password, ...safe } = user;
+  return {
+    ...safe,
+    id: String(user.id),
+    username: user.username,
+    displayName: user.name || user.full_name || user.username,
+    name: user.name || user.full_name || user.username,
+    avatarUrl: user.avatar || undefined,
+    followersCount: followerIds.length,
+    followingCount: followingUsernames.length,
+    postsCount,
+    isFollowing,
+  };
+}
+
+/** Add a follow edge (idempotent) + bump counters + notify. */
+async function applyFollow(me, followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const exists = await followsCol.findOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (exists) return;
+    await followsCol.insertOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
+    await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+  } else {
+    if (db.follows.some((f) => f.follower_id === followerId && f.followee_username === followeeUsername)) {
+      return;
+    }
+    db.follows.push({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = db.users.findIndex((u) => u.id === followee.id);
+    if (fi !== -1) db.users[fi].following = (db.users[fi].following || 0) + 1;
+    if (ti !== -1) db.users[ti].followers = (db.users[ti].followers || 0) + 1;
+  }
+  try {
+    emitToUser(followee.id, 'notification:new', {
+      id: crypto.randomUUID(),
+      type: 'follow',
+      from_user_id: followerId,
+      from_username: me.username,
+      message: `@${me.username || 'someone'} followed you`,
+      created_at: new Date().toISOString(),
+      read: false,
+    });
+  } catch (_) {
+    /* ignore */
+  }
+}
+
+/** Remove a follow edge (idempotent) + decrement counters. */
+async function applyUnfollow(followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const del = await followsCol.deleteOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (del.deletedCount === 0) return;
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: -1 } });
+    if (followee?.id) await usersCol.updateOne({ id: followee.id }, { $inc: { followers: -1 } });
+  } else {
+    const idx = db.follows.findIndex(
+      (f) => f.follower_id === followerId && f.followee_username === followeeUsername,
+    );
+    if (idx === -1) return;
+    db.follows.splice(idx, 1);
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = followee ? db.users.findIndex((u) => u.id === followee.id) : -1;
+    if (fi !== -1) db.users[fi].following = Math.max(0, (db.users[fi].following || 0) - 1);
+    if (ti !== -1) db.users[ti].followers = Math.max(0, (db.users[ti].followers || 0) - 1);
+  }
+}
+
 /** Public profile with follower/following/post counts + the viewer's follow state (modern UI). */
 app.get('/api/users/:username', optionalAuthMiddleware, async (req, res) => {
   try {
@@ -1408,46 +1522,72 @@ app.get('/api/users/:username', optionalAuthMiddleware, async (req, res) => {
     if (!username) return res.status(400).json({ message: 'username required' });
     const user = await findUserDocByUsername(username);
     if (!user) return res.status(404).json({ message: 'User not found' });
+    return res.json(await buildUserProfile(user, req.userId || null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
-    const viewerId = req.userId || null;
+/** A user's posts (newest first), enriched for the modern UI. Returns a KliqPost[]. */
+app.get('/api/users/:username/posts', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
     const uname = String(user.username || username).toLowerCase();
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
     const postsCol = await mongo.getCollection('posts');
-
-    const [followerIds, followingUsernames, postsCount, viewerFollowing] = await Promise.all([
-      listFollowerUserIds(uname),
-      listFollowingUsernames(user.id),
-      (async () => {
-        if (postsCol) {
-          return postsCol.countDocuments({
-            $or: [{ author_username: uname }, { author_id: user.id }],
-          });
-        }
-        return db.posts.filter(
+    let raw;
+    if (postsCol) {
+      raw = await postsCol
+        .find({ $or: [{ author_username: uname }, { author_id: user.id }] })
+        .sort({ created_at: -1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      raw = db.posts
+        .filter(
           (p) =>
-            String(p.author_username || '').toLowerCase() === uname ||
-            p.author_id === user.id,
-        ).length;
-      })(),
-      viewerId ? listFollowingUsernames(viewerId) : Promise.resolve([]),
-    ]);
+            String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+        )
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+    const enriched = await enrichPosts(raw.map((p) => serializePost(p)), req.userId || null);
+    return res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
 
-    const isFollowing = viewerId
-      ? viewerFollowing.map((n) => String(n).toLowerCase()).includes(uname)
-      : false;
+/** Toggle follow for a user. Returns the updated KliqProfile. */
+app.post('/api/users/:username/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const followeeUsername = String(req.params.username || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase();
+    if (!followeeUsername) return res.status(400).json({ message: 'username required' });
+    const me = req.user;
+    if (String(me.username || '').toLowerCase() === followeeUsername) {
+      return res.status(400).json({ message: 'Cannot follow yourself' });
+    }
+    const followee = await findUserDocByUsername(followeeUsername);
+    if (!followee) return res.status(404).json({ message: 'User not found' });
 
-    const { password, ...safe } = user;
-    return res.json({
-      ...safe,
-      id: String(user.id),
-      username: user.username,
-      displayName: user.name || user.full_name || user.username,
-      name: user.name || user.full_name || user.username,
-      avatarUrl: user.avatar || undefined,
-      followersCount: followerIds.length,
-      followingCount: followingUsernames.length,
-      postsCount,
-      isFollowing,
-    });
+    const followerId = req.userId;
+    const already = (await listFollowingUsernames(followerId))
+      .map((n) => String(n).toLowerCase())
+      .includes(followeeUsername);
+
+    if (already) {
+      await applyUnfollow(followerId, followeeUsername, followee);
+    } else {
+      await applyFollow(me, followerId, followeeUsername, followee);
+    }
+
+    const updated = await buildUserProfile(followee, followerId);
+    return res.json(updated);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
