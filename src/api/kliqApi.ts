@@ -10,7 +10,8 @@
  * locally to keep this module type-safe.
  */
 
-import apiClient from "@/api/standaloneClient";
+import apiClient, { getApiBaseUrl } from "@/api/standaloneClient";
+import { getAuthToken } from "@/lib/authToken";
 import {
   createPostEntity,
   fetchPostEntities,
@@ -58,6 +59,32 @@ interface KliqApiClient {
 }
 
 const client = apiClient as unknown as KliqApiClient;
+
+/** Authed JSON fetch for routes not covered by the entity proxy (e.g. nested user routes). */
+async function apiFetch(path: string, init: RequestInit = {}): Promise<unknown> {
+  const base = (getApiBaseUrl() || "").replace(/\/$/, "");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  try {
+    const token = getAuthToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch {
+    /* ignore */
+  }
+  const res = await fetch(`${base}${path}`, {
+    ...init,
+    headers: { ...headers, ...((init.headers as Record<string, string>) ?? {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data as { message?: string; error?: string };
+    const err = new Error(d.message || d.error || `HTTP ${res.status}`) as Error & {
+      status?: number;
+    };
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
 const createPost$ = createPostEntity as (p: CreatePostPayload) => Promise<unknown>;
 const fetchFeed$ = fetchPostEntities as (params?: Dict) => Promise<{
   posts?: unknown[];
@@ -94,6 +121,23 @@ export async function getUsers(): Promise<KliqUser[]> {
 export async function getProfile(username: string): Promise<KliqProfile> {
   const raw = await client.entities.users.get(username);
   return adaptProfile(raw as Dict);
+}
+
+/** A user's posts (newest first), mapped to `KliqPost[]`. */
+export async function getUserPosts(username: string): Promise<KliqPost[]> {
+  const data = await apiFetch(`/users/${encodeURIComponent(username)}/posts`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { posts?: unknown[] }).posts ?? []);
+  return list.map((p) => adaptPost(p as Dict));
+}
+
+/** Toggle follow for a username. Returns the updated `KliqProfile`. */
+export async function toggleFollow(username: string): Promise<KliqProfile> {
+  const data = await apiFetch(`/users/${encodeURIComponent(username)}/follow`, {
+    method: "POST",
+  });
+  return adaptProfile(data as Dict);
 }
 
 /**
@@ -143,11 +187,13 @@ export const kliqApi = {
   getFeed,
   getUsers,
   getProfile,
+  getUserPosts,
   createPost,
   getComments,
   addComment,
   followUser,
   unfollowUser,
+  toggleFollow,
 };
 
 export default kliqApi;
