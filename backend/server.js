@@ -376,6 +376,8 @@ const db = {
   posts: [],
   comments: [],
   likes: [],
+  stories: [],
+  storyViews: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -2344,6 +2346,153 @@ app.post('/api/posts/:id/comments', authMiddleware, writeLimit, async (req, res)
     }
 
     return res.status(201).json({ comment: serializeComment(comment) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** ---- Stories: 24h ephemeral media (modern UI contract) ---- */
+
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_VIDEO_EXT = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)(\?|#|$)/i;
+
+function inferStoryMediaType(url, hint) {
+  const h = typeof hint === 'string' ? hint.toLowerCase() : '';
+  if (h.startsWith('video')) return 'video';
+  if (h.startsWith('image')) return 'image';
+  return STORY_VIDEO_EXT.test(String(url || '')) ? 'video' : 'image';
+}
+
+async function findStoryById(id) {
+  const sid = String(id || '');
+  if (!sid) return null;
+  const storiesCol = await mongo.getCollection('stories');
+  if (storiesCol) return storiesCol.findOne({ id: sid });
+  return db.stories.find((s) => String(s.id) === sid) || null;
+}
+
+/** Serialize a story for the modern UI (nested author + both camel/snake keys). */
+function serializeStory(s, viewedByMe) {
+  const avatar = s.author_avatar || undefined;
+  const displayName = s.author_name || s.author_username || '';
+  return {
+    id: String(s.id),
+    author: {
+      id: s.author_id != null ? String(s.author_id) : '',
+      username: s.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!s.author_verified,
+    },
+    author_id: s.author_id,
+    author_username: s.author_username,
+    author_name: s.author_name,
+    author_avatar: s.author_avatar,
+    mediaUrl: s.media_url,
+    media_url: s.media_url,
+    mediaType: s.media_type,
+    media_type: s.media_type,
+    caption: s.caption || undefined,
+    createdAt: s.created_at,
+    created_at: s.created_at,
+    expiresAt: s.expires_at,
+    expires_at: s.expires_at,
+    viewedByMe: !!viewedByMe,
+  };
+}
+
+/** Active (non-expired) stories, newest first, with the viewer's viewed state. Returns KliqStory[]. */
+app.get('/api/stories', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    const viewerId = req.userId || null;
+    const storiesCol = await mongo.getCollection('stories');
+    let rows;
+    if (storiesCol) {
+      rows = await storiesCol
+        .find({ expires_at: { $gt: nowIso } })
+        .sort({ created_at: -1 })
+        .toArray();
+    } else {
+      const now = Date.now();
+      rows = db.stories
+        .filter((s) => new Date(s.expires_at).getTime() > now)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    }
+
+    let viewedSet = new Set();
+    if (viewerId) {
+      const viewsCol = await mongo.getCollection('story_views');
+      if (viewsCol) {
+        const vs = await viewsCol.find({ user_id: viewerId }).toArray();
+        viewedSet = new Set(vs.map((v) => String(v.story_id)));
+      } else {
+        viewedSet = new Set(
+          db.storyViews.filter((v) => v.user_id === viewerId).map((v) => String(v.story_id)),
+        );
+      }
+    }
+
+    const stories = rows.map((s) => serializeStory(s, viewedSet.has(String(s.id))));
+    return res.json(stories);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Create a story (expires 24h after creation). */
+app.post('/api/stories', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const mediaUrl = String(req.body?.mediaUrl || req.body?.media_url || req.body?.media || '').trim();
+    if (!mediaUrl) return res.status(400).json({ message: 'mediaUrl is required' });
+    const mediaType = inferStoryMediaType(mediaUrl, req.body?.mediaType || req.body?.media_type);
+    const caption = req.body?.caption != null ? String(req.body.caption) : null;
+    const now = new Date();
+    const story = {
+      id: crypto.randomUUID(),
+      author_id: req.user.id,
+      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+      author_name: req.user.name || req.user.full_name || req.user.username,
+      author_avatar: req.user.avatar || null,
+      author_verified: !!req.user.verified,
+      media_url: mediaUrl,
+      media_type: mediaType,
+      caption,
+      created_at: now.toISOString(),
+      expires_at: new Date(now.getTime() + STORY_TTL_MS).toISOString(),
+    };
+    const storiesCol = await mongo.getCollection('stories');
+    if (storiesCol) await storiesCol.insertOne(story);
+    db.stories.push(story);
+    return res.status(201).json({ story: serializeStory(story, false) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Mark a story as viewed by the current user. */
+app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
+  try {
+    const storyId = String(req.params.id);
+    const story = await findStoryById(storyId);
+    if (!story) return res.status(404).json({ message: 'Story not found' });
+    const userId = req.user.id;
+    const viewsCol = await mongo.getCollection('story_views');
+    if (viewsCol) {
+      const existing = await viewsCol.findOne({ story_id: storyId, user_id: userId });
+      if (!existing) {
+        await viewsCol.insertOne({
+          story_id: storyId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else if (!db.storyViews.some((v) => v.story_id === storyId && v.user_id === userId)) {
+      db.storyViews.push({ story_id: storyId, user_id: userId, created_at: new Date().toISOString() });
+    }
+    return res.json({ ok: true, viewedByMe: true, story: serializeStory(story, true) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
