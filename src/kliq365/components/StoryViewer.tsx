@@ -1,143 +1,170 @@
-import { useEffect } from "react";
-import { X, ChevronLeft, ChevronRight } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { KliqStory } from "../types";
 import { Avatar } from "./Avatar";
 
-/**
- * Full-screen story viewer. Marks the current story viewed on display and
- * supports keyboard / tap navigation. (Scaffold implementation — safe to
- * replace with the Lovable-generated StoryViewer.)
- */
-export function StoryViewer({
-  stories,
-  index,
-  onNavigate,
-  onClose,
-  onViewed,
-}: {
+const STORY_DURATION_MS = 5000;
+
+interface StoryViewerProps {
   stories: KliqStory[];
   index: number;
   onNavigate: (index: number) => void;
   onClose: () => void;
   onViewed: (storyId: string) => void;
-}) {
-  const story = stories[index];
-  const storyId = story?.id;
+}
 
-  useEffect(() => {
-    if (storyId) onViewed(storyId);
-  }, [storyId, onViewed]);
+function timeAgo(isoDate: string): string {
+  const mins = Math.floor((Date.now() - new Date(isoDate).getTime()) / 60_000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
 
+export function StoryViewer({ stories, index, onNavigate, onClose, onViewed }: StoryViewerProps) {
+  const story = stories[index]!;
+  const [progress, setProgress] = useState(0);
+
+  const goNext = useCallback(() => {
+    if (index < stories.length - 1) onNavigate(index + 1);
+    else onClose();
+  }, [index, stories.length, onNavigate, onClose]);
+
+  const goPrev = useCallback(() => {
+    if (index > 0) onNavigate(index - 1);
+  }, [index, onNavigate]);
+
+  // Mark viewed + auto-advance timer for image stories
   useEffect(() => {
-    const goPrev = () => onNavigate(Math.max(0, index - 1));
-    const goNext = () => {
-      if (index < stories.length - 1) onNavigate(index + 1);
-      else onClose();
-    };
+    onViewed(story.id);
+    setProgress(0);
+    if (story.mediaType === "video") return; // videos advance onEnded
+    const started = Date.now();
+    const tick = window.setInterval(() => {
+      const pct = ((Date.now() - started) / STORY_DURATION_MS) * 100;
+      if (pct >= 100) {
+        window.clearInterval(tick);
+        goNext();
+      } else {
+        setProgress(pct);
+      }
+    }, 50);
+    return () => window.clearInterval(tick);
+  }, [story.id, story.mediaType, goNext, onViewed]);
+
+  // Keyboard navigation
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
-      else if (e.key === "ArrowRight") goNext();
-      else if (e.key === "ArrowLeft") goPrev();
+      if (e.key === "ArrowRight") goNext();
+      if (e.key === "ArrowLeft") goPrev();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [index, stories.length, onNavigate, onClose]);
-
-  if (!story) return null;
-
-  const goPrev = () => onNavigate(Math.max(0, index - 1));
-  const goNext = () => {
-    if (index < stories.length - 1) onNavigate(index + 1);
-    else onClose();
-  };
+  }, [goNext, goPrev, onClose]);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 backdrop-blur-sm"
       role="dialog"
-      aria-modal="true"
-      aria-label={`Story by ${story.author.displayName}`}
+      aria-label={`${story.author.displayName}'s story`}
     >
-      <div className="relative flex w-full max-w-sm flex-col overflow-hidden rounded-2xl bg-card">
-        {/* Progress segments */}
-        <div className="absolute left-0 right-0 top-0 z-10 flex gap-1 p-2">
+      <button
+        type="button"
+        onClick={onClose}
+        className="absolute right-4 top-4 rounded-full p-2 text-foreground hover:bg-muted"
+        aria-label="Close stories"
+      >
+        <X className="h-6 w-6" />
+      </button>
+
+      {index > 0 && (
+        <button
+          type="button"
+          onClick={goPrev}
+          className="absolute left-4 rounded-full bg-muted p-2 text-foreground hover:bg-muted/70"
+          aria-label="Previous story"
+        >
+          <ChevronLeft className="h-6 w-6" />
+        </button>
+      )}
+
+      <div className="relative h-[80vh] w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card">
+        {/* Progress bars */}
+        <div className="absolute inset-x-2 top-2 z-10 flex gap-1">
           {stories.map((s, i) => (
-            <span
-              key={s.id}
-              className={`h-1 flex-1 rounded-full ${i <= index ? "bg-white" : "bg-white/30"}`}
-            />
+            <div key={s.id} className="h-0.5 flex-1 overflow-hidden rounded-full bg-foreground/20">
+              <div
+                className="h-full bg-foreground transition-none"
+                style={{ width: i < index ? "100%" : i === index ? `${progress}%` : "0%" }}
+              />
+            </div>
           ))}
         </div>
 
         {/* Header */}
-        <div className="absolute left-0 right-0 top-4 z-10 flex items-center justify-between px-3 pt-2">
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border-2 border-white/70">
-              <Avatar user={story.author} size={36} />
-            </span>
-            <span className="text-sm font-medium text-white drop-shadow">
+        <div className="absolute inset-x-0 top-4 z-10 flex items-center gap-2 bg-gradient-to-b from-background/70 to-transparent p-3">
+          <Avatar user={story.author} size={32} />
+          <div className="flex items-baseline gap-2">
+            <span className="text-sm font-semibold text-foreground">
               {story.author.displayName}
             </span>
+            <span className="text-xs text-muted-foreground">{timeAgo(story.createdAt)}</span>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close stories"
-            className="rounded-full bg-black/40 p-1.5 text-white hover:bg-black/60"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         {/* Media */}
-        <div className="flex aspect-[9/16] items-center justify-center bg-black">
-          {story.mediaType === "video" ? (
-            <video
-              key={story.id}
-              src={story.mediaUrl}
-              className="h-full w-full object-contain"
-              autoPlay
-              controls
-              playsInline
-            />
-          ) : (
-            <img
-              key={story.id}
-              src={story.mediaUrl}
-              alt={story.caption || `${story.author.displayName}'s story`}
-              className="h-full w-full object-contain"
-            />
-          )}
-        </div>
+        {story.mediaType === "video" ? (
+          <video
+            key={story.id}
+            src={story.mediaUrl}
+            className="h-full w-full object-cover"
+            autoPlay
+            playsInline
+            onEnded={goNext}
+          />
+        ) : (
+          <img
+            key={story.id}
+            src={story.mediaUrl}
+            alt={story.caption ?? `${story.author.displayName}'s story`}
+            className="h-full w-full object-cover"
+          />
+        )}
 
         {/* Caption */}
         {story.caption && (
-          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4 text-sm text-white">
-            {story.caption}
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background/80 to-transparent p-4">
+            <p className="text-sm text-foreground">{story.caption}</p>
           </div>
         )}
 
-        {/* Tap zones / nav */}
+        {/* Tap zones */}
         <button
           type="button"
+          className="absolute inset-y-0 left-0 w-1/3"
           onClick={goPrev}
-          aria-label="Previous story"
-          disabled={index === 0}
-          className="absolute inset-y-0 left-0 z-10 flex w-1/3 items-center justify-start pl-2 text-white/0 hover:text-white/80 disabled:cursor-default"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
+          aria-label="Previous"
+        />
+        <button
+          type="button"
+          className="absolute inset-y-0 right-0 w-1/3"
+          onClick={goNext}
+          aria-label="Next"
+        />
+      </div>
+
+      {index < stories.length - 1 && (
         <button
           type="button"
           onClick={goNext}
+          className="absolute right-4 rounded-full bg-muted p-2 text-foreground hover:bg-muted/70"
           aria-label="Next story"
-          className="absolute inset-y-0 right-0 z-10 flex w-1/3 items-center justify-end pr-2 text-white/0 hover:text-white/80"
         >
           <ChevronRight className="h-6 w-6" />
         </button>
-      </div>
+      )}
     </div>
   );
 }
-
-export default StoryViewer;
