@@ -375,6 +375,7 @@ const db = {
   users: [],
   posts: [],
   comments: [],
+  likes: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -1404,7 +1405,7 @@ app.get('/api/users', async (req, res) => {
  * Optionally-authed feed: personalized when JWT present; anonymous gets global feed.
  * Cold start (follows nobody) falls back to global so new users aren't stuck on empty.
  */
-app.get('/api/posts', async (req, res) => {
+async function handleFeedRequest(req, res) {
   try {
     metricsInc('feed_reads');
     const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
@@ -1441,7 +1442,70 @@ app.get('/api/posts', async (req, res) => {
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
-});
+}
+
+app.get('/api/posts', handleFeedRequest);
+/** Alias used by the modern UI (Lovable). Identical personalized/global feed. */
+app.get('/api/feed', handleFeedRequest);
+
+/** Nested camelCase author object for the modern UI, from flattened author_* fields. */
+function postAuthorObject(p) {
+  const avatar = p.author_avatar || undefined;
+  const displayName = p.author_name || p.author_username || '';
+  return {
+    id: p.author_id != null ? String(p.author_id) : '',
+    username: p.author_username || '',
+    displayName,
+    name: displayName,
+    avatarUrl: avatar,
+    avatar,
+    verified: !!p.author_verified,
+  };
+}
+
+/** Likes/comments counts for a post (and whether the viewer liked it). */
+async function getPostEngagement(postId, viewerId) {
+  const id = String(postId);
+  const [likesCol, commentsCol] = await Promise.all([
+    mongo.getCollection('likes'),
+    mongo.getCollection('comments'),
+  ]);
+  let likesCount = 0;
+  let commentsCount = 0;
+  let likedByMe = false;
+  if (likesCol) {
+    likesCount = await likesCol.countDocuments({ post_id: id });
+    if (viewerId) {
+      likedByMe = !!(await likesCol.findOne({ post_id: id, user_id: viewerId }));
+    }
+  } else {
+    likesCount = db.likes.filter((l) => l.post_id === id).length;
+    if (viewerId) likedByMe = db.likes.some((l) => l.post_id === id && l.user_id === viewerId);
+  }
+  if (commentsCol) {
+    commentsCount = await commentsCol.countDocuments({ post_id: id });
+  } else {
+    commentsCount = db.comments.filter((c) => c.post_id === id).length;
+  }
+  return { likesCount, commentsCount, likedByMe };
+}
+
+/** Attach engagement counts + nested author to serialized posts (for the modern UI). */
+async function enrichPosts(posts, viewerId) {
+  return Promise.all(
+    posts.map(async (p) => {
+      const eng = await getPostEngagement(String(p.id), viewerId);
+      return {
+        ...p,
+        author: postAuthorObject(p),
+        likesCount: eng.likesCount,
+        commentsCount: eng.commentsCount,
+        sharesCount: Number(p.sharesCount || p.shares_count || p.shares || 0),
+        likedByMe: eng.likedByMe,
+      };
+    }),
+  );
+}
 
 async function loadFeedPage(limit, cursor, viewerId) {
   const postsCol = await mongo.getCollection('posts');
@@ -1480,7 +1544,8 @@ async function loadFeedPage(limit, cursor, viewerId) {
       .slice(0, limit)
       .map((r) => serializePost(r.post));
     const nextCursor = raw.length === fetchSize ? raw[raw.length - 1].created_at : null;
-    return { posts: ranked, items: ranked, nextCursor };
+    const enriched = await enrichPosts(ranked, viewerId);
+    return { posts: enriched, items: enriched, nextCursor };
   }
 
   let pool = [...db.posts];
@@ -1497,7 +1562,8 @@ async function loadFeedPage(limit, cursor, viewerId) {
     .slice(0, limit)
     .map((r) => serializePost(r.post));
   const nextCursor = items.length ? items[items.length - 1].created_at : null;
-  return { posts: items, items, nextCursor };
+  const enriched = await enrichPosts(items, viewerId);
+  return { posts: enriched, items: enriched, nextCursor };
 }
 
 app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
@@ -1906,6 +1972,188 @@ app.post('/api/gifts/send', authMiddleware, writeLimit, async (req, res) => {
     res.status(201).json(out);
   } catch (err) {
     res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** ---- Post engagement: likes + comments (modern UI contract) ---- */
+
+async function findPostById(postId) {
+  const id = String(postId || '');
+  if (!id) return null;
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) return postsCol.findOne({ id });
+  return db.posts.find((p) => String(p.id) === id) || null;
+}
+
+/** Serialize a comment for the modern UI (nested author + both camel/snake keys). */
+function serializeComment(c) {
+  const avatar = c.author_avatar || undefined;
+  const displayName = c.author_name || c.author_username || '';
+  const text = c.content || c.text || '';
+  return {
+    id: String(c.id),
+    postId: c.post_id,
+    post_id: c.post_id,
+    author: {
+      id: c.author_id != null ? String(c.author_id) : '',
+      username: c.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!c.author_verified,
+    },
+    author_id: c.author_id,
+    author_username: c.author_username,
+    author_name: c.author_name,
+    author_avatar: c.author_avatar,
+    text,
+    content: text,
+    createdAt: c.created_at,
+    created_at: c.created_at,
+    likesCount: Number(c.likesCount || c.likes_count || 0),
+  };
+}
+
+/** Toggle like on a post. Returns the new like state + count. */
+app.post('/api/posts/:id/like', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    const userId = req.user.id;
+
+    const likesCol = await mongo.getCollection('likes');
+    let liked;
+    if (likesCol) {
+      const existing = await likesCol.findOne({ post_id: postId, user_id: userId });
+      if (existing) {
+        await likesCol.deleteOne({ _id: existing._id });
+        liked = false;
+      } else {
+        await likesCol.insertOne({
+          post_id: postId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+        liked = true;
+      }
+    } else {
+      const idx = db.likes.findIndex((l) => l.post_id === postId && l.user_id === userId);
+      if (idx !== -1) {
+        db.likes.splice(idx, 1);
+        liked = false;
+      } else {
+        db.likes.push({ post_id: postId, user_id: userId, created_at: new Date().toISOString() });
+        liked = true;
+      }
+    }
+
+    const eng = await getPostEngagement(postId, userId);
+    await invalidateFeedCache();
+
+    if (liked && post.author_id && post.author_id !== userId) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'like',
+          post_id: postId,
+          from_user_id: userId,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} liked your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.json({
+      ok: true,
+      liked,
+      likedByMe: liked,
+      likesCount: eng.likesCount,
+      likes_count: eng.likesCount,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** List comments for a post (oldest first). */
+app.get('/api/posts/:id/comments', async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
+    const commentsCol = await mongo.getCollection('comments');
+    let rows;
+    if (commentsCol) {
+      rows = await commentsCol
+        .find({ post_id: postId })
+        .sort({ created_at: 1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      rows = db.comments
+        .filter((c) => c.post_id === postId)
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+        .slice(0, limit);
+    }
+    const comments = rows.map(serializeComment);
+    return res.json({ comments, items: comments });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Add a comment to a post. */
+app.post('/api/posts/:id/comments', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const text = String(req.body?.text || req.body?.content || '').trim();
+    if (!text) return res.status(400).json({ message: 'Comment text is required' });
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+
+    const comment = {
+      id: crypto.randomUUID(),
+      post_id: postId,
+      content: text,
+      author_id: req.user.id,
+      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+      author_name: req.user.name || req.user.full_name || req.user.username,
+      author_avatar: req.user.avatar || null,
+      author_verified: !!req.user.verified,
+      created_at: new Date().toISOString(),
+      likesCount: 0,
+    };
+
+    const commentsCol = await mongo.getCollection('comments');
+    if (commentsCol) await commentsCol.insertOne(comment);
+    db.comments.push(comment);
+    await invalidateFeedCache();
+
+    if (post.author_id && post.author_id !== req.user.id) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'comment',
+          post_id: postId,
+          from_user_id: req.user.id,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} commented on your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.status(201).json({ comment: serializeComment(comment) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
   }
 });
 
