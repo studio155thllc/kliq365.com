@@ -14,6 +14,7 @@ import {
 import { useSyncStore } from '../store/syncStore';
 import { clearAuthToken } from '@/lib/authToken';
 import { authPathWithNext } from '@/lib/safeReturnUrl';
+import { StoriesBar } from '@/kliq365/components/StoriesBar';
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -2300,6 +2301,11 @@ const DesktopApp = () => {
                 {sessionMode === 'deep' ? 'Showing only people you follow.' : 'Showing a short feed so you can focus on creating.'}
               </p>
             )}
+
+            {/* Stories — 24h ephemeral media (wired to the live KLIQ365 API) */}
+            <div className="mb-6">
+              <StoriesBar />
+            </div>
 
             {/* Create Post Box */}
             <motion.section

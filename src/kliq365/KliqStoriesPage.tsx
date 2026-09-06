@@ -1,4 +1,3 @@
-import { Toaster } from "sonner";
 import { StoriesBar } from "./components/StoriesBar";
 
 /**
@@ -17,7 +16,6 @@ export default function KliqStoriesPage() {
         </header>
         <StoriesBar />
       </div>
-      <Toaster position="top-center" richColors />
     </main>
   );
 }
