@@ -21,6 +21,7 @@ import type {
   KliqComment,
   KliqPost,
   KliqProfile,
+  KliqStory,
   KliqUser,
   NewPostInput,
 } from "@/types/kliq";
@@ -148,6 +149,26 @@ export function adaptPost(raw: Dict | null | undefined): KliqPost {
     post.mediaType = type;
   }
   return post;
+}
+
+/** Map a backend story record to a `KliqStory`. */
+export function adaptStory(raw: Dict | null | undefined): KliqStory {
+  const s = (raw ?? {}) as Dict;
+  const mediaUrl = asString(s.mediaUrl ?? s.media_url ?? s.media);
+  const typeHint = s.mediaType ?? s.media_type;
+  const mediaType = inferMediaType(mediaUrl, typeHint) ?? "image";
+  const story: KliqStory = {
+    id: asString(s.id ?? s._id),
+    author: adaptAuthorFromPost(s),
+    mediaUrl,
+    mediaType,
+    createdAt: asString(s.createdAt ?? s.created_at),
+    expiresAt: asString(s.expiresAt ?? s.expires_at),
+    viewedByMe: asBool(s.viewedByMe, s.viewed_by_me),
+  };
+  const caption = asString(s.caption) || undefined;
+  if (caption) story.caption = caption;
+  return story;
 }
 
 /** Map a backend comment record to a `KliqComment`. */

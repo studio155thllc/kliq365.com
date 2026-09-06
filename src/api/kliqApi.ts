@@ -21,6 +21,7 @@ import {
   adaptComment,
   adaptPost,
   adaptProfile,
+  adaptStory,
   adaptUser,
   toCreatePostPayload,
 } from "@/api/kliqAdapters";
@@ -29,8 +30,10 @@ import type {
   KliqFeedPage,
   KliqPost,
   KliqProfile,
+  KliqStory,
   KliqUser,
   NewPostInput,
+  NewStoryInput,
 } from "@/types/kliq";
 
 type Dict = Record<string, unknown>;
@@ -154,6 +157,40 @@ export async function createPost(input: NewPostInput): Promise<KliqPost> {
   return adaptPost(created as Dict);
 }
 
+/** Active stories, mapped to `KliqStory[]`. */
+export async function getStories(): Promise<KliqStory[]> {
+  const data = await apiFetch(`/stories`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { stories?: unknown[] }).stories ?? []);
+  return list.map((s) => adaptStory(s as Dict));
+}
+
+/** Create a story. Uploads the media file first when provided. Returns the created `KliqStory`. */
+export async function createStory(input: NewStoryInput): Promise<KliqStory> {
+  let mediaUrl = input.mediaUrl ?? null;
+  if (!mediaUrl && input.mediaFile) {
+    const uploaded = await client.upload.file({ file: input.mediaFile });
+    mediaUrl = uploaded?.file_url ?? null;
+  }
+  if (!mediaUrl) throw new Error("A media file or mediaUrl is required to create a story");
+  const data = await apiFetch(`/stories`, {
+    method: "POST",
+    body: JSON.stringify({ mediaUrl, caption: input.caption }),
+  });
+  const story = (data as { story?: unknown }).story ?? data;
+  return adaptStory(story as Dict);
+}
+
+/** Mark a story as viewed by the current user. Returns the updated `KliqStory`. */
+export async function viewStory(storyId: string): Promise<KliqStory> {
+  const data = await apiFetch(`/stories/${encodeURIComponent(storyId)}/view`, {
+    method: "POST",
+  });
+  const story = (data as { story?: unknown }).story ?? data;
+  return adaptStory(story as Dict);
+}
+
 /** Comments for a post, mapped to `KliqComment`. */
 export async function getComments(postId: string): Promise<KliqComment[]> {
   const rows = await client.entities.comment.list({ post_id: postId });
@@ -189,6 +226,9 @@ export const kliqApi = {
   getProfile,
   getUserPosts,
   createPost,
+  getStories,
+  createStory,
+  viewStory,
   getComments,
   addComment,
   followUser,

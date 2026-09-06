@@ -52,6 +52,24 @@ export interface NewPostInput {
   mediaFile?: File | null;
 }
 
+export interface KliqStory {
+  id: string;
+  author: KliqUser;
+  mediaUrl: string;
+  mediaType: "image" | "video";
+  caption?: string | undefined;
+  createdAt: string;
+  /** Stories expire 24h after creation. */
+  expiresAt: string;
+  viewedByMe: boolean;
+}
+
+export interface NewStoryInput {
+  mediaUrl?: string;
+  mediaFile?: File | null;
+  caption?: string;
+}
+
 /** A page of feed results returned by `kliqApi.getFeed`. */
 export interface KliqFeedPage {
   posts: KliqPost[];
