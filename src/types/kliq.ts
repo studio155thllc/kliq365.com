@@ -18,6 +18,13 @@ export interface KliqUser {
   followingCount?: number;
 }
 
+export interface KliqProfile extends KliqUser {
+  followersCount: number;
+  followingCount: number;
+  postsCount: number;
+  isFollowing: boolean;
+}
+
 export interface KliqComment {
   id: string;
   postId: string;
@@ -43,6 +50,24 @@ export interface KliqPost {
 export interface NewPostInput {
   text: string;
   mediaFile?: File | null;
+}
+
+export interface KliqStory {
+  id: string;
+  author: KliqUser;
+  mediaUrl: string;
+  mediaType: "image" | "video";
+  caption?: string | undefined;
+  createdAt: string;
+  /** Stories expire 24h after creation. */
+  expiresAt: string;
+  viewedByMe: boolean;
+}
+
+export interface NewStoryInput {
+  mediaUrl?: string;
+  mediaFile?: File | null;
+  caption?: string;
 }
 
 /** A page of feed results returned by `kliqApi.getFeed`. */

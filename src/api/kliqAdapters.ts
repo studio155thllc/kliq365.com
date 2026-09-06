@@ -17,7 +17,14 @@
  * already provides them under a camelCase or snake_case key.
  */
 
-import type { KliqComment, KliqPost, KliqUser, NewPostInput } from "@/types/kliq";
+import type {
+  KliqComment,
+  KliqPost,
+  KliqProfile,
+  KliqStory,
+  KliqUser,
+  NewPostInput,
+} from "@/types/kliq";
 
 type Dict = Record<string, unknown>;
 
@@ -96,6 +103,18 @@ export function adaptUser(raw: Dict | null | undefined): KliqUser {
   return user;
 }
 
+/** Map a backend profile record (`GET /api/users/:username`) to a `KliqProfile`. */
+export function adaptProfile(raw: Dict | null | undefined): KliqProfile {
+  const p = (raw ?? {}) as Dict;
+  return {
+    ...adaptUser(p),
+    followersCount: asNumber(p.followersCount, p.followers_count, p.followers),
+    followingCount: asNumber(p.followingCount, p.following_count, p.following),
+    postsCount: asNumber(p.postsCount, p.posts_count, p.posts),
+    isFollowing: asBool(p.isFollowing, p.is_following, p.following_by_me),
+  };
+}
+
 /** Build a `KliqUser` from the flattened `author_*` fields on a post. */
 function adaptAuthorFromPost(p: Dict): KliqUser {
   if (p.author && typeof p.author === "object") {
@@ -130,6 +149,26 @@ export function adaptPost(raw: Dict | null | undefined): KliqPost {
     post.mediaType = type;
   }
   return post;
+}
+
+/** Map a backend story record to a `KliqStory`. */
+export function adaptStory(raw: Dict | null | undefined): KliqStory {
+  const s = (raw ?? {}) as Dict;
+  const mediaUrl = asString(s.mediaUrl ?? s.media_url ?? s.media);
+  const typeHint = s.mediaType ?? s.media_type;
+  const mediaType = inferMediaType(mediaUrl, typeHint) ?? "image";
+  const story: KliqStory = {
+    id: asString(s.id ?? s._id),
+    author: adaptAuthorFromPost(s),
+    mediaUrl,
+    mediaType,
+    createdAt: asString(s.createdAt ?? s.created_at),
+    expiresAt: asString(s.expiresAt ?? s.expires_at),
+    viewedByMe: asBool(s.viewedByMe, s.viewed_by_me),
+  };
+  const caption = asString(s.caption) || undefined;
+  if (caption) story.caption = caption;
+  return story;
 }
 
 /** Map a backend comment record to a `KliqComment`. */

@@ -5,6 +5,7 @@ import { HelmetProvider } from 'react-helmet-async';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
+import { Toaster } from 'sonner';
 import { migrateDataToDb } from './data/migrateToDb';
 import ErrorBoundary from './components/ErrorBoundary';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -189,6 +190,7 @@ root.render(
               <RemoteDataBridge />
               <IncomingCallsShell />
               <App />
+              <Toaster position="top-center" richColors />
               <CookieConsentBanner />
               <Analytics />
               <SpeedInsights />
