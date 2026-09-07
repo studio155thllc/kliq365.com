@@ -380,6 +380,10 @@ const db = {
   storyViews: [],
   communities: [],
   communityMembers: [],
+  subscriptionTiers: [],
+  subscriptions: [],
+  tips: [],
+  payouts: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -2751,6 +2755,296 @@ app.get('/api/communities/:slug/posts', optionalAuthMiddleware, async (req, res)
     }
     const enriched = await enrichPosts(raw.map((p) => serializePost(p)), viewerId);
     return res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** ---- Monetization / Earn: tiers, subscriptions, tips, payouts (real records) ----
+ * Ported from the Postgres reference to this Mongo-backed API. Amounts are in cents.
+ * Balance = tips received + active-subscription revenue − payouts (pending|paid).
+ * Payment provider hooks are marked "[PAYMENT PROVIDER HOOK]" — cash-out records a
+ * pending payout; no real money moves until Stripe (Checkout/Connect) is wired in.
+ */
+
+async function sumTipsToUser(userId) {
+  const c = await mongo.getCollection('tips');
+  const rows = c ? await c.find({ to_user: userId }).toArray() : db.tips.filter((t) => t.to_user === userId);
+  return rows.reduce((s, r) => s + Number(r.amount_cents || 0), 0);
+}
+
+async function listTiersByCreator(creatorId) {
+  const c = await mongo.getCollection('subscription_tiers');
+  return c ? c.find({ creator_id: creatorId }).toArray() : db.subscriptionTiers.filter((t) => t.creator_id === creatorId);
+}
+
+async function getTierById(tierId) {
+  const c = await mongo.getCollection('subscription_tiers');
+  if (c) return c.findOne({ id: tierId });
+  return db.subscriptionTiers.find((t) => String(t.id) === String(tierId)) || null;
+}
+
+async function listActiveSubsForCreator(creatorId) {
+  const tiers = await listTiersByCreator(creatorId);
+  const tierById = new Map(tiers.map((t) => [String(t.id), t]));
+  const c = await mongo.getCollection('subscriptions');
+  const subs = c ? await c.find({ active: true }).toArray() : db.subscriptions.filter((s) => s.active);
+  return subs
+    .filter((s) => tierById.has(String(s.tier_id)))
+    .map((s) => ({ sub: s, tier: tierById.get(String(s.tier_id)) }));
+}
+
+async function sumActiveSubRevenue(creatorId) {
+  const rows = await listActiveSubsForCreator(creatorId);
+  return rows.reduce((s, r) => s + Number(r.tier?.price_cents || 0), 0);
+}
+
+async function sumPayoutsReserved(creatorId) {
+  const c = await mongo.getCollection('payouts');
+  const rows = c
+    ? await c.find({ creator_id: creatorId, status: { $in: ['pending', 'paid'] } }).toArray()
+    : db.payouts.filter((p) => p.creator_id === creatorId && ['pending', 'paid'].includes(p.status));
+  return rows.reduce((s, p) => s + Number(p.amount_cents || 0), 0);
+}
+
+async function computeBalanceCents(userId) {
+  const [tips, subs, paid] = await Promise.all([
+    sumTipsToUser(userId),
+    sumActiveSubRevenue(userId),
+    sumPayoutsReserved(userId),
+  ]);
+  return tips + subs - paid;
+}
+
+/** GET creator earnings balance. */
+app.get('/api/creator/earnings', authMiddleware, async (req, res) => {
+  try {
+    const balance = await computeBalanceCents(req.user.id);
+    res.json({ balance_cents: balance, currency: 'USD' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET the current user's own membership tiers (with member_count + joined). */
+app.get('/api/creator/tiers', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const tiers = await listTiersByCreator(uid);
+    const subsCol = await mongo.getCollection('subscriptions');
+    const out = [];
+    for (const t of tiers) {
+      let memberCount;
+      let joined;
+      if (subsCol) {
+        memberCount = await subsCol.countDocuments({ tier_id: t.id, active: true });
+        joined = !!(await subsCol.findOne({ tier_id: t.id, supporter_id: uid, active: true }));
+      } else {
+        memberCount = db.subscriptions.filter((s) => String(s.tier_id) === String(t.id) && s.active).length;
+        joined = db.subscriptions.some(
+          (s) => String(s.tier_id) === String(t.id) && s.supporter_id === uid && s.active,
+        );
+      }
+      out.push({
+        id: t.id,
+        creator_id: t.creator_id,
+        name: t.name,
+        price_cents: t.price_cents,
+        perks: t.perks ?? null,
+        created_at: t.created_at,
+        member_count: memberCount,
+        joined,
+      });
+    }
+    out.sort((a, b) => a.price_cents - b.price_cents);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST create a membership tier for the current user. */
+app.post('/api/creator/tiers', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { name, price_cents, perks } = req.body || {};
+    if (!name || !Number.isInteger(price_cents) || price_cents <= 0) {
+      return res.status(400).json({ error: 'name and positive integer price_cents required' });
+    }
+    const tier = {
+      id: crypto.randomUUID(),
+      creator_id: req.user.id,
+      name: String(name).slice(0, 60),
+      price_cents,
+      perks: perks || null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('subscription_tiers');
+    if (c) await c.insertOne(tier);
+    db.subscriptionTiers.push(tier);
+    res.status(201).json(tier);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST join/leave a tier (toggles active). */
+app.post('/api/tiers/:id/subscribe', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const tierId = String(req.params.id);
+    const tier = await getTierById(tierId);
+    if (!tier) return res.status(404).json({ error: 'Tier not found' });
+    const supporterId = req.user.id;
+    // [PAYMENT PROVIDER HOOK] For paid tiers, charge the supporter via Stripe before activating.
+    const c = await mongo.getCollection('subscriptions');
+    let joined;
+    if (c) {
+      const existing = await c.findOne({ tier_id: tierId, supporter_id: supporterId });
+      if (existing) {
+        joined = !existing.active;
+        await c.updateOne({ _id: existing._id }, { $set: { active: joined } });
+      } else {
+        joined = true;
+        await c.insertOne({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else {
+      const existing = db.subscriptions.find(
+        (s) => String(s.tier_id) === tierId && s.supporter_id === supporterId,
+      );
+      if (existing) {
+        joined = !existing.active;
+        existing.active = joined;
+      } else {
+        joined = true;
+        db.subscriptions.push({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+      }
+    }
+    res.json({ joined });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST send a tip to a creator. */
+app.post('/api/creators/:id/tip', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const amount = Number(req.body?.amount_cents);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'positive integer amount_cents required' });
+    }
+    const toUser = String(req.params.id);
+    // [PAYMENT PROVIDER HOOK] Charge the supporter via Stripe here before recording the tip.
+    const tip = {
+      id: crypto.randomUUID(),
+      from_user: req.user.id,
+      to_user: toUser,
+      amount_cents: amount,
+      message: (req.body?.message || '').slice(0, 500) || null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('tips');
+    if (c) await c.insertOne(tip);
+    db.tips.push(tip);
+    if (toUser !== req.user.id) {
+      try {
+        emitToUser(toUser, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'tip',
+          from_user_id: req.user.id,
+          from_username: req.user.username,
+          amount_cents: amount,
+          message: `@${req.user.username || 'someone'} tipped you`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    res.status(201).json(tip);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET active supporters (subscribers) of the current user's tiers. */
+app.get('/api/creator/supporters', authMiddleware, async (req, res) => {
+  try {
+    const rows = await listActiveSubsForCreator(req.user.id);
+    rows.sort((a, b) => String(b.sub.created_at).localeCompare(String(a.sub.created_at)));
+    const out = [];
+    for (const { sub, tier } of rows.slice(0, 100)) {
+      const u = await findUserDocById(sub.supporter_id);
+      out.push({
+        id: sub.supporter_id,
+        username: u?.username || null,
+        avatar_url: u?.avatar || null,
+        tier: tier?.name || null,
+        created_at: sub.created_at,
+      });
+    }
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET the current user's payout history. */
+app.get('/api/creator/payouts', authMiddleware, async (req, res) => {
+  try {
+    const c = await mongo.getCollection('payouts');
+    const rows = c
+      ? await c.find({ creator_id: req.user.id }).sort({ created_at: -1 }).limit(50).toArray()
+      : db.payouts
+          .filter((p) => p.creator_id === req.user.id)
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 50);
+    res.json(
+      rows.map((p) => ({
+        id: p.id,
+        creator_id: p.creator_id,
+        amount_cents: p.amount_cents,
+        status: p.status,
+        created_at: p.created_at,
+      })),
+    );
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST request a cash-out. Records a pending payout after a balance check. */
+app.post('/api/creator/payouts', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const amount = Number(req.body?.amount_cents);
+    if (!Number.isInteger(amount) || amount <= 0) {
+      return res.status(400).json({ error: 'positive integer amount_cents required' });
+    }
+    const balance = await computeBalanceCents(req.user.id);
+    if (balance < amount) return res.status(400).json({ error: 'Insufficient balance' });
+    // [PAYMENT PROVIDER HOOK] Initiate a real payout via Stripe Connect here.
+    const payout = {
+      id: crypto.randomUUID(),
+      creator_id: req.user.id,
+      amount_cents: amount,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('payouts');
+    if (c) await c.insertOne(payout);
+    db.payouts.push(payout);
+    res.status(201).json(payout);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
