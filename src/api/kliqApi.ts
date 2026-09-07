@@ -24,6 +24,8 @@ import {
   adaptProfile,
   adaptStory,
   adaptUser,
+  adaptVideo,
+  adaptVideoComment,
   toCreatePostPayload,
 } from "@/api/kliqAdapters";
 import type {
@@ -34,9 +36,18 @@ import type {
   KliqProfile,
   KliqStory,
   KliqUser,
+  KliqVideo,
+  KliqVideoComment,
   NewPostInput,
   NewStoryInput,
 } from "@/types/kliq";
+
+export interface CreateVideoResult {
+  video: KliqVideo;
+  uploadId: string | null;
+  uploadUrl: string | null;
+  muxConfigured: boolean;
+}
 
 type Dict = Record<string, unknown>;
 
@@ -227,6 +238,92 @@ export async function getCommunityPosts(slug: string): Promise<KliqPost[]> {
   return list.map((p) => adaptPost(p as Dict));
 }
 
+// ---- KliqTube (videos) ----
+
+/** Browse ready videos. */
+export async function getVideos(): Promise<KliqVideo[]> {
+  const data = await apiFetch(`/videos`);
+  const list: unknown[] = Array.isArray(data) ? data : ((data as { videos?: unknown[] }).videos ?? []);
+  return list.map((v) => adaptVideo(v as Dict));
+}
+
+/** Watch a single video (increments views). */
+export async function getVideo(id: string): Promise<KliqVideo> {
+  return adaptVideo((await apiFetch(`/videos/${encodeURIComponent(id)}`)) as Dict);
+}
+
+/** Create a video record + (when Mux is configured) a direct-upload URL. */
+export async function createVideo(input: {
+  title: string;
+  description?: string;
+}): Promise<CreateVideoResult> {
+  const data = (await apiFetch(`/videos`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  })) as { video?: unknown; uploadId?: string | null; uploadUrl?: string | null; muxConfigured?: boolean };
+  return {
+    video: adaptVideo(data.video as Dict),
+    uploadId: data.uploadId ?? null,
+    uploadUrl: data.uploadUrl ?? null,
+    muxConfigured: !!data.muxConfigured,
+  };
+}
+
+/** Upload a file straight to the video host (Mux) with progress. */
+export function uploadFileToHost(
+  uploadUrl: string,
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", uploadUrl, true);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Upload failed: ${xhr.status}`));
+    xhr.onerror = () => reject(new Error("Upload failed"));
+    xhr.send(file);
+  });
+}
+
+/** Toggle like on a video. */
+export async function likeVideo(id: string): Promise<{ liked: boolean; likesCount: number }> {
+  const data = (await apiFetch(`/videos/${encodeURIComponent(id)}/like`, { method: "POST" })) as {
+    liked?: boolean;
+    likesCount?: number;
+  };
+  return { liked: !!data.liked, likesCount: Number(data.likesCount ?? 0) };
+}
+
+/** Comments for a video. */
+export async function getVideoComments(id: string): Promise<KliqVideoComment[]> {
+  const data = await apiFetch(`/videos/${encodeURIComponent(id)}/comments`);
+  const list: unknown[] = Array.isArray(data) ? data : [];
+  return list.map((c) => adaptVideoComment(c as Dict));
+}
+
+/** Add a comment to a video. */
+export async function addVideoComment(id: string, text: string): Promise<KliqVideoComment> {
+  return adaptVideoComment(
+    (await apiFetch(`/videos/${encodeURIComponent(id)}/comments`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    })) as Dict,
+  );
+}
+
+/** Toggle subscribe to a channel. */
+export async function subscribeChannel(
+  username: string,
+): Promise<{ subscribed: boolean; subscriberCount: number }> {
+  const data = (await apiFetch(`/channels/${encodeURIComponent(username)}/subscribe`, {
+    method: "POST",
+  })) as { subscribed?: boolean; subscriberCount?: number };
+  return { subscribed: !!data.subscribed, subscriberCount: Number(data.subscriberCount ?? 0) };
+}
+
 /** Comments for a post, mapped to `KliqComment`. */
 export async function getComments(postId: string): Promise<KliqComment[]> {
   const rows = await client.entities.comment.list({ post_id: postId });
@@ -268,6 +365,14 @@ export const kliqApi = {
   getCommunities,
   toggleCommunityJoin,
   getCommunityPosts,
+  getVideos,
+  getVideo,
+  createVideo,
+  uploadFileToHost,
+  likeVideo,
+  getVideoComments,
+  addVideoComment,
+  subscribeChannel,
   getComments,
   addComment,
   followUser,
