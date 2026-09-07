@@ -1,0 +1,11 @@
+{
+  "name": "KLIQ365",
+  "legalName": "KLIQ365",
+  "officialUrl": "https://kliq365.com",
+  "officialHosts": ["kliq365.com", "www.kliq365.com"],
+  "verifyUrl": "https://kliq365.com/official",
+  "reportPhishing": "mailto:privacy@kliq365.com",
+  "privacy": "mailto:privacy@kliq365.com",
+  "securityTxt": "https://kliq365.com/.well-known/security.txt",
+  "note": "Any other website, app, or domain claiming to be KLIQ365 is unauthorized. Always verify at https://kliq365.com/official"
+}

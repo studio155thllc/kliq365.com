@@ -2,7 +2,6 @@
  * Creator Studio - Creator hub (v p kliq365 features)
  * Analytics, monetization, collections, authentic engagement
  */
-import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -19,7 +18,9 @@ import {
   Zap,
   Heart,
   Radio,
+  Bot,
 } from 'lucide-react';
+import MascotMediaImporter from '@/components/MascotMediaImporter';
 
 const STUDIO_SECTIONS = [
   {
@@ -28,18 +29,19 @@ const STUDIO_SECTIONS = [
     items: [
       { icon: Video, label: 'KliqTube Hub', path: '/kliqtube', desc: 'Upload and manage videos' },
       { icon: Music, label: 'Music', path: '/studio/music', desc: 'Audio collections' },
-      { icon: Radio, label: 'Kliq Radio', path: '/radio', desc: 'Personalized stations — AI-style discovery (MVP)' },
+      { icon: Radio, label: 'Kliq Radio', path: '/radio', desc: 'Personalized stations' },
       { icon: Image, label: 'Art & Photography', path: '/collections', desc: 'Curate your work' },
       { icon: BookOpen, label: 'My Collections', path: '/collections', desc: 'Saved videos, music, art' },
     ],
   },
   {
     id: 'analytics',
-    title: 'Analytics & Insights',
+    title: 'Analytics & CRM',
     items: [
-      { icon: BarChart3, label: 'Performance', path: '/studio/analytics', desc: 'Authentic engagement metrics' },
-      { icon: TrendingUp, label: 'Revenue', path: '/studio/revenue', desc: 'Earnings and payouts' },
-      { icon: Users, label: 'Audience', path: '/studio/audience', desc: 'Community insights' },
+      { icon: BarChart3, label: 'Performance', path: '/studio/analytics', desc: 'Posts, likes, engagement' },
+      { icon: Users, label: 'Audience', path: '/studio/audience', desc: 'Followers & reach' },
+      { icon: Heart, label: 'Creator CRM', path: '/studio/crm', desc: 'Top fans & supporters' },
+      { icon: TrendingUp, label: 'Revenue', path: '/studio/revenue', desc: 'Live gifts & earnings' },
     ],
   },
   {
@@ -47,26 +49,27 @@ const STUDIO_SECTIONS = [
     title: 'Monetization',
     items: [
       { icon: DollarSign, label: 'Affiliate Links', path: '/studio/affiliate', desc: 'Product recommendations' },
-      { icon: Heart, label: 'Support & Tips', path: '/studio/support', desc: 'Creator support' },
+      { icon: Heart, label: 'Support & Tips', path: '/studio/support', desc: 'Gift-backed support' },
     ],
   },
   {
     id: 'tools',
     title: 'Tools & Settings',
     items: [
+      { icon: Bot, label: 'AI creator tools', path: '/studio/ai', desc: 'Captions, hashtags, bio' },
       { icon: Shield, label: 'Privacy', path: '/privacy', desc: 'Data and privacy' },
-      { icon: Zap, label: 'Ad Center', path: '/studio/ad-center', desc: 'Advertising tools' },
+      { icon: Zap, label: 'Ad Center', path: '/studio/ad-center', desc: 'Ethical promotions' },
     ],
   },
 ];
 
-export default function StudioPage() {
+export default function StudioPage({ embedded = false }) {
   const navigate = useNavigate();
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-white font-['Outfit',sans-serif]">
+    <div className={embedded ? 'text-white font-[\'Outfit\',sans-serif]' : 'min-h-screen bg-[#0a0a0f] text-white font-[\'Outfit\',sans-serif]'}>
       <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-      {/* Header */}
+      {!embedded && (
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0a0a0f]/95 backdrop-blur-xl">
         <div className="max-w-5xl mx-auto px-4 py-5">
           <div className="flex items-center justify-between">
@@ -95,6 +98,7 @@ export default function StudioPage() {
           </div>
         </div>
       </header>
+      )}
 
       <main className="max-w-5xl mx-auto px-4 py-8">
         <div className="space-y-10">
@@ -122,6 +126,11 @@ export default function StudioPage() {
               </div>
             </section>
           ))}
+        </div>
+
+        <div className="mt-10">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-gray-400 mb-4">Brand mascot</h2>
+          <MascotMediaImporter dark />
         </div>
 
         {/* Premium badge */}

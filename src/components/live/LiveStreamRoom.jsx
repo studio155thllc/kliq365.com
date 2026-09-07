@@ -14,6 +14,7 @@ import {
   setCallMediaSessionMetadata,
   clearCallMediaSessionMetadata,
 } from '@/lib/realtimeMediaHelpers';
+import LiveGiftPanel from '@/components/live/LiveGiftPanel';
 
 function RemoteVideoPlayer({ user }) {
   const containerRef = useRef(null);
@@ -40,7 +41,8 @@ export default function LiveStreamRoom() {
   const [remoteUsers, setRemoteUsers] = useState([]);
   const [isHost, setIsHost] = useState(false);
   const [token, setToken] = useState(null);
-  const [appId, setAppId] = useState(null);
+  const [appId, setAppId] = useState(() => import.meta.env.VITE_AGORA_APP_ID || null);
+  const [joinError, setJoinError] = useState('');
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState('');
   const localPlayerRef = useRef(null);
@@ -65,9 +67,9 @@ export default function LiveStreamRoom() {
           `/api/agora/token?channel=${encodeURIComponent(channelName)}&uid=${user?.id?.replace(/\D/g, '').slice(0, 9) || Date.now() % 100000}&role=subscriber`
         );
         const data = await res.json();
-        if (mounted && data.token) {
-          setToken(data.token);
+        if (mounted && data.appId) {
           setAppId(data.appId);
+          if (data.token) setToken(data.token);
         }
       } catch (e) {
         console.warn('Agora token fetch failed:', e);
@@ -78,7 +80,11 @@ export default function LiveStreamRoom() {
   }, [channelName, user?.id]);
 
   const joinChannel = async (asHost = false) => {
-    if (!token || !appId) return;
+    if (!appId) {
+      setJoinError('Live video is not configured. Add Agora keys in Vercel (AGORA_APP_ID / AGORA_APP_CERTIFICATE).');
+      return;
+    }
+    setJoinError('');
     try {
       if (!agoraRef.current.AgoraRTC) {
         const AgoraRTC = await loadAgoraRtc();
@@ -93,9 +99,7 @@ export default function LiveStreamRoom() {
         `/api/agora/token?channel=${encodeURIComponent(channelName)}&uid=${(user?.id || '').replace(/\D/g, '').slice(0, 9) || Date.now() % 100000}&role=${asHost ? 'publisher' : 'subscriber'}`
       );
       const data = await res.json();
-      if (!data.token) throw new Error('No token');
-
-      await client.join(data.appId, channelName, data.token, data.uid);
+      await client.join(data.appId, channelName, data.token || null, data.uid);
 
       if (asHost) {
         await client.setClientRole('host');
@@ -117,6 +121,12 @@ export default function LiveStreamRoom() {
       });
     } catch (err) {
       console.error('Join failed:', err);
+      const msg = err?.message || String(err);
+      if (/application not found|invalid.*app/i.test(msg)) {
+        setJoinError('Live service App ID is invalid. Check AGORA_APP_ID in your deployment settings.');
+      } else {
+        setJoinError(msg || 'Could not join live stream. Allow camera/mic and try again.');
+      }
     }
   };
 
@@ -235,20 +245,25 @@ export default function LiveStreamRoom() {
               <div className="flex gap-3 justify-center">
                 <Button
                   onClick={() => joinChannel(false)}
-                  disabled={!token}
+                  disabled={!appId}
                   className="bg-indigo-600 hover:bg-indigo-700"
                 >
                   Watch
                 </Button>
                 <Button
                   onClick={() => joinChannel(true)}
-                  disabled={!token}
+                  disabled={!appId}
                   className="bg-red-600 hover:bg-red-700"
                 >
                   Go Live
                 </Button>
               </div>
-              {!token && (
+              {joinError && (
+                <p className="text-sm text-red-400 max-w-xs" role="alert">
+                  {joinError}
+                </p>
+              )}
+              {!appId && !joinError && (
                 <p className="text-sm text-amber-400">
                   Configure AGORA_APP_ID and AGORA_APP_CERTIFICATE for streaming
                 </p>
@@ -325,6 +340,25 @@ export default function LiveStreamRoom() {
               </div>
             ))}
           </div>
+          {joined && !isHost && user?.id && user.id !== 'guest' && (
+            <div className="p-3 border-t border-white/10">
+              <LiveGiftPanel
+                toUsername={decodeURIComponent(String(channelName || '')).replace(/^@/, '')}
+                channel={String(channelName || '')}
+                onSent={(gift) => {
+                  if (!gift) return;
+                  setChatMessages((prev) => [
+                    ...prev,
+                    {
+                      id: `gift-${gift.id}`,
+                      user: 'Gift',
+                      text: `${gift.emoji} ${gift.name} from @${gift.fromUsername}`,
+                    },
+                  ]);
+                }}
+              />
+            </div>
+          )}
           {joined && (
             <div className="p-3 border-t border-white/10 flex gap-2">
               <input

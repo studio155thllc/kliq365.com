@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import SEOEnhanced from '../components/SEOEnhanced';
+import ShowcaseMascotHero from '@/components/ShowcaseMascotHero';
 
-// Use mascot SVG (always in public); PNG fallbacks if added later
+// Use mascot PNG as still fallback; hero plays the dragon video once (no loop).
 const LOGO_URL = '/kliq365_logo.png';
 const MASCOT_LOGO = '/kliq365_mascot.png';
 
@@ -69,7 +70,7 @@ export default function Showcase() {
                 name: 'Which features are included?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'KLIQ365 includes short-form video, live streaming, messaging, social marketplace, gaming, creator tools, and monetization features.',
+                  text: 'KLIQ365 includes short-form video, live streaming, messaging, marketplace, gaming, and creator profile tools — with more shipping over time.',
                 },
               },
             ],
@@ -90,9 +91,9 @@ export default function Showcase() {
         @keyframes dragon-move { 0%, 100% { transform: translateX(0) translateY(0) rotate(0deg); } 25% { transform: translateX(5px) translateY(-3px) rotate(2deg); } 50% { transform: translateX(0) translateY(-5px) rotate(0deg); } 75% { transform: translateX(-5px) translateY(-3px) rotate(-2deg); } }
         .animate-float { animation: float 4s ease-in-out infinite; }
         .animate-bounce { animation: bounce 2s ease-in-out infinite; }
-        .animate-wiggle { animation: wiggle 3s ease-in-out infinite; }
+        .animate-wiggle { animation: wiggle 3s ease-in-out 1 both; }
         .animate-spin-slow { animation: spin-slow 8s linear infinite; }
-        .animate-dragon-move { animation: dragon-move 4s ease-in-out infinite; }
+        .animate-dragon-move { animation: dragon-move 4s ease-in-out 1 both; }
         .showcase-nav-link { color: #cbd5e1; text-decoration: none; font-weight: 500; transition: color 0.3s; }
         .showcase-nav-link:hover { color: #fff; }
         .showcase-btn { border-radius: 12px; cursor: pointer; text-decoration: none; display: inline-block; border: none; }
@@ -132,7 +133,7 @@ export default function Showcase() {
         .showcase-footer-links { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
         @media (max-width: 768px) {
           .showcase-nav, .showcase-header-actions { display: none !important; }
-          .showcase-hero-mascot { width: 160px !important; height: 160px !important; }
+          .showcase-hero-mascot { width: min(72vw, 280px) !important; height: auto !important; }
           .showcase-phone { width: 320px !important; height: 693px !important; border-radius: 40px !important; }
         }
       `,
@@ -190,25 +191,7 @@ export default function Showcase() {
 
       {/* Hero Section */}
       <section className="showcase-hero">
-        <img
-          src={MASCOT_LOGO}
-          alt="KLIQ365 mascot — friendly dragon character"
-          width={220}
-          height={220}
-          loading="eager"
-          fetchPriority="high"
-          decoding="async"
-          className="animate-bounce animate-dragon-move showcase-hero-mascot"
-          style={{
-            width: '220px',
-            height: '220px',
-            marginBottom: '1.5rem',
-            filter: 'drop-shadow(0 20px 40px rgba(110,231,183,0.3))',
-            objectFit: 'cover',
-            borderRadius: '50%',
-            overflow: 'hidden',
-          }}
-        />
+        <ShowcaseMascotHero />
         <div
           style={{
             display: 'inline-flex',
@@ -249,8 +232,9 @@ export default function Showcase() {
             lineHeight: 1.7,
           }}
         >
-          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, creator tools, and
-          monetization together in one powerful social network. Built for creators, communities, and brands.
+          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, and creator tools
+          together in one social network. Built for creators, communities, and brands — shipping what works today,
+          growing the rest with you.
         </p>
         <p style={{ color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 1.25rem', lineHeight: 1.7 }}>
           Your KLIQ365 profile is your social home: one place for posts, videos, live streams, marketplace content,
@@ -430,37 +414,37 @@ export default function Showcase() {
               icon: '📹',
               gradient: 'linear-gradient(135deg, #ef4444, #ec4899)',
               title: 'Live Streaming',
-              desc: 'Go live in HD with real-time gifts, multi-guest support, and beauty filters.',
+              desc: 'Go live and share with your audience. Multi-guest rooms and gifts are expanding.',
             },
             {
               icon: '🎬',
               gradient: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
               title: 'Immersive Reels',
-              desc: 'Create viral short-form videos with trending sounds and AR effects.',
+              desc: 'Post and watch short-form video clips in Reels.',
             },
             {
               icon: '💬',
               gradient: 'linear-gradient(135deg, #67e8f9, #4f7cff)',
-              title: 'Smart Messaging',
-              desc: 'End-to-end encrypted chats, video calls, and AI translation.',
+              title: 'Messaging',
+              desc: 'Private DMs that sync across your devices, plus video calls.',
             },
             {
               icon: '🛍️',
               gradient: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
               title: 'Marketplace',
-              desc: 'Buy, sell, and discover products with secure payments.',
+              desc: 'Browse and list products — payments deepen as we grow.',
             },
             {
               icon: '🎮',
               gradient: 'linear-gradient(135deg, #f59e0b, #ef4444)',
               title: 'Gaming Hub',
-              desc: 'Play chess, poker, puzzles and more with friends.',
+              desc: 'Play chess and more with friends on the platform.',
             },
             {
               icon: '📊',
               gradient: 'linear-gradient(135deg, #8b5cf6, #6ee7b7)',
               title: 'Creator Tools',
-              desc: 'Advanced analytics, monetization, and AI content assistant.',
+              desc: 'Profile, analytics surfaces, and studio tools for growing your presence.',
             },
           ].map((feature, i) => (
             <div
@@ -610,9 +594,9 @@ export default function Showcase() {
             <div>Bigo</div>
           </div>
           {[
-            ['Live + Gifts', '✓', 'Limited', '✓', '✗', '✓', '✓'],
-            ['Live Gifts', '✓', 'Limited', '✓', 'Limited', '✗', '✓'],
-            ['Short Video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
+            ['Live streaming', '✓', 'Limited', '✓', '✗', '✓', '✓'],
+            ['Live gifts', '✓', 'Limited', '✓', 'Limited', '✗', '✓'],
+            ['Short video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
             ['Stories', '✓', '✓', '✗', '✓', '✓', '✗'],
             ['Marketplace', '✓', 'Limited', '✓', '✓', '✗', '✗'],
             ['Jobs Board', '✓', '✗', '✗', '✓', '✗', '✗'],

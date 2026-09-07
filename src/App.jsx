@@ -1,27 +1,39 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useState, useEffect, Suspense } from 'react';
+import { useLocation, Navigate } from 'react-router-dom';
 import { useSyncStore } from './store/syncStore';
-import { prefetchAgoraRtc, scheduleAgoraWarmup } from '@/lib/agoraLazy';
+import { prefetchAgoraRtc } from '@/lib/agoraLazy';
+import { markSessionReady } from '@/lib/markSessionReady';
+import { lazyWithRetry as lazy } from '@/lib/lazyWithRetry';
+import {
+  COMPARISON_LANDING_SLUGS,
+  FEATURE_LANDING_SLUGS,
+  LEGAL_PATHS,
+  isAuthRequiredProductPath,
+} from '../shared/spaRouteRegistry.js';
+import { getAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
+
+/** Public profile pages can be viewed without an account (share links). */
+function isPublicProfilePath(pathname) {
+  return /^\/user\/[^/]+\/?$/.test(pathname || '');
+}
 
 const DesktopApp = lazy(() => import('./components/DesktopApp'));
 const MobileApp = lazy(() => import('./components/MobileApp'));
 const Showcase = lazy(() => import('./pages/Showcase'));
 const Login = lazy(() => import('./pages/Login'));
 const Register = lazy(() => import('./pages/Register'));
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const AdminExport = lazy(() => import('./pages/AdminExport'));
 const AdminAgents = lazy(() => import('./pages/AdminAgents'));
 const LiveStreamRoom = lazy(() => import('./components/live/LiveStreamRoom'));
 const GroupRoom = lazy(() => import('./components/groups/GroupRoom'));
 const ChessGame = lazy(() => import('./components/games/ChessGame'));
-const GamesHub = lazy(() => import('./pages/GamesHub'));
-const KliqTubePage = lazy(() => import('./pages/KliqTubePage'));
-const StudioPage = lazy(() => import('./pages/StudioPage'));
+const GamePlayPage = lazy(() => import('./pages/games/GamePlayPage'));
+const PLAYABLE_GAME_SLUGS = ['poker', 'puzzles', 'fortnite', 'valorant', 'minecraft'];
 const StudioMusicPage = lazy(() => import('./pages/StudioMusicPage'));
-const KliqRadioPage = lazy(() => import('./pages/KliqRadioPage'));
 const StudioSectionPage = lazy(() => import('./pages/StudioSectionPage'));
-const CollectionsPage = lazy(() => import('./pages/CollectionsPage'));
-const KliqProPage = lazy(() => import('./pages/KliqProPage'));
-const DatingPage = lazy(() => import('./pages/DatingPage'));
 const VideoCallRoom = lazy(() => import('./components/video/VideoCallRoom.jsx'));
 const StartCallPage = lazy(() => import('./pages/StartCallPage'));
 const LegalPage = lazy(() => import('./pages/LegalPage'));
@@ -33,22 +45,20 @@ const FeatureLandingPage = lazy(() => import('./pages/FeatureLandingPage'));
 const ComparisonLandingPage = lazy(() => import('./pages/ComparisonLandingPage'));
 const BlogIndexPage = lazy(() => import('./pages/BlogIndexPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
+const OfficialBrandPage = lazy(() => import('./pages/OfficialBrandPage'));
+const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
+const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
+const KliqStoriesPage = lazy(() => import('./kliq365/KliqStoriesPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
-const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
-const AUTH_TOKEN_KEY = 'auth_token';
 
-/** True when this device has a real session — not the default guest placeholder (id "guest" is still truthy). */
+/**
+ * True when this device has a JWT (remembered localStorage or session-only).
+ * Password is required after logout.
+ */
 function hasPersistedRealSession() {
   try {
-    if (typeof localStorage === 'undefined') return false;
-    if (localStorage.getItem(AUTH_TOKEN_KEY)) return true;
-    const raw = localStorage.getItem(SYNC_STORAGE_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    const id = parsed?.state?.user?.id;
-    if (!id || id === 'guest') return false;
-    return true;
+    return !!getAuthToken();
   } catch (_) {
     return false;
   }
@@ -78,23 +88,42 @@ function App() {
   });
   const [hasEntered, setHasEntered] = useState(() => {
     if (typeof window === 'undefined') return false;
-    return localStorage.getItem(ENTERED_KEY) === 'true';
+    // Only a real JWT unlocks the product app — marketing Showcase is for everyone else.
+    return hasPersistedRealSession();
   });
-  const syncWithServer = useSyncStore((state) => state.syncWithServer);
 
-  // Migration: returning users (auth token or non-guest persisted user) skip Showcase.
-  // Default Zustand user has id "guest" — must NOT auto-enter or new visitors skip onboarding.
-  // Skip on /showcase so logout → /showcase always shows the landing page
+  // Re-check when the route OR session identity changes (e.g. hydrate 401 → guest).
+  const sessionUserId = useSyncStore((s) => s.user?.id);
+
+  // Showcase = ads / onboarding only. Accounts with a JWT never stay on marketing.
+  // Guests who soft-gated into the app previously get cleared back to Showcase.
   useEffect(() => {
-    if (hasEntered) return;
-    if (location.pathname === '/showcase') return;
-    if (hasPersistedRealSession()) {
-      localStorage.setItem(ENTERED_KEY, 'true');
+    const authed = hasPersistedRealSession();
+    if (authed) {
+      try {
+        localStorage.setItem(ENTERED_KEY, 'true');
+      } catch (_) {
+        /* ignore */
+      }
       setHasEntered(true);
+      markSessionReady();
+      return;
     }
-  }, [hasEntered, location.pathname]);
+    try {
+      localStorage.removeItem(ENTERED_KEY);
+    } catch (_) {
+      /* ignore */
+    }
+    setHasEntered(false);
+  }, [location.pathname, sessionUserId]);
 
-  // Near live/call/group video — fetch Agora immediately (Meta-style “warm path”).
+  // Drop seed/community identities left in sync storage without a JWT.
+  useEffect(() => {
+    const ensure = useSyncStore.getState().ensureSessionIntegrity;
+    if (typeof ensure === 'function') ensure();
+  }, []);
+
+  // Load Agora only on live/call/group video routes — never on home (saves ~390KB JS).
   useEffect(() => {
     const path = location.pathname || '';
     if (
@@ -105,11 +134,6 @@ function App() {
       prefetchAgoraRtc();
     }
   }, [location.pathname]);
-
-  // Everyone else: warm RTC SDK after idle so joining later is fast without blocking first paint.
-  useEffect(() => {
-    return scheduleAgoraWarmup({ timeoutMs: 8000 });
-  }, []);
 
   useEffect(() => {
     let resizeTimeout;
@@ -130,40 +154,22 @@ function App() {
     };
     checkMobile();
     window.addEventListener('resize', checkMobile);
+    // Auth hydrate only — feed/users come from RemoteDataBridge (React Query, deduped).
     const hydrate = useSyncStore.getState().hydrateSessionFromToken;
-    Promise.resolve(typeof hydrate === 'function' ? hydrate() : null).finally(() => {
-      syncWithServer();
-    });
-
-    const SYNC_MS_VISIBLE = 30000;
-    const SYNC_MS_HIDDEN = 120000;
-    let syncTimer = null;
-
-    const scheduleSync = () => {
-      const ms = document.hidden ? SYNC_MS_HIDDEN : SYNC_MS_VISIBLE;
-      if (syncTimer) clearInterval(syncTimer);
-      syncTimer = setInterval(syncWithServer, ms);
-    };
-
-    scheduleSync();
-
-    const onVisibility = () => {
-      scheduleSync();
-      if (!document.hidden) syncWithServer();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
+    if (typeof hydrate === 'function') {
+      Promise.resolve(hydrate()).catch(() => {});
+    }
 
     return () => {
       clearTimeout(resizeTimeout);
       window.removeEventListener('resize', checkMobile);
-      if (syncTimer) clearInterval(syncTimer);
-      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [syncWithServer]);
+  }, []);
 
   const onEnterApp = () => {
     localStorage.setItem(ENTERED_KEY, 'true');
     setHasEntered(true);
+    markSessionReady();
   };
 
   const forceShowcase = typeof window !== 'undefined' && (
@@ -177,24 +183,9 @@ function App() {
     </div>
   );
 
-  const featureSlugs = new Set([
-    'live-streaming-platform',
-    'short-form-video-platform',
-    'social-media-marketplace',
-    'creator-tools',
-    'social-gaming-platform',
-    'community-platform',
-    'messaging-platform',
-    'creator-monetization-platform',
-  ]);
+  const featureSlugs = new Set(FEATURE_LANDING_SLUGS);
 
-  const comparisonSlugs = new Set([
-    'instagram-alternative',
-    'tiktok-alternative',
-    'facebook-alternative',
-    'snapchat-alternative',
-    'bigo-live-alternative',
-  ]);
+  const comparisonSlugs = new Set(COMPARISON_LANDING_SLUGS);
 
   // Add key prop to Suspense boundaries so React properly tracks route changes
   // This prevents removeChild errors when switching routes during animations
@@ -212,6 +203,20 @@ function App() {
       </Suspense>
     );
   }
+  if (location.pathname === '/forgot-password') {
+    return (
+      <Suspense key="forgot-password" fallback={<PageFallback />}>
+        <ForgotPassword />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/reset-password') {
+    return (
+      <Suspense key="reset-password" fallback={<PageFallback />}>
+        <ResetPassword />
+      </Suspense>
+    );
+  }
   if (location.pathname === '/admin/export' && hasEntered) {
     return (
       <Suspense key="admin-export" fallback={<PageFallback />}>
@@ -223,6 +228,34 @@ function App() {
     return (
       <Suspense key="admin-agents" fallback={<PageFallback />}>
         <AdminAgents />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/admin/security' && hasEntered) {
+    return (
+      <Suspense key="admin-security" fallback={<PageFallback />}>
+        <AdminSecurityCenter />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/kliq-stories') {
+    return (
+      <Suspense key="kliq-stories" fallback={<PageFallback />}>
+        <KliqStoriesPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/trust') {
+    return (
+      <Suspense key="trust" fallback={<PageFallback />}>
+        <TrustCenterPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/official' || location.pathname === '/verify') {
+    return (
+      <Suspense key="official" fallback={<PageFallback />}>
+        <OfficialBrandPage />
       </Suspense>
     );
   }
@@ -284,7 +317,7 @@ function App() {
       </Suspense>
     );
   }
-  const legalPaths = ['/privacy', '/consumer-health-privacy', '/terms', '/community', '/help', '/careers', '/advertising', '/ad-choices', '/cookies', '/copyright', '/more'];
+  const legalPaths = LEGAL_PATHS;
   if (legalPaths.includes(location.pathname)) {
     const slug = location.pathname.replace(/^\//, '');
     return (
@@ -307,31 +340,19 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname === '/games' && hasEntered) {
+  if (location.pathname === '/games/chess' || location.pathname.startsWith('/games/chess/')) {
     return (
-      <Suspense key="games" fallback={<PageFallback />}>
-        <GamesHub />
+      <Suspense key="chess" fallback={<PageFallback />}>
+        <ChessGame />
       </Suspense>
     );
   }
-  if (location.pathname === '/kliqtube' && hasEntered) {
+  const gameSlugMatch = location.pathname.match(/^\/games\/([^/]+)\/?$/);
+  if (gameSlugMatch && PLAYABLE_GAME_SLUGS.includes(gameSlugMatch[1].toLowerCase())) {
+    const slug = gameSlugMatch[1].toLowerCase();
     return (
-      <Suspense key="kliqtube" fallback={<PageFallback />}>
-        <KliqTubePage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/studio' && hasEntered) {
-    return (
-      <Suspense key="studio" fallback={<PageFallback />}>
-        <StudioPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/radio' && hasEntered) {
-    return (
-      <Suspense key="kliq-radio" fallback={<PageFallback />}>
-        <KliqRadioPage />
+      <Suspense key={`game-${slug}`} fallback={<PageFallback />}>
+        <GamePlayPage slug={slug} />
       </Suspense>
     );
   }
@@ -349,35 +370,6 @@ function App() {
       </Suspense>
     );
   }
-  if (location.pathname === '/collections' && hasEntered) {
-    return (
-      <Suspense key="collections" fallback={<PageFallback />}>
-        <CollectionsPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/kliq-pro' && hasEntered) {
-    return (
-      <Suspense key="kliq-pro" fallback={<PageFallback />}>
-        <KliqProPage />
-      </Suspense>
-    );
-  }
-  if (location.pathname === '/dating' && hasEntered) {
-    return (
-      <Suspense key="dating" fallback={<PageFallback />}>
-        <DatingPage />
-      </Suspense>
-    );
-  }
-  // Allow chess to be played even before full app entry
-  if (location.pathname.startsWith('/games/chess')) {
-    return (
-      <Suspense key="chess" fallback={<PageFallback />}>
-        <ChessGame />
-      </Suspense>
-    );
-  }
   if (location.pathname === '/call/start' && hasEntered) {
     return (
       <Suspense key="call-start" fallback={<PageFallback />}>
@@ -392,21 +384,34 @@ function App() {
       </Suspense>
     );
   }
-  // Dedicated /showcase route – always shows the Showcase page only
-  if (location.pathname === '/showcase') {
+  // Showcase is advertisement + onboarding only.
+  // Signed-in accounts are sent into the product app; guests see marketing.
+  if (location.pathname === '/showcase' || forceShowcase) {
+    if (hasEntered || hasPersistedRealSession()) {
+      return <Navigate to="/" replace />;
+    }
     return (
       <Suspense key="showcase" fallback={<PageFallback />}>
         <Showcase />
       </Suspense>
     );
   }
-  // Unregistered users: show Showcase first; Get Started → /register
-  if (forceShowcase || !hasEntered) {
-    return (
-      <Suspense key="showcase-fallback" fallback={<PageFallback />}>
-        <Showcase />
-      </Suspense>
-    );
+
+  // No account yet: home and unknown marketing paths → Showcase.
+  // Product deep links → login (with return URL). Public /user/:id stays viewable.
+  if (!hasEntered && !hasPersistedRealSession()) {
+    if (isPublicProfilePath(location.pathname)) {
+      // fall through to Desktop/Mobile for public profile viewing
+    } else if (isAuthRequiredProductPath(location.pathname)) {
+      const next = `${location.pathname}${location.search || ''}`;
+      return <Navigate to={authPathWithNext(next)} replace />;
+    } else {
+      return (
+        <Suspense key="showcase-marketing" fallback={<PageFallback />}>
+          <Showcase />
+        </Suspense>
+      );
+    }
   }
 
   // Use a stable key based on mobile/desktop to ensure proper unmounting

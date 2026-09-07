@@ -23,8 +23,37 @@ if (envPortBeforeDotenv !== undefined) process.env.PORT = envPortBeforeDotenv;
 const prisma = require('./prismaClient');
 const mongo = require('./db/mongo');
 const { createLimiters } = require('./lib/rateLimits');
-const { connectRedis, getRedis, cacheGet, cacheSet, invalidateUsersListCache, USERS_LIST_CACHE_KEY } = require('./lib/redis');
+const {
+  connectRedis,
+  getRedis,
+  cacheGet,
+  cacheSet,
+  invalidateUsersListCache,
+  invalidateFeedCache,
+  getFeedCacheGen,
+  feedPageCacheKey,
+  feedCacheTtlSec,
+  USERS_LIST_CACHE_KEY,
+  ping: redisPing,
+} = require('./lib/redis');
+const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = require('./lib/metrics');
+const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
+const http = require('http');
+const { initRealtime, emitToUser, emitToUsers } = require('./lib/realtime');
+const { optimizeImageFile } = require('./lib/optimizeImage');
+const { sendPasswordResetEmail, sendPasswordChangedEmail, sendPasswordSetupLinkToFounder, sendAdminPasswordCopyToFounder, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
+const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
+const messagesStore = require('./lib/messagesStore');
+const studioAnalytics = require('./lib/studioAnalytics');
+const giftsStore = require('./lib/giftsStore');
+const { registerGamesRoutes } = require('./lib/gamesRoutes');
+const aiAssist = require('./lib/aiAssist');
+const stripeCoins = require('./lib/stripeCoins');
+const { initSentry } = require('./lib/sentry');
+const { installExpressErrorHandler } = require('./lib/rollbar');
+
+initSentry();
 
 const app = express();
 if (process.env.NODE_ENV === 'production') {
@@ -55,15 +84,52 @@ if (
 
 const JWT_SECRET = process.env.JWT_SECRET || DEFAULT_JWT_SECRET;
 
+/** Root SPA origin for CORS + reset links */
+const FRONTEND_URL =
+  process.env.FRONTEND_URL || process.env.VITE_APP_URL || 'http://localhost:3000';
+
 // Create uploads directory
 const uploadsDir = path.join(__dirname, 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Middleware
-app.use(cors({ origin: true }));
-app.use(express.json());
+// Middleware — CORS allowlist (comma-separated CORS_ORIGINS, plus FRONTEND_URL)
+const corsOrigins = [
+  FRONTEND_URL,
+  'https://kliq365.com',
+  'https://www.kliq365.com',
+  ...(String(process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)),
+].filter(Boolean);
+const corsOriginSet = new Set(corsOrigins.map((o) => String(o).replace(/\/$/, '')));
+app.use(
+  cors({
+    origin(origin, cb) {
+      if (!origin) return cb(null, true);
+      const o = origin.replace(/\/$/, '');
+      if (corsOriginSet.has(o) || process.env.NODE_ENV !== 'production') return cb(null, true);
+      return cb(null, false);
+    },
+    credentials: true,
+  })
+);
+
+/** Stripe webhook needs raw body — must run before express.json() */
+app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const sig = req.headers['stripe-signature'];
+    const out = await stripeCoins.handleStripeWebhook(req.body, sig);
+    res.json(out);
+  } catch (err) {
+    console.error('[stripe-webhook]', err.message);
+    res.status(err.status || 400).json({ message: err.message });
+  }
+});
+
+app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 
 // Align with Vercel static headers — config/content-security-policy.txt (mitigates XSS; tighten connect-src if you use a fixed API host).
 try {
@@ -81,9 +147,6 @@ try {
 
 app.use('/uploads', express.static(uploadsDir));
 
-/** Root URL — this process is the API only; the SPA runs on the Vite dev server or static host. */
-const FRONTEND_URL =
-  process.env.FRONTEND_URL || process.env.VITE_APP_URL || 'http://localhost:3000';
 app.get('/', (req, res) => {
   res.type('html').send(
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>KLIQ365 API</title></head>` +
@@ -91,37 +154,164 @@ app.get('/', (req, res) => {
       `<h1 style="font-size:1.25rem">KLIQ365 API</h1>` +
       `<p>This server exposes <code>/api/*</code> only. The web app is not served here.</p>` +
       `<p>Open the app: <a href="${FRONTEND_URL}">${FRONTEND_URL}</a></p>` +
-      `<p>Probe: <a href="/api/health"><code>GET /api/health</code></a></p>` +
+      `<p>Probe: <a href="/api/health"><code>GET /api/health</code></a> · <a href="/api/metrics"><code>GET /api/metrics</code></a></p>` +
       `</body></html>`
   );
 });
 
-let { apiLimiter, authLimiter } = createLimiters(null);
+let { apiLimiter, authLimiter, writeLimiter, uploadLimiter } = createLimiters(null);
+app.use('/api', metricsMiddleware);
 app.use('/api', (req, res, next) => apiLimiter(req, res, next));
 
 function authLimit(req, res, next) {
   return authLimiter(req, res, next);
 }
+function writeLimit(req, res, next) {
+  return writeLimiter(req, res, next);
+}
+function uploadLimit(req, res, next) {
+  return uploadLimiter(req, res, next);
+}
+
+function serializePost(p) {
+  if (!p || typeof p !== 'object') return p;
+  const out = { ...p };
+  if (out._id != null) out._id = String(out._id);
+  return out;
+}
 
 /** Public probe for scripts / load balancers. Must stay before `/api/:entity` wildcards. */
-app.get('/api/health', (req, res) => {
-  res.json({
+app.get('/api/health', async (req, res) => {
+  const [mongoStatus, redisStatus] = await Promise.all([mongo.ping(), redisPing()]);
+  const deep = String(req.query.deep || '') === '1' || String(req.query.deep || '') === 'true';
+  const body = {
     ok: true,
     follow: true,
     redis: !!getRedis(),
+    redis_ok: redisStatus.ok,
+    mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+    // Soft mode: missing Mongo is fine. Deep/strict requires a live ping when configured.
+    mongo_ok: mongoStatus.ok || !mongoStatus.configured,
     region:
       process.env.REGION ||
       process.env.FLY_REGION ||
       process.env.VERCEL_REGION ||
       process.env.AWS_REGION ||
       undefined,
-    mongo: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
+    uptime_sec: metricsSnapshot().uptime_sec,
+    feed_cache_ttl_sec: feedCacheTtlSec(),
+  };
+  const degraded =
+    (mongoStatus.configured && !mongoStatus.ok) || (redisStatus.configured && !redisStatus.ok);
+  body.degraded = degraded;
+  if (deep) {
+    body.mongo_detail = mongoStatus;
+    body.redis_detail = redisStatus;
+    // Scale gate: both Mongo and Redis must be configured and healthy.
+    body.mongo_ok = Boolean(mongoStatus.configured && mongoStatus.ok);
+    body.redis_ok = Boolean(redisStatus.configured && redisStatus.ok);
+    body.ok = body.mongo_ok && body.redis_ok;
+    body.degraded = !body.ok;
+    return res.status(body.ok ? 200 : 503).json(body);
+  }
+  // Default health stays 200 so Atlas DNS blips don't kill the process on Railway.
+  // Use ?strict=1 for probes that require configured deps to be up.
+  const strict =
+    String(req.query.strict || '') === '1' || String(req.query.strict || '') === 'true';
+  if (strict && degraded) {
+    body.ok = false;
+    return res.status(503).json(body);
+  }
+  return res.json(body);
+});
+
+/** Per-instance counters for ops (RSS, cache hits, posts created). */
+app.get('/api/metrics', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    ok: true,
+    ...metricsSnapshot(),
+    redis: !!getRedis(),
+    mongo_configured: !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim()),
   });
 });
 
-/** Agora RTC token — same behavior as `api/agora/token.js` (Vercel). Enables video/call/live when proxied to Express. */
+/**
+ * KliqTrust — Vanta-like compliance readiness scan (SOC 2 / ISO 27001 / HIPAA controls).
+ * Public summary is limited; full scan requires admin auth.
+ */
+app.get('/api/compliance/summary', async (req, res) => {
+  try {
+    const report = await runComplianceScan({
+      origin: process.env.COMPLIANCE_SCAN_ORIGIN || process.env.FRONTEND_URL || 'https://kliq365.com',
+    });
+    res.json({
+      ok: true,
+      product: report.product,
+      disclaimer: report.disclaimer,
+      scannedAt: report.scannedAt,
+      frameworks: report.frameworks.map((f) => ({
+        id: f.framework.id,
+        name: f.framework.name,
+        readinessPercent: f.readinessPercent,
+        counts: f.counts,
+      })),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
+  }
+});
+
+app.get(
+  '/api/compliance/scan',
+  (req, res, next) => {
+    // Production requires a real admin session (role lives on the user doc, not JWT claims).
+    if (!isProduction) return next();
+    return authMiddleware(req, res, next);
+  },
+  (req, res, next) => {
+    if (!isProduction) return next();
+    return requireAdmin(req, res, next);
+  },
+  async (req, res) => {
+    try {
+      const isAdmin = req.user?.role === 'admin';
+      const report = await runComplianceScan({
+        origin: String(
+          req.query.origin ||
+            process.env.COMPLIANCE_SCAN_ORIGIN ||
+            process.env.FRONTEND_URL ||
+            'https://kliq365.com',
+        ),
+      });
+      try {
+        const col = await mongo.getCollection('compliance_scans');
+        if (col) {
+          await col.insertOne({
+            ...report,
+            savedAt: new Date().toISOString(),
+            actor: isAdmin ? 'admin' : 'local',
+          });
+        }
+      } catch (_) {
+        /* optional */
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(report);
+    } catch (err) {
+      res.status(500).json({ ok: false, message: err?.message || 'Scan failed' });
+    }
+  },
+);
+
+/** Agora RTC token — requires auth in production unless AGORA_TOKEN_PUBLIC=true (dev only). */
 const AGORA_TOKEN_EXPIRE_SEC = 3600;
-app.get('/api/agora/token', (req, res) => {
+app.get('/api/agora/token', authLimit, (req, res, next) => {
+  const allowPublic =
+    process.env.AGORA_TOKEN_PUBLIC === 'true' || process.env.NODE_ENV !== 'production';
+  if (allowPublic) return next();
+  return authMiddleware(req, res, next);
+}, (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   const appId = process.env.AGORA_APP_ID;
   const appCertificate = process.env.AGORA_APP_CERTIFICATE;
@@ -185,6 +375,9 @@ const db = {
   users: [],
   posts: [],
   comments: [],
+  likes: [],
+  stories: [],
+  storyViews: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -216,13 +409,49 @@ function isValidProfilePhotoUrl(avatar) {
   }
 }
 
+/** Strong password rules — keep aligned with src/lib/passwordStrength.js */
+function validatePasswordStrength(password) {
+  const p = String(password || '');
+  if (p.length < 8) {
+    return { ok: false, message: 'Password must be at least 8 characters' };
+  }
+  if (!/[a-z]/.test(p)) {
+    return { ok: false, message: 'Password must include a lowercase letter' };
+  }
+  if (!/[A-Z]/.test(p)) {
+    return { ok: false, message: 'Password must include an uppercase letter' };
+  }
+  if (!/\d/.test(p)) {
+    return { ok: false, message: 'Password must include a number' };
+  }
+  if (!/[^A-Za-z0-9]/.test(p)) {
+    return { ok: false, message: 'Password must include a symbol (!@#$%…)' };
+  }
+  return { ok: true, message: null };
+}
+
 function normalizeEntityKey(entity) {
   const e = String(entity || '').trim().toLowerCase();
   if (!e) return null;
   if (e === 'user' || e === 'users') return 'users';
+
+  /** Chess CRUD aliases → in-memory collections on `db`. */
+  const chessAliases = {
+    chess: 'chessGames',
+    chessgame: 'chessGames',
+    chessgames: 'chessGames',
+    chessinvite: 'chessInvites',
+    chessinvites: 'chessInvites',
+    chessmessage: 'chessMessages',
+    chessmessages: 'chessMessages',
+  };
+  if (chessAliases[e]) return chessAliases[e];
+
   // Accept both singular and plural in routes: /api/post and /api/posts -> posts
   const singular = e.endsWith('s') ? e.slice(0, -1) : e;
-  return `${singular}s`;
+  const key = `${singular}s`;
+  if (Object.prototype.hasOwnProperty.call(db, key)) return key;
+  return null;
 }
 
 const authMiddleware = async (req, res, next) => {
@@ -251,6 +480,78 @@ const authMiddleware = async (req, res, next) => {
   }
 };
 
+/** Attach user when a Bearer token is present; otherwise continue as guest. */
+const optionalAuthMiddleware = async (req, res, next) => {
+  const token = req.headers.authorization?.replace('Bearer ', '');
+  if (!token) return next();
+  try {
+    const decoded = jwt.verify(token, JWT_SECRET);
+    req.userId = decoded.userId;
+    let user = null;
+    const usersCol = await mongo.getCollection('users');
+    if (usersCol) {
+      user = await usersCol.findOne({ id: decoded.userId });
+    } else if (prisma) {
+      user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    } else {
+      user = db.users.find((u) => u.id === decoded.userId);
+    }
+    if (user) req.user = user;
+  } catch (_) {
+    /* guest */
+  }
+  return next();
+};
+
+async function listFollowingUsernames(followerId) {
+  if (!followerId) return [];
+  const followsCol = await mongo.getCollection('follows');
+  if (followsCol) {
+    const rows = await followsCol.find({ follower_id: followerId }).toArray();
+    return rows.map((r) => String(r.followee_username || '').toLowerCase()).filter(Boolean);
+  }
+  return db.follows
+    .filter((f) => f.follower_id === followerId)
+    .map((f) => String(f.followee_username || '').toLowerCase())
+    .filter(Boolean);
+}
+
+async function listFollowerUserIds(followeeUsername) {
+  const un = String(followeeUsername || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '');
+  if (!un) return [];
+  const followsCol = await mongo.getCollection('follows');
+  if (followsCol) {
+    const rows = await followsCol.find({ followee_username: un }).toArray();
+    return rows.map((r) => r.follower_id).filter(Boolean);
+  }
+  return db.follows
+    .filter((f) => String(f.followee_username || '').toLowerCase() === un)
+    .map((f) => f.follower_id)
+    .filter(Boolean);
+}
+
+/** Lightweight recency-weighted score (~24h half-life). Extend with likes/comments when denormalized. */
+function scorePost(post, now = Date.now()) {
+  const ageMs = now - new Date(post.created_at).getTime();
+  const ageHours = Math.max(0, ageMs / 3_600_000);
+  return Math.exp(-ageHours / 24);
+}
+
+/** Best-effort JWT decode for endpoints that work logged-out and logged-in. Never throws. */
+function getOptionalUserId(req) {
+  try {
+    const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (!token) return null;
+    const decoded = jwt.verify(token, JWT_SECRET);
+    return decoded.userId || null;
+  } catch {
+    return null;
+  }
+}
+
 app.post('/api/auth/register', authLimit, async (req, res) => {
   try {
     // Allow Kliq365 to scale: registration open by default. Set REGISTRATION_OPEN=false to close signups.
@@ -260,6 +561,15 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
 
     const { email, password, name, username, avatar } = req.body;
 
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
+
+    const passwordCheck = validatePasswordStrength(password);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
     if (!isValidProfilePhotoUrl(avatar)) {
       return res.status(400).json({
         message: 'A profile photo is required. Upload a JPEG, PNG, WebP, or GIF before continuing.',
@@ -267,37 +577,51 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
     }
     const avatarUrl = avatar.trim();
 
-    const normUsername = (username || email?.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email?.split('@')[0];
+    const normUsername = String(username || email?.split('@')[0] || '')
+      .trim()
+      .replace(/^@/, '')
+      .replace(/\s/g, '')
+      .toLowerCase() || String(email?.split('@')[0] || '').toLowerCase();
+
+    if (!normUsername || normUsername.length < 3) {
+      return res.status(400).json({ message: 'Username must be at least 3 characters' });
+    }
+    if (!/^[a-z0-9_]+$/.test(normUsername)) {
+      return res.status(400).json({ message: 'Username may only contain letters, numbers, and underscores' });
+    }
+
     const usersCol = await mongo.getCollection('users');
+    const emailNorm = String(email).trim().toLowerCase();
 
     if (usersCol) {
-      const existingByEmail = await usersCol.findOne({ email });
+      const existingByEmail = await usersCol.findOne({ email: emailNorm });
       if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
-      if (normUsername) {
-        const existingByUsername = await usersCol.findOne({ username: normUsername });
-        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
-      }
+      const existingByUsername = await findUserDocByUsername(normUsername);
+      if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
     } else if (prisma) {
-      const existingByEmail = await prisma.user.findUnique({ where: { email } });
+      const existingByEmail = await prisma.user.findUnique({ where: { email: emailNorm } });
       if (existingByEmail) return res.status(400).json({ message: 'User already exists' });
-      if (normUsername) {
-        const existingByUsername = await prisma.user.findUnique({ where: { username: normUsername } });
-        if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
+      const existingByUsername = await findUserDocByUsername(normUsername);
+      if (existingByUsername) return res.status(400).json({ message: 'Username already taken' });
+    } else {
+      if (db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm)) {
+        return res.status(400).json({ message: 'User already exists' });
       }
-    } else if (db.users.find(u => u.email === email)) {
-      return res.status(400).json({ message: 'User already exists' });
+      if (db.users.find((u) => String(u.username || '').toLowerCase() === normUsername)) {
+        return res.status(400).json({ message: 'Username already taken' });
+      }
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
-    const baseName = name || email.split('@')[0];
-    const baseUsername = (username || email.split('@')[0] || '').trim().replace(/^@/, '').replace(/\s/g, '') || email.split('@')[0];
+    const baseName = name || emailNorm.split('@')[0];
+    const baseUsername = normUsername;
 
     let user;
     if (usersCol) {
       const id = crypto.randomUUID();
       user = {
         id,
-        email,
+        email: emailNorm,
         password: hashedPassword,
         name: baseName,
         username: baseUsername,
@@ -308,13 +632,22 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
         verified: false,
         created_at: new Date().toISOString(),
       };
-      await usersCol.insertOne(user);
-      if (!db.users.find(u => u.email === email)) db.users.push({ ...user });
+      try {
+        await usersCol.insertOne(user);
+      } catch (insertErr) {
+        if (insertErr?.code === 11000) {
+          const key = insertErr?.keyPattern || {};
+          const msg = key.username ? 'Username already taken' : 'Email or username already in use';
+          return res.status(400).json({ message: msg });
+        }
+        throw insertErr;
+      }
+      if (!db.users.find((u) => u.email === emailNorm)) db.users.push({ ...user });
     } else if (prisma) {
       try {
         user = await prisma.user.create({
           data: {
-            email,
+            email: emailNorm,
             password: hashedPassword,
             name: baseName,
             username: baseUsername,
@@ -344,7 +677,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
     } else {
       user = {
         id: Date.now().toString(),
-        email,
+        email: emailNorm,
         password: hashedPassword,
         name: baseName,
         username: baseUsername,
@@ -372,15 +705,24 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
 app.post('/api/auth/login', authLimit, async (req, res) => {
   try {
     const { email, password } = req.body;
+    const emailNorm = String(email || '').trim().toLowerCase();
+    if (!emailNorm || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
+    }
 
     let user;
     const usersCol = await mongo.getCollection('users');
     if (usersCol) {
-      user = await usersCol.findOne({ email });
+      user = await usersCol.findOne({ email: emailNorm });
+      if (!user) {
+        user = await usersCol.findOne({
+          email: { $regex: new RegExp(`^${escapeRegex(emailNorm)}$`, 'i') },
+        });
+      }
     } else if (prisma) {
-      user = await prisma.user.findUnique({ where: { email } });
+      user = await prisma.user.findUnique({ where: { email: emailNorm } });
     } else {
-      user = db.users.find(u => u.email === email);
+      user = db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm);
     }
 
     if (!user || !(await bcrypt.compare(password, user.password))) {
@@ -389,6 +731,377 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
     const { password: _, ...out } = user;
     res.json({ token, user: out });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Require authenticated admin (uses loaded user from authMiddleware, not JWT claims). */
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== 'admin') {
+    return res.status(403).json({ message: 'Admin access required' });
+  }
+  return next();
+}
+
+async function findUserDocByEmail(email) {
+  const emailNorm = String(email || '').trim().toLowerCase();
+  if (!emailNorm) return null;
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol) {
+    let user = await usersCol.findOne({ email: emailNorm });
+    if (!user) {
+      user = await usersCol.findOne({
+        email: { $regex: new RegExp(`^${escapeRegex(emailNorm)}$`, 'i') },
+      });
+    }
+    return user;
+  }
+  if (prisma) {
+    try {
+      return await prisma.user.findUnique({ where: { email: emailNorm } });
+    } catch {
+      return null;
+    }
+  }
+  return db.users.find((u) => String(u.email || '').toLowerCase() === emailNorm) || null;
+}
+
+async function updateUserPasswordHash(user, hashedPassword) {
+  const usersCol = await mongo.getCollection('users');
+  if (usersCol && user?._id) {
+    await usersCol.updateOne({ _id: user._id }, { $set: { password: hashedPassword } });
+  } else if (usersCol && user?.id) {
+    await usersCol.updateOne({ id: user.id }, { $set: { password: hashedPassword } });
+  } else if (prisma && user?.id) {
+    await prisma.user.update({ where: { id: user.id }, data: { password: hashedPassword } });
+  }
+  const mem = db.users.find((u) => u.id === user.id || String(u.email || '').toLowerCase() === String(user.email || '').toLowerCase());
+  if (mem) mem.password = hashedPassword;
+}
+
+function hashResetToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
+
+async function storePasswordResetToken(emailNorm, rawToken) {
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour — BSON Date for TTL index
+  const doc = {
+    email: emailNorm,
+    tokenHash,
+    expiresAt,
+    usedAt: null,
+    createdAt: new Date(),
+  };
+  const col = await mongo.getCollection('password_resets');
+  if (col) {
+    await col.deleteMany({ email: emailNorm, usedAt: null });
+    await col.insertOne(doc);
+  } else {
+    if (!Array.isArray(db.passwordResets)) db.passwordResets = [];
+    db.passwordResets = db.passwordResets.filter((r) => !(r.email === emailNorm && !r.usedAt));
+    db.passwordResets.push({ ...doc, expiresAt: expiresAt.toISOString(), createdAt: doc.createdAt.toISOString() });
+  }
+  return doc;
+}
+
+async function consumePasswordResetToken(rawToken) {
+  const tokenHash = hashResetToken(rawToken);
+  const now = Date.now();
+  const col = await mongo.getCollection('password_resets');
+  let row = null;
+  if (col) {
+    row = await col.findOne({ tokenHash, usedAt: null });
+    if (!row) return null;
+    if (new Date(row.expiresAt).getTime() < now) return null;
+    await col.updateOne({ _id: row._id }, { $set: { usedAt: new Date().toISOString() } });
+    return row;
+  }
+  if (!Array.isArray(db.passwordResets)) return null;
+  const idx = db.passwordResets.findIndex((r) => r.tokenHash === tokenHash && !r.usedAt);
+  if (idx === -1) return null;
+  row = db.passwordResets[idx];
+  if (new Date(row.expiresAt).getTime() < now) return null;
+  db.passwordResets[idx] = { ...row, usedAt: new Date().toISOString() };
+  return row;
+}
+
+function buildPasswordResetUrl(rawToken) {
+  const base = String(FRONTEND_URL || 'https://kliq365.com').replace(/\/$/, '');
+  return `${base}/reset-password?token=${encodeURIComponent(rawToken)}`;
+}
+
+/** Issue a self-service password setup link (forgot-password flow). */
+async function issuePasswordSetupForEmail(emailNorm, { copyToFounder = false, targetName = '' } = {}) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  await storePasswordResetToken(emailNorm, rawToken);
+  const resetUrl = buildPasswordResetUrl(rawToken);
+
+  let userMail = { ok: false };
+  try {
+    userMail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
+  } catch (mailErr) {
+    console.error('[password-setup] email error:', mailErr.message);
+    userMail = { ok: false, provider: 'error', resetUrl };
+  }
+
+  let founderMail = null;
+  if (copyToFounder) {
+    try {
+      founderMail = await sendPasswordSetupLinkToFounder({
+        targetEmail: emailNorm,
+        targetName,
+        resetUrl,
+      });
+    } catch (err) {
+      console.warn('[password-setup] founder copy failed:', err.message);
+    }
+  }
+
+  return { resetUrl, userMail, founderMail };
+}
+
+/**
+ * Request a password reset. Always returns a generic success message (no account enumeration).
+ * When Resend/SMTP is missing OR send fails (e.g. unverified EMAIL_FROM domain), returns
+ * resetUrl so users are not locked out. Set PASSWORD_RESET_RETURN_LINK=true to always
+ * include resetUrl even when email succeeds.
+ */
+app.post('/api/auth/forgot-password', authLimit, async (req, res) => {
+  try {
+    const emailNorm = String(req.body?.email || '').trim().toLowerCase();
+    const generic = {
+      message: 'If an account exists for that email, password reset instructions were sent.',
+    };
+    if (!emailNorm) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+
+    const user = await findUserDocByEmail(emailNorm);
+    if (!user) {
+      // Same generic message as success — avoid account enumeration.
+      return res.json(generic);
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    await storePasswordResetToken(emailNorm, rawToken);
+    const resetUrl = buildPasswordResetUrl(rawToken);
+
+    let mail;
+    try {
+      // Retries + Redis/memory outbox until Resend accepts.
+      mail = await sendPasswordResetEmail({ to: emailNorm, resetUrl });
+    } catch (mailErr) {
+      console.error('[password-reset] email pipeline error:', mailErr.message);
+      console.log(`[password-reset] fallback link for ${emailNorm} → ${resetUrl}`);
+      mail = { ok: false, provider: 'error', resetUrl };
+    }
+
+    if (user?.role === 'admin') {
+      try {
+        await sendPasswordSetupLinkToFounder({
+          targetEmail: emailNorm,
+          targetName: user.name || user.full_name || user.username,
+          resetUrl,
+        });
+      } catch (err) {
+        console.warn('[password-reset] founder setup copy failed:', err.message);
+      }
+    }
+
+    const emailSent = mail?.ok === true && (mail?.provider === 'resend' || mail?.queued === true);
+    const sendFailed = mail?.ok === false || mail?.provider === 'error';
+    // Production: never leak reset tokens in JSON when email is configured and working.
+    // Opt-in with PASSWORD_RESET_RETURN_LINK=true (or when no email provider is configured).
+    const returnLink =
+      process.env.NODE_ENV !== 'production' ||
+      process.env.PASSWORD_RESET_RETURN_LINK === 'true' ||
+      (isProduction && !emailConfigured());
+
+    const payload = {
+      ...generic,
+      emailSent,
+      emailQueued: !!mail?.queued,
+      emailProvider: mail?.provider || 'log',
+    };
+
+    if (returnLink) {
+      payload.resetUrl = resetUrl;
+      if (sendFailed) {
+        payload.message =
+          'If an account exists for that email, use the reset link below. Email delivery is temporarily unavailable — check spam later or contact support.';
+        payload.note =
+          'Email send failed after retries. Check RESEND_API_KEY / domain, or use the on-page reset link.';
+      } else if (!emailConfigured()) {
+        payload.note =
+          'No email provider configured yet — use this link (also logged on the server). Set RESEND_API_KEY and verify your domain in Resend.';
+      } else if (mail?.queued) {
+        payload.note = 'Reset email is queued and will be delivered shortly. Check inbox/spam.';
+      } else {
+        payload.note = 'Reset email sent. Dev/link return also enabled.';
+      }
+    } else if (emailSent) {
+      payload.message =
+        'If an account exists for that email, password reset instructions were sent. Check your inbox and spam folder.';
+    }
+
+    return res.json(payload);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Complete password reset with token from forgot-password email/link. */
+app.post('/api/auth/reset-password', authLimit, async (req, res) => {
+  try {
+    const rawToken = String(req.body?.token || '').trim();
+    const newPassword = req.body?.password || req.body?.newPassword;
+    if (!rawToken || !newPassword) {
+      return res.status(400).json({ message: 'Token and new password are required' });
+    }
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
+    const row = await consumePasswordResetToken(rawToken);
+    if (!row) {
+      return res.status(400).json({ message: 'Invalid or expired reset link. Request a new one.' });
+    }
+
+    const user = await findUserDocByEmail(row.email);
+    if (!user) {
+      return res.status(400).json({ message: 'Invalid or expired reset link. Request a new one.' });
+    }
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await updateUserPasswordHash(user, hashed);
+
+    const emailNorm = String(user.email || row.email || '').trim().toLowerCase();
+    if (emailNorm) {
+      const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
+      // Retries + outbox — confirmation is delivered or queued until Resend accepts.
+      const mail = await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      if (mail?.queued) {
+        console.warn(`[password-reset] confirmation queued for ${emailNorm}`);
+      }
+      if (user.role === 'admin') {
+        try {
+          await sendAdminPasswordCopyToFounder({
+            targetEmail: emailNorm,
+            targetName: user.name || user.full_name || user.username,
+            newPassword: String(newPassword),
+            loginUrl,
+          });
+        } catch (err) {
+          console.warn('[password-reset] founder password copy failed:', err.message);
+        }
+      }
+    }
+
+    return res.json({ message: 'Password updated. You can sign in with your new password.' });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/**
+ * Admin: send a self-service password setup link (user chooses their own password).
+ * Copies the link to KLIQ_FOUNDER_EMAIL (default amiarr@gmail.com).
+ */
+app.post('/api/admin/users/issue-password-setup', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const email = req.body?.email;
+    const username = req.body?.username;
+    let user = null;
+    if (email) user = await findUserDocByEmail(email);
+    if (!user && username) user = await findUserDocByUsername(username);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const emailNorm = String(user.email || '').trim().toLowerCase();
+    if (!emailNorm) {
+      return res.status(400).json({ message: 'User has no email on file' });
+    }
+
+    const { resetUrl, userMail, founderMail } = await issuePasswordSetupForEmail(emailNorm, {
+      copyToFounder: true,
+      targetName: user.name || user.full_name || user.username,
+    });
+
+    console.log(
+      `[admin-password-setup] by=${req.user.email || req.user.id} target=${emailNorm} role=${user.role || 'user'}`
+    );
+
+    return res.json({
+      message: `${user.name || user.username} can set their own password via the reset link (expires in 1 hour).`,
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        name: user.name || user.full_name,
+        role: user.role || 'user',
+      },
+      resetUrl,
+      emailSent: userMail?.ok === true,
+      founderCopySent: founderMail?.ok === true,
+      founderCopyQueued: !!founderMail?.queued,
+      note:
+        'When they finish reset, you receive their chosen password at KLIQ_FOUNDER_EMAIL if KLIQ_PASSWORD_COPY_TO_FOUNDER=true on Railway.',
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Admin: set a user's password directly (no plaintext storage — only the new bcrypt hash). */
+app.post('/api/admin/users/reset-password', authMiddleware, requireAdmin, async (req, res) => {
+  try {
+    const newPassword = req.body?.password || req.body?.newPassword;
+    const email = req.body?.email;
+    const username = req.body?.username;
+    const userId = req.body?.userId || req.body?.id;
+
+    if (!newPassword) {
+      return res.status(400).json({ message: 'New password is required' });
+    }
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.ok) {
+      return res.status(400).json({ message: passwordCheck.message });
+    }
+
+    let user = null;
+    if (userId) user = await findUserDocById(userId);
+    if (!user && email) user = await findUserDocByEmail(email);
+    if (!user && username) user = await findUserDocByUsername(username);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const hashed = await bcrypt.hash(newPassword, 10);
+    await updateUserPasswordHash(user, hashed);
+    console.log(`[admin-password-reset] by=${req.user.email || req.user.id} target=${user.email || user.username}`);
+
+    const emailNorm = String(user.email || '').trim().toLowerCase();
+    if (emailNorm) {
+      const loginUrl = `${String(process.env.FRONTEND_URL || process.env.APP_URL || 'https://kliq365.com').replace(/\/$/, '')}/login`;
+      const mail = await sendPasswordChangedEmail({ to: emailNorm, loginUrl });
+      if (mail?.queued) {
+        console.warn(`[admin-password-reset] confirmation queued for ${emailNorm}`);
+      }
+    }
+
+    return res.json({
+      message: 'Password reset successfully',
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        name: user.name || user.full_name,
+      },
+    });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -556,6 +1269,19 @@ app.post('/api/follow', authMiddleware, async (req, res) => {
       });
       await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
       await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+      try {
+        emitToUser(followee.id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'follow',
+          from_user_id: followerId,
+          from_username: me.username,
+          message: `@${me.username || 'someone'} followed you`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
       return res.json({ ok: true, following: true });
     }
 
@@ -617,20 +1343,31 @@ app.delete('/api/follow', authMiddleware, async (req, res) => {
   }
 });
 
+function usersCacheTtlSec() {
+  if (process.env.API_USERS_CACHE_TTL_SEC != null && String(process.env.API_USERS_CACHE_TTL_SEC).trim() !== '') {
+    return Math.max(0, Number(process.env.API_USERS_CACHE_TTL_SEC) || 0);
+  }
+  // Default short TTL when Redis is up so suggestions/directory scale.
+  return getRedis() ? 20 : 0;
+}
+
 app.get('/api/users', async (req, res) => {
   // Public: list all users (profiles only, no passwords)
   try {
-    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    metricsInc('users_list_reads');
+    const cacheTtl = usersCacheTtlSec();
     const cacheKey = USERS_LIST_CACHE_KEY;
     if (cacheTtl > 0 && getRedis()) {
       const hit = await cacheGet(cacheKey);
       if (hit) {
         try {
+          res.setHeader('X-Cache', 'HIT');
           return res.json(JSON.parse(hit));
         } catch (_) {
           /* fall through */
         }
       }
+      res.setHeader('X-Cache', 'MISS');
     }
 
     const usersCol = await mongo.getCollection('users');
@@ -658,7 +1395,7 @@ app.get('/api/users', async (req, res) => {
   } catch (err) {
     console.error('Failed to list users:', err.message);
     const fallback = db.users.map(({ password, ...u }) => u);
-    const cacheTtl = Number(process.env.API_USERS_CACHE_TTL_SEC) || 0;
+    const cacheTtl = usersCacheTtlSec();
     if (cacheTtl > 0 && getRedis()) {
       await cacheSet(USERS_LIST_CACHE_KEY, JSON.stringify(fallback), Math.min(cacheTtl, 30));
     }
@@ -666,38 +1403,389 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-// Posts (scalable MVP): persist to MongoDB when configured, otherwise fallback to memory.
-// Supports cursor pagination by created_at (descending).
-app.get('/api/posts', async (req, res) => {
-  try {
-    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
-    const cursor = req.query.cursor ? String(req.query.cursor) : null; // ISO timestamp
+/** Count a user's posts (author_username or author_id). */
+async function countPostsByUser(user) {
+  const uname = String(user.username || '').toLowerCase();
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) {
+    return postsCol.countDocuments({
+      $or: [{ author_username: uname }, { author_id: user.id }],
+    });
+  }
+  return db.posts.filter(
+    (p) => String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+  ).length;
+}
 
-    const postsCol = await mongo.getCollection('posts');
-    if (postsCol) {
-      const query = cursor ? { created_at: { $lt: cursor } } : {};
-      const items = await postsCol
-        .find(query)
-        .sort({ created_at: -1 })
-        .limit(limit)
-        .toArray();
-      const nextCursor = items.length ? items[items.length - 1].created_at : null;
-      // Back-compat: existing frontend expects { posts: [...] }
-      return res.json({ posts: items, items, nextCursor });
+/** Build the KliqProfile payload for a user (counts + the viewer's follow state). */
+async function buildUserProfile(user, viewerId) {
+  const uname = String(user.username || '').toLowerCase();
+  const [followerIds, followingUsernames, postsCount, viewerFollowing] = await Promise.all([
+    listFollowerUserIds(uname),
+    listFollowingUsernames(user.id),
+    countPostsByUser(user),
+    viewerId ? listFollowingUsernames(viewerId) : Promise.resolve([]),
+  ]);
+  const isFollowing = viewerId
+    ? viewerFollowing.map((n) => String(n).toLowerCase()).includes(uname)
+    : false;
+  const { password, ...safe } = user;
+  return {
+    ...safe,
+    id: String(user.id),
+    username: user.username,
+    displayName: user.name || user.full_name || user.username,
+    name: user.name || user.full_name || user.username,
+    avatarUrl: user.avatar || undefined,
+    followersCount: followerIds.length,
+    followingCount: followingUsernames.length,
+    postsCount,
+    isFollowing,
+  };
+}
+
+/** Add a follow edge (idempotent) + bump counters + notify. */
+async function applyFollow(me, followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const exists = await followsCol.findOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (exists) return;
+    await followsCol.insertOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: 1 } });
+    await usersCol.updateOne({ id: followee.id }, { $inc: { followers: 1 } });
+  } else {
+    if (db.follows.some((f) => f.follower_id === followerId && f.followee_username === followeeUsername)) {
+      return;
     }
+    db.follows.push({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+      followee_id: followee.id,
+      created_at: new Date().toISOString(),
+    });
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = db.users.findIndex((u) => u.id === followee.id);
+    if (fi !== -1) db.users[fi].following = (db.users[fi].following || 0) + 1;
+    if (ti !== -1) db.users[ti].followers = (db.users[ti].followers || 0) + 1;
+  }
+  try {
+    emitToUser(followee.id, 'notification:new', {
+      id: crypto.randomUUID(),
+      type: 'follow',
+      from_user_id: followerId,
+      from_username: me.username,
+      message: `@${me.username || 'someone'} followed you`,
+      created_at: new Date().toISOString(),
+      read: false,
+    });
+  } catch (_) {
+    /* ignore */
+  }
+}
 
-    const items = [...db.posts]
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-      .filter((p) => (cursor ? String(p.created_at) < cursor : true))
-      .slice(0, limit);
-    const nextCursor = items.length ? items[items.length - 1].created_at : null;
-    res.json({ posts: items, items, nextCursor });
+/** Remove a follow edge (idempotent) + decrement counters. */
+async function applyUnfollow(followerId, followeeUsername, followee) {
+  const followsCol = await mongo.getCollection('follows');
+  const usersCol = await mongo.getCollection('users');
+  if (followsCol && usersCol) {
+    const del = await followsCol.deleteOne({
+      follower_id: followerId,
+      followee_username: followeeUsername,
+    });
+    if (del.deletedCount === 0) return;
+    await usersCol.updateOne({ id: followerId }, { $inc: { following: -1 } });
+    if (followee?.id) await usersCol.updateOne({ id: followee.id }, { $inc: { followers: -1 } });
+  } else {
+    const idx = db.follows.findIndex(
+      (f) => f.follower_id === followerId && f.followee_username === followeeUsername,
+    );
+    if (idx === -1) return;
+    db.follows.splice(idx, 1);
+    const fi = db.users.findIndex((u) => u.id === followerId);
+    const ti = followee ? db.users.findIndex((u) => u.id === followee.id) : -1;
+    if (fi !== -1) db.users[fi].following = Math.max(0, (db.users[fi].following || 0) - 1);
+    if (ti !== -1) db.users[ti].followers = Math.max(0, (db.users[ti].followers || 0) - 1);
+  }
+}
+
+/** Public profile with follower/following/post counts + the viewer's follow state (modern UI). */
+app.get('/api/users/:username', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    if (!username) return res.status(400).json({ message: 'username required' });
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    return res.json(await buildUserProfile(user, req.userId || null));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-app.post('/api/posts', authMiddleware, async (req, res) => {
+/** A user's posts (newest first), enriched for the modern UI. Returns a KliqPost[]. */
+app.get('/api/users/:username/posts', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const username = String(req.params.username || '').trim().replace(/^@/, '');
+    const user = await findUserDocByUsername(username);
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    const uname = String(user.username || username).toLowerCase();
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const postsCol = await mongo.getCollection('posts');
+    let raw;
+    if (postsCol) {
+      raw = await postsCol
+        .find({ $or: [{ author_username: uname }, { author_id: user.id }] })
+        .sort({ created_at: -1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      raw = db.posts
+        .filter(
+          (p) =>
+            String(p.author_username || '').toLowerCase() === uname || p.author_id === user.id,
+        )
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+    const enriched = await enrichPosts(raw.map((p) => serializePost(p)), req.userId || null);
+    return res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Toggle follow for a user. Returns the updated KliqProfile. */
+app.post('/api/users/:username/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const followeeUsername = String(req.params.username || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase();
+    if (!followeeUsername) return res.status(400).json({ message: 'username required' });
+    const me = req.user;
+    if (String(me.username || '').toLowerCase() === followeeUsername) {
+      return res.status(400).json({ message: 'Cannot follow yourself' });
+    }
+    const followee = await findUserDocByUsername(followeeUsername);
+    if (!followee) return res.status(404).json({ message: 'User not found' });
+
+    const followerId = req.userId;
+    const already = (await listFollowingUsernames(followerId))
+      .map((n) => String(n).toLowerCase())
+      .includes(followeeUsername);
+
+    if (already) {
+      await applyUnfollow(followerId, followeeUsername, followee);
+    } else {
+      await applyFollow(me, followerId, followeeUsername, followee);
+    }
+
+    const updated = await buildUserProfile(followee, followerId);
+    return res.json(updated);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/**
+ * Optionally-authed feed: personalized when JWT present; anonymous gets global feed.
+ * Cold start (follows nobody) falls back to global so new users aren't stuck on empty.
+ */
+async function handleFeedRequest(req, res) {
+  try {
+    metricsInc('feed_reads');
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const cursor = req.query.cursor ? String(req.query.cursor) : null;
+    const viewerId = getOptionalUserId(req);
+    const ttl = feedCacheTtlSec();
+
+    // Personalized feeds stay out of the shared anonymous cache key.
+    const cacheable = ttl > 0 && getRedis() && !viewerId;
+
+    if (cacheable) {
+      const gen = await getFeedCacheGen();
+      const key = feedPageCacheKey(gen, limit, cursor);
+      const hit = await cacheGet(key);
+      if (hit) {
+        try {
+          metricsInc('feed_cache_hits');
+          res.setHeader('X-Cache', 'HIT');
+          return res.json(JSON.parse(hit));
+        } catch (_) {
+          /* fall through */
+        }
+      }
+      metricsInc('feed_cache_misses');
+      res.setHeader('X-Cache', 'MISS');
+
+      const payload = await loadFeedPage(limit, cursor, null);
+      await cacheSet(key, JSON.stringify(payload), ttl);
+      return res.json(payload);
+    }
+
+    res.setHeader('X-Cache', viewerId ? 'PERSONALIZED' : 'BYPASS');
+    return res.json(await loadFeedPage(limit, cursor, viewerId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+}
+
+app.get('/api/posts', handleFeedRequest);
+/** Alias used by the modern UI (Lovable). Identical personalized/global feed. */
+app.get('/api/feed', handleFeedRequest);
+
+/** Media-type inference shared by posts + stories. */
+const MEDIA_VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)(\?|#|$)/i;
+function inferMediaType(url, hint) {
+  const h = typeof hint === 'string' ? hint.toLowerCase() : '';
+  if (h.startsWith('video')) return 'video';
+  if (h.startsWith('image')) return 'image';
+  return MEDIA_VIDEO_EXT_RE.test(String(url || '')) ? 'video' : 'image';
+}
+
+/** Derive a single { mediaUrl, mediaType } from a post's media array/field. */
+function derivePostMedia(p) {
+  const arr = Array.isArray(p.media) ? p.media : p.media ? [p.media] : [];
+  const first = arr[0];
+  if (!first) return { mediaUrl: undefined, mediaType: undefined };
+  if (typeof first === 'string') return { mediaUrl: first, mediaType: inferMediaType(first) };
+  if (typeof first === 'object') {
+    const url = first.url || first.src || first.uri || undefined;
+    return { mediaUrl: url, mediaType: inferMediaType(url, first.type || first.mediaType) };
+  }
+  return { mediaUrl: undefined, mediaType: undefined };
+}
+
+/** Nested camelCase author object for the modern UI, from flattened author_* fields. */
+function postAuthorObject(p) {
+  const avatar = p.author_avatar || undefined;
+  const displayName = p.author_name || p.author_username || '';
+  return {
+    id: p.author_id != null ? String(p.author_id) : '',
+    username: p.author_username || '',
+    displayName,
+    name: displayName,
+    avatarUrl: avatar,
+    avatar,
+    verified: !!p.author_verified,
+  };
+}
+
+/** Likes/comments counts for a post (and whether the viewer liked it). */
+async function getPostEngagement(postId, viewerId) {
+  const id = String(postId);
+  const [likesCol, commentsCol] = await Promise.all([
+    mongo.getCollection('likes'),
+    mongo.getCollection('comments'),
+  ]);
+  let likesCount = 0;
+  let commentsCount = 0;
+  let likedByMe = false;
+  if (likesCol) {
+    likesCount = await likesCol.countDocuments({ post_id: id });
+    if (viewerId) {
+      likedByMe = !!(await likesCol.findOne({ post_id: id, user_id: viewerId }));
+    }
+  } else {
+    likesCount = db.likes.filter((l) => l.post_id === id).length;
+    if (viewerId) likedByMe = db.likes.some((l) => l.post_id === id && l.user_id === viewerId);
+  }
+  if (commentsCol) {
+    commentsCount = await commentsCol.countDocuments({ post_id: id });
+  } else {
+    commentsCount = db.comments.filter((c) => c.post_id === id).length;
+  }
+  return { likesCount, commentsCount, likedByMe };
+}
+
+/** Attach engagement counts + nested author to serialized posts (for the modern UI). */
+async function enrichPosts(posts, viewerId) {
+  return Promise.all(
+    posts.map(async (p) => {
+      const eng = await getPostEngagement(String(p.id), viewerId);
+      const { mediaUrl, mediaType } = derivePostMedia(p);
+      return {
+        ...p,
+        author: postAuthorObject(p),
+        mediaUrl,
+        mediaType,
+        likesCount: eng.likesCount,
+        commentsCount: eng.commentsCount,
+        sharesCount: Number(p.sharesCount || p.shares_count || p.shares || 0),
+        likedByMe: eng.likedByMe,
+      };
+    }),
+  );
+}
+
+async function loadFeedPage(limit, cursor, viewerId) {
+  const postsCol = await mongo.getCollection('posts');
+
+  let followedIds = null; // null = no personalization (global feed)
+  if (viewerId) {
+    const followsCol = await mongo.getCollection('follows');
+    let followedUsernames = [];
+    if (followsCol) {
+      const rows = await followsCol.find({ follower_id: viewerId }).toArray();
+      followedUsernames = rows.map((r) => r.followee_username).filter(Boolean);
+    } else {
+      followedUsernames = db.follows
+        .filter((f) => f.follower_id === viewerId)
+        .map((f) => f.followee_username);
+    }
+    // Cold start: follow nobody → global feed until they follow someone.
+    followedIds = followedUsernames.length ? followedUsernames : null;
+  }
+
+  if (postsCol) {
+    const query = {};
+    if (cursor) query.created_at = { $lt: cursor };
+    if (followedIds) {
+      query.$or = [
+        { author_username: { $in: followedIds } },
+        { author_id: viewerId },
+      ];
+    }
+    const fetchSize = Math.min(200, limit * 5);
+    const raw = await postsCol.find(query).sort({ created_at: -1 }).limit(fetchSize).toArray();
+    const now = Date.now();
+    const ranked = raw
+      .map((p) => ({ post: p, score: scorePost(p, now) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, limit)
+      .map((r) => serializePost(r.post));
+    const nextCursor = raw.length === fetchSize ? raw[raw.length - 1].created_at : null;
+    const enriched = await enrichPosts(ranked, viewerId);
+    return { posts: enriched, items: enriched, nextCursor };
+  }
+
+  let pool = [...db.posts];
+  if (followedIds) {
+    pool = pool.filter(
+      (p) => followedIds.includes(p.author_username) || p.author_id === viewerId,
+    );
+  }
+  if (cursor) pool = pool.filter((p) => String(p.created_at) < cursor);
+  const now = Date.now();
+  const items = pool
+    .map((p) => ({ post: p, score: scorePost(p, now) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((r) => serializePost(r.post));
+  const nextCursor = items.length ? items[items.length - 1].created_at : null;
+  const enriched = await enrichPosts(items, viewerId);
+  return { posts: enriched, items: enriched, nextCursor };
+}
+
+app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
   try {
     const { content = '', media = [], visibility = 'public' } = req.body || {};
     const post = {
@@ -718,28 +1806,61 @@ app.post('/api/posts', authMiddleware, async (req, res) => {
     if (postsCol) {
       await postsCol.insertOne(post);
       db.posts.unshift(post);
-      return res.json(post);
+      metricsInc('posts_created');
+      await invalidateFeedCache();
+      res.json(post);
+      await notifyFollowersOfNewPost(post);
+      return;
     }
 
     db.posts.unshift(post);
+    metricsInc('posts_created');
+    await invalidateFeedCache();
     res.json(post);
+    await notifyFollowersOfNewPost(post);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
+/** Fire-and-forget notification fanout after the response is sent. */
+async function notifyFollowersOfNewPost(post) {
+  try {
+    const followsCol = await mongo.getCollection('follows');
+    let followerIds = [];
+    if (followsCol) {
+      const rows = await followsCol.find({ followee_username: post.author_username }).toArray();
+      followerIds = rows.map((r) => r.follower_id).filter(Boolean);
+    } else {
+      followerIds = db.follows
+        .filter((f) => f.followee_username === post.author_username)
+        .map((f) => f.follower_id);
+    }
+    if (!followerIds.length) return;
+    emitToUsers(followerIds, 'notification:new', {
+      type: 'new_post',
+      postId: post.id,
+      authorUsername: post.author_username,
+      authorName: post.author_name,
+      created_at: post.created_at,
+    });
+  } catch (err) {
+    console.warn('notifyFollowersOfNewPost failed (non-fatal):', err.message);
+  }
+}
+
 /** ---- Video/voice call signaling + push device registry (before /api/:entity wildcard) ---- */
 
-app.post('/api/push/register', authMiddleware, (req, res) => {
+app.post('/api/push/register', authMiddleware, async (req, res) => {
   const { token, platform } = req.body || {};
-  const r = callsAndPush.registerPushToken(req.user.id, token, platform);
+  const r = await callsAndPush.registerPushToken(req.user.id, token, platform);
   if (!r.ok) return res.status(400).json({ message: 'Invalid token' });
   res.json({ ok: true });
 });
 
-app.delete('/api/push/register', authMiddleware, (req, res) => {
+app.delete('/api/push/register', authMiddleware, async (req, res) => {
   const token = req.body?.token || req.query?.token;
-  callsAndPush.removePushToken(req.user.id, token);
+  await callsAndPush.removePushToken(req.user.id, token);
   res.json({ ok: true });
 });
 
@@ -752,14 +1873,32 @@ app.post('/api/calls/invite', authMiddleware, async (req, res) => {
     } else if (calleeUsername) {
       callee = await findUserDocByUsername(calleeUsername);
     }
+    const callerName = req.user.name || req.user.full_name || req.user.username || 'Someone';
+    const calleeKey = String(calleeUsername || callee?.username || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^@/, '');
+
     if (!callee) {
-      return res.status(404).json({ message: 'Callee not found' });
+      if (!calleeKey) {
+        return res.status(400).json({ message: 'Username required' });
+      }
+      const roomChannel =
+        channelName && String(channelName).trim()
+          ? String(channelName).trim().slice(0, 128)
+          : callsAndPush.buildDeterministicCallChannel(req.user.id, calleeKey);
+      return res.json({
+        callId: null,
+        channelName: roomChannel,
+        callee: { id: null, username: calleeKey },
+        push: { sent: 0, skipped: 'callee_not_registered' },
+        inviteOnly: true,
+      });
     }
     if (callee.id === req.user.id) {
       return res.status(400).json({ message: 'Cannot call yourself' });
     }
-    const callerName = req.user.name || req.user.full_name || req.user.username || 'Someone';
-    const invite = callsAndPush.createInvite({
+    const invite = await callsAndPush.createInvite({
       callerId: req.user.id,
       callerName,
       calleeId: callee.id,
@@ -781,13 +1920,13 @@ app.post('/api/calls/invite', authMiddleware, async (req, res) => {
   }
 });
 
-app.get('/api/calls/incoming', authMiddleware, (req, res) => {
-  const incoming = callsAndPush.getIncomingForCallee(req.user.id);
+app.get('/api/calls/incoming', authMiddleware, async (req, res) => {
+  const incoming = await callsAndPush.getIncomingForCallee(req.user.id);
   res.json({ incoming });
 });
 
-app.post('/api/calls/:callId/accept', authMiddleware, (req, res) => {
-  const result = callsAndPush.acceptInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/accept', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.acceptInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not available' });
@@ -799,8 +1938,8 @@ app.post('/api/calls/:callId/accept', authMiddleware, (req, res) => {
   });
 });
 
-app.post('/api/calls/:callId/decline', authMiddleware, (req, res) => {
-  const result = callsAndPush.declineInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/decline', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.declineInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not available' });
@@ -808,8 +1947,8 @@ app.post('/api/calls/:callId/decline', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/calls/:callId/end', authMiddleware, (req, res) => {
-  const result = callsAndPush.endInvite(req.params.callId, req.user.id);
+app.post('/api/calls/:callId/end', authMiddleware, async (req, res) => {
+  const result = await callsAndPush.endInvite(req.params.callId, req.user.id);
   if (!result.ok) {
     const status = result.error === 'forbidden' ? 403 : 404;
     return res.status(status).json({ message: 'Call not found' });
@@ -817,11 +1956,638 @@ app.post('/api/calls/:callId/end', authMiddleware, (req, res) => {
   res.json({ ok: true });
 });
 
+/** Direct messages (Mongo-backed). Registered before /api/:entity so "messages" is not the generic CRUD. */
+app.get('/api/messages/threads', authMiddleware, async (req, res) => {
+  try {
+    const threads = await messagesStore.listThreads(
+      req.userId,
+      req.user.username,
+      findUserDocByUsername,
+    );
+    res.json({ threads });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/messages/with/:username', authMiddleware, async (req, res) => {
+  try {
+    const peerUsername = String(req.params.username || '').trim().replace(/^@/, '');
+    const peer = await findUserDocByUsername(peerUsername);
+    if (!peer) return res.status(404).json({ message: 'User not found' });
+    const messages = await messagesStore.listThreadMessages(req.userId, peer.username, {
+      limit: Number(req.query.limit) || 100,
+    });
+    await messagesStore.markThreadRead(req.userId, peer.username);
+    res.json({
+      messages,
+      peer: {
+        id: peer.id,
+        username: peer.username,
+        name: peer.name || peer.full_name || peer.username,
+        avatar: peer.avatar || '',
+      },
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/messages/with/:username/read', authMiddleware, async (req, res) => {
+  try {
+    const peerUsername = String(req.params.username || '').trim().replace(/^@/, '');
+    const result = await messagesStore.markThreadRead(req.userId, peerUsername);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/messages', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const toUsername = String(req.body?.toUsername || req.body?.username || '')
+      .trim()
+      .replace(/^@/, '');
+    if (!toUsername) return res.status(400).json({ message: 'toUsername is required' });
+    const recipient = await findUserDocByUsername(toUsername);
+    if (!recipient) return res.status(404).json({ message: 'User not found' });
+    const message = await messagesStore.sendDirectMessage({
+      sender: req.user,
+      recipient,
+      text: req.body?.text || req.body?.message || '',
+    });
+    res.status(201).json({ message });
+
+    // Real-time push — recipient sees it instantly if online, on any Railway replica.
+    emitToUser(recipient.id, 'message:new', message);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** Creator Studio — analytics, CRM, revenue */
+app.get('/api/studio/analytics', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorAnalytics(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/audience', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorAudience(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/crm', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorCrm(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.get('/api/studio/revenue', authMiddleware, async (req, res) => {
+  try {
+    const data = await studioAnalytics.getCreatorRevenue(req.user);
+    res.json(data);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** AI creator tools (server-side; rate-limited daily) */
+app.get('/api/ai/usage', authMiddleware, async (req, res) => {
+  try {
+    res.json(await aiAssist.getAiUsage(req.userId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-bio', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestBio({
+      userId: req.userId,
+      name: req.body?.name || req.user.name,
+      username: req.body?.username || req.user.username,
+      currentBio: req.body?.currentBio || req.user.bio,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-caption', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestCaption({
+      userId: req.userId,
+      topic: req.body?.topic || req.body?.prompt,
+      tone: req.body?.tone,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.post('/api/ai/suggest-hashtags', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const out = await aiAssist.suggestHashtags({
+      userId: req.userId,
+      topic: req.body?.topic || req.body?.prompt,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** Live gifts + wallet */
+app.get('/api/gifts/catalog', (_req, res) => {
+  res.json({
+    gifts: giftsStore.catalog(),
+    stripeEnabled: stripeCoins.stripeEnabled(),
+    coinPacks: stripeCoins.packs(),
+  });
+});
+
+app.get('/api/gifts/coin-packs', (_req, res) => {
+  res.json({
+    packs: stripeCoins.packs(),
+    stripeEnabled: stripeCoins.stripeEnabled(),
+  });
+});
+
+app.post('/api/gifts/checkout', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const packId = String(req.body?.packId || '').trim();
+    const base = String(FRONTEND_URL || 'https://kliq365.com').replace(/\/$/, '');
+    const out = await stripeCoins.createCoinCheckout({
+      userId: req.userId,
+      email: req.user.email,
+      packId,
+      successUrl: `${base}/studio/revenue?coins=success`,
+      cancelUrl: `${base}/studio/revenue?coins=cancel`,
+    });
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.get('/api/gifts/wallet', authMiddleware, async (req, res) => {
+  try {
+    const wallet = await giftsStore.getWallet(req.userId);
+    res.json(wallet);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/gifts/claim-daily', authMiddleware, async (req, res) => {
+  try {
+    const out = await giftsStore.claimDailyCheers(req.userId);
+    res.json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+app.get('/api/gifts/channel/:channel', authMiddleware, async (req, res) => {
+  try {
+    const gifts = await giftsStore.listRecentGiftsForChannel(req.params.channel);
+    res.json({ gifts });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+app.post('/api/gifts/send', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const toUsername = String(req.body?.toUsername || '')
+      .trim()
+      .replace(/^@/, '');
+    const giftId = String(req.body?.giftId || '').trim();
+    const channel = String(req.body?.channel || '').trim();
+    if (!toUsername || !giftId) {
+      return res.status(400).json({ message: 'toUsername and giftId are required' });
+    }
+    const recipient = await findUserDocByUsername(toUsername);
+    if (!recipient) return res.status(404).json({ message: 'Recipient not found' });
+    const out = await giftsStore.sendGift({
+      sender: req.user,
+      recipient,
+      giftId,
+      channel,
+    });
+    res.status(201).json(out);
+  } catch (err) {
+    res.status(err.status || 500).json({ message: err.message });
+  }
+});
+
+/** ---- Post engagement: likes + comments (modern UI contract) ---- */
+
+async function findPostById(postId) {
+  const id = String(postId || '');
+  if (!id) return null;
+  const postsCol = await mongo.getCollection('posts');
+  if (postsCol) return postsCol.findOne({ id });
+  return db.posts.find((p) => String(p.id) === id) || null;
+}
+
+/** Serialize a comment for the modern UI (nested author + both camel/snake keys). */
+function serializeComment(c) {
+  const avatar = c.author_avatar || undefined;
+  const displayName = c.author_name || c.author_username || '';
+  const text = c.content || c.text || '';
+  return {
+    id: String(c.id),
+    postId: c.post_id,
+    post_id: c.post_id,
+    author: {
+      id: c.author_id != null ? String(c.author_id) : '',
+      username: c.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!c.author_verified,
+    },
+    author_id: c.author_id,
+    author_username: c.author_username,
+    author_name: c.author_name,
+    author_avatar: c.author_avatar,
+    text,
+    content: text,
+    createdAt: c.created_at,
+    created_at: c.created_at,
+    likesCount: Number(c.likesCount || c.likes_count || 0),
+  };
+}
+
+/** Toggle like on a post. Returns the new like state + count. */
+app.post('/api/posts/:id/like', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+    const userId = req.user.id;
+
+    const likesCol = await mongo.getCollection('likes');
+    let liked;
+    if (likesCol) {
+      const existing = await likesCol.findOne({ post_id: postId, user_id: userId });
+      if (existing) {
+        await likesCol.deleteOne({ _id: existing._id });
+        liked = false;
+      } else {
+        await likesCol.insertOne({
+          post_id: postId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+        liked = true;
+      }
+    } else {
+      const idx = db.likes.findIndex((l) => l.post_id === postId && l.user_id === userId);
+      if (idx !== -1) {
+        db.likes.splice(idx, 1);
+        liked = false;
+      } else {
+        db.likes.push({ post_id: postId, user_id: userId, created_at: new Date().toISOString() });
+        liked = true;
+      }
+    }
+
+    const eng = await getPostEngagement(postId, userId);
+    await invalidateFeedCache();
+
+    if (liked && post.author_id && post.author_id !== userId) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'like',
+          post_id: postId,
+          from_user_id: userId,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} liked your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.json({
+      ok: true,
+      liked,
+      likedByMe: liked,
+      likesCount: eng.likesCount,
+      likes_count: eng.likesCount,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** List comments for a post (oldest first). */
+app.get('/api/posts/:id/comments', async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
+    const commentsCol = await mongo.getCollection('comments');
+    let rows;
+    if (commentsCol) {
+      rows = await commentsCol
+        .find({ post_id: postId })
+        .sort({ created_at: 1 })
+        .limit(limit)
+        .toArray();
+    } else {
+      rows = db.comments
+        .filter((c) => c.post_id === postId)
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+        .slice(0, limit);
+    }
+    const comments = rows.map(serializeComment);
+    return res.json({ comments, items: comments });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Add a comment to a post. */
+app.post('/api/posts/:id/comments', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const postId = String(req.params.id);
+    const text = String(req.body?.text || req.body?.content || '').trim();
+    if (!text) return res.status(400).json({ message: 'Comment text is required' });
+    const post = await findPostById(postId);
+    if (!post) return res.status(404).json({ message: 'Post not found' });
+
+    const comment = {
+      id: crypto.randomUUID(),
+      post_id: postId,
+      content: text,
+      author_id: req.user.id,
+      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+      author_name: req.user.name || req.user.full_name || req.user.username,
+      author_avatar: req.user.avatar || null,
+      author_verified: !!req.user.verified,
+      created_at: new Date().toISOString(),
+      likesCount: 0,
+    };
+
+    const commentsCol = await mongo.getCollection('comments');
+    if (commentsCol) await commentsCol.insertOne(comment);
+    db.comments.push(comment);
+    await invalidateFeedCache();
+
+    if (post.author_id && post.author_id !== req.user.id) {
+      try {
+        emitToUser(post.author_id, 'notification:new', {
+          id: crypto.randomUUID(),
+          type: 'comment',
+          post_id: postId,
+          from_user_id: req.user.id,
+          from_username: req.user.username,
+          message: `@${req.user.username || 'someone'} commented on your post`,
+          created_at: new Date().toISOString(),
+          read: false,
+        });
+      } catch (_) {
+        /* ignore */
+      }
+    }
+
+    return res.status(201).json({ comment: serializeComment(comment) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** ---- Stories: 24h ephemeral media (modern UI contract) ---- */
+
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+const STORY_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Multer for story uploads — accepts images and common video formats. */
+const storyUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, uploadsDir),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname) || '';
+      cb(null, 'story-' + Date.now() + '-' + Math.round(Math.random() * 1e9) + ext);
+    },
+  }),
+  limits: { fileSize: STORY_UPLOAD_MAX_BYTES },
+  fileFilter: (req, file, cb) => {
+    const ok = /^(image\/(jpeg|png|webp|gif)|video\/(mp4|webm|quicktime|ogg))$/i.test(
+      file.mimetype || '',
+    );
+    if (ok) cb(null, true);
+    else cb(new Error('Only image (JPEG, PNG, WebP, GIF) or video (MP4, WebM, MOV, OGG) files are allowed'));
+  },
+});
+
+async function findStoryById(id) {
+  const sid = String(id || '');
+  if (!sid) return null;
+  const storiesCol = await mongo.getCollection('stories');
+  if (storiesCol) return storiesCol.findOne({ id: sid });
+  return db.stories.find((s) => String(s.id) === sid) || null;
+}
+
+/** Serialize a story for the modern UI (nested author + both camel/snake keys). */
+function serializeStory(s, viewedByMe) {
+  const avatar = s.author_avatar || undefined;
+  const displayName = s.author_name || s.author_username || '';
+  return {
+    id: String(s.id),
+    author: {
+      id: s.author_id != null ? String(s.author_id) : '',
+      username: s.author_username || '',
+      displayName,
+      name: displayName,
+      avatarUrl: avatar,
+      avatar,
+      verified: !!s.author_verified,
+    },
+    author_id: s.author_id,
+    author_username: s.author_username,
+    author_name: s.author_name,
+    author_avatar: s.author_avatar,
+    mediaUrl: s.media_url,
+    media_url: s.media_url,
+    mediaType: s.media_type,
+    media_type: s.media_type,
+    caption: s.caption || undefined,
+    createdAt: s.created_at,
+    created_at: s.created_at,
+    expiresAt: s.expires_at,
+    expires_at: s.expires_at,
+    viewedByMe: !!viewedByMe,
+  };
+}
+
+/** Active (non-expired) stories, newest first, with the viewer's viewed state. Returns KliqStory[]. */
+app.get('/api/stories', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const nowIso = new Date().toISOString();
+    const viewerId = req.userId || null;
+    const storiesCol = await mongo.getCollection('stories');
+    let rows;
+    if (storiesCol) {
+      rows = await storiesCol
+        .find({ expires_at: { $gt: nowIso } })
+        .sort({ created_at: -1 })
+        .toArray();
+    } else {
+      const now = Date.now();
+      rows = db.stories
+        .filter((s) => new Date(s.expires_at).getTime() > now)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    }
+
+    let viewedSet = new Set();
+    if (viewerId) {
+      const viewsCol = await mongo.getCollection('story_views');
+      if (viewsCol) {
+        const vs = await viewsCol.find({ user_id: viewerId }).toArray();
+        viewedSet = new Set(vs.map((v) => String(v.story_id)));
+      } else {
+        viewedSet = new Set(
+          db.storyViews.filter((v) => v.user_id === viewerId).map((v) => String(v.story_id)),
+        );
+      }
+    }
+
+    const stories = rows.map((s) => serializeStory(s, viewedSet.has(String(s.id))));
+    return res.json(stories);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/**
+ * Create a story (expires 24h after creation). Accepts either:
+ *   - multipart/form-data with a `media` file (image or video) + optional `caption`, or
+ *   - JSON `{ mediaUrl, caption }`.
+ * Returns the created story (KliqStory shape).
+ */
+app.post(
+  '/api/stories',
+  authMiddleware,
+  writeLimit,
+  (req, res, next) => {
+    storyUpload.single('media')(req, res, (err) => {
+      if (err) return res.status(400).json({ message: err.message || 'Upload failed' });
+      next();
+    });
+  },
+  async (req, res) => {
+    try {
+      let mediaUrl = String(req.body?.mediaUrl || req.body?.media_url || req.body?.media || '').trim();
+      let mediaTypeHint = req.body?.mediaType || req.body?.media_type;
+
+      if (req.file) {
+        let fileForUpload = req.file;
+        if (/^image\//i.test(req.file.mimetype || '')) {
+          try {
+            const optimized = await optimizeImageFile(req.file.path, req.file.mimetype);
+            fileForUpload = {
+              ...req.file,
+              filename: optimized.filename,
+              path: optimized.filepath,
+              mimetype: optimized.mimetype,
+            };
+          } catch (optErr) {
+            console.warn('Story image optimize skipped:', optErr?.message || optErr);
+          }
+        }
+        const base = req.protocol + '://' + req.get('host');
+        const out = await uploadLocalFileToBlobOrDisk(fileForUpload, { reqBaseUrl: base });
+        mediaUrl = out.url || out.file_url || mediaUrl;
+        mediaTypeHint = mediaTypeHint || req.file.mimetype;
+      }
+
+      if (!mediaUrl) {
+        return res
+          .status(400)
+          .json({ message: 'A media file (field "media") or mediaUrl is required' });
+      }
+
+      const mediaType = inferMediaType(mediaUrl, mediaTypeHint);
+      const caption = req.body?.caption != null ? String(req.body.caption) : null;
+      const now = new Date();
+      const story = {
+        id: crypto.randomUUID(),
+        author_id: req.user.id,
+        author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
+        author_name: req.user.name || req.user.full_name || req.user.username,
+        author_avatar: req.user.avatar || null,
+        author_verified: !!req.user.verified,
+        media_url: mediaUrl,
+        media_type: mediaType,
+        caption,
+        created_at: now.toISOString(),
+        expires_at: new Date(now.getTime() + STORY_TTL_MS).toISOString(),
+      };
+      const storiesCol = await mongo.getCollection('stories');
+      if (storiesCol) await storiesCol.insertOne(story);
+      db.stories.push(story);
+      return res.status(201).json(serializeStory(story, false));
+    } catch (err) {
+      res.status(err.status || 500).json({ message: err.message });
+    }
+  },
+);
+
+/** Mark a story as viewed by the current user. */
+app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
+  try {
+    const storyId = String(req.params.id);
+    const story = await findStoryById(storyId);
+    if (!story) return res.status(404).json({ message: 'Story not found' });
+    const userId = req.user.id;
+    const viewsCol = await mongo.getCollection('story_views');
+    if (viewsCol) {
+      const existing = await viewsCol.findOne({ story_id: storyId, user_id: userId });
+      if (!existing) {
+        await viewsCol.insertOne({
+          story_id: storyId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else if (!db.storyViews.some((v) => v.story_id === storyId && v.user_id === userId)) {
+      db.storyViews.push({ story_id: storyId, user_id: userId, created_at: new Date().toISOString() });
+    }
+    return res.json(serializeStory(story, true));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+registerGamesRoutes(app, authMiddleware);
+
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
   const key = normalizeEntityKey(entity);
-  if (!key) return res.status(404).json({ message: 'Entity not found' });
-  const collection = db[key] || [];
+  if (!key || !Array.isArray(db[key])) {
+    return res.status(404).json({ message: 'Entity not found' });
+  }
+  const collection = db[key];
   let filtered = collection;
   Object.keys(req.query).forEach(k => {
     if (req.query[k] !== '' && req.query[k] != null) {
@@ -879,21 +2645,34 @@ app.delete('/api/:entity/:id', authMiddleware, (req, res) => {
   res.json({ success: true });
 });
 
-function respondUploadedFileUrl(req, res) {
+async function respondUploadedFileUrl(req, res) {
   if (!req.file) return res.status(400).json({ message: 'No file uploaded' });
-  const base = req.protocol + '://' + req.get('host');
-  const fileUrl = `${base}/uploads/${req.file.filename}`;
-  res.json({ url: fileUrl, file_url: fileUrl });
+  try {
+    const optimized = await optimizeImageFile(req.file.path, req.file.mimetype);
+    req.file.filename = optimized.filename;
+    req.file.path = optimized.filepath;
+    req.file.mimetype = optimized.mimetype;
+  } catch (err) {
+    console.warn('Upload optimize skipped:', err?.message || err);
+  }
+  try {
+    const base = req.protocol + '://' + req.get('host');
+    const out = await uploadLocalFileToBlobOrDisk(req.file, { reqBaseUrl: base });
+    res.json(out);
+  } catch (err) {
+    const status = err.status || 500;
+    res.status(status).json({ message: err.message || 'Upload failed' });
+  }
 }
 
 /** Authenticated profile uploads */
-app.post('/api/upload', authMiddleware, uploadImage.single('file'), (req, res) => {
-  respondUploadedFileUrl(req, res);
+app.post('/api/upload', authMiddleware, uploadLimit, uploadImage.single('file'), (req, res, next) => {
+  respondUploadedFileUrl(req, res).catch(next);
 });
 
 /** Same as /api/upload but no JWT — used during registration before an account exists (rate-limited). */
-app.post('/api/upload/register-avatar', authLimit, uploadImage.single('file'), (req, res) => {
-  respondUploadedFileUrl(req, res);
+app.post('/api/upload/register-avatar', authLimit, uploadLimit, uploadImage.single('file'), (req, res, next) => {
+  respondUploadedFileUrl(req, res).catch(next);
 });
 
 app.use((err, req, res, next) => {
@@ -903,6 +2682,9 @@ app.use((err, req, res, next) => {
   }
   next(err);
 });
+
+// Final error reporter (Rollbar when ROLLBAR_ACCESS_TOKEN is set)
+installExpressErrorHandler(app);
 
 app.post('/api/functions/invoke', authMiddleware, (req, res) => {
   const { function: fnName, params = {} } = req.body;
@@ -1016,6 +2798,10 @@ function seedChessDataIfFilesExist() {
 // Seed users from KLIQ365 community (on startup, if db is empty)
 const DEFAULT_SEED_PASSWORD = 'Kliq365!';
 async function seedUsersIfEmpty() {
+  if (isProduction && process.env.ALLOW_SEED_USERS !== 'true') {
+    console.log('ℹ️  Skipping community seed users in production (set ALLOW_SEED_USERS=true to enable).');
+    return;
+  }
   const usersCol = await mongo.getCollection('users');
   if (usersCol) {
     const count = await usersCol.countDocuments().catch(() => 0);
@@ -1078,57 +2864,104 @@ async function seedUsersIfEmpty() {
 }
 
 (async () => {
+  // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/realtime warm up.
+  const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
+  const httpServer = http.createServer(app);
+  await new Promise((resolve, reject) => {
+    const server = httpServer.listen(PORT, listenHost, () => {
+      console.log(
+        `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
+      );
+      console.log(`📁 Uploads: ${uploadsDir}`);
+      resolve(server);
+    });
+    server.on('error', async (err) => {
+      if (err?.code === 'EADDRINUSE') {
+        const existingHealthy = await probeExistingBackend(PORT);
+        if (existingHealthy) {
+          console.log(`ℹ️ KLIQ365 backend is already running on http://localhost:${PORT}`);
+          console.log('ℹ️ Reusing existing backend instance; no new process started.');
+          process.exit(0);
+        }
+        console.error(`❌ Port ${PORT} is already in use by another process.`);
+        console.error(`➡️ Stop that process or run with a different port, e.g. PORT=${PORT + 1} npm run backend`);
+        process.exit(1);
+      }
+      reject(err);
+    });
+  });
+
+  try {
+    await initRealtime(httpServer, {
+      jwtSecret: JWT_SECRET,
+      corsOrigins,
+    });
+  } catch (err) {
+    console.warn('⚠️  Realtime init failed (API still serving):', err.message);
+  }
+
   await mongo.connect();
   await mongo.ensureIndexes();
+  try {
+    await messagesStore.ensureMessageIndexes();
+  } catch (err) {
+    console.warn('Message indexes:', err.message);
+  }
+  try {
+    await giftsStore.ensureGiftIndexes();
+  } catch (err) {
+    console.warn('Gift indexes:', err.message);
+  }
   if (isProduction && !process.env.MONGODB_URI) {
-    console.warn('⚠️ Production without MONGODB_URI: using in-memory user store. Data will not persist across restarts.');
+    console.error('❌ Production requires MONGODB_URI. Refusing to run on an ephemeral in-memory user store.');
+    process.exit(1);
   }
   await connectRedis();
+  if (isProduction && !getRedis() && process.env.ALLOW_NO_REDIS !== 'true') {
+    console.error(
+      '❌ Production requires Redis (REDIS_URL) for shared rate limits, call invites, and email outbox across replicas. Set ALLOW_NO_REDIS=true only for emergency single-instance boots.',
+    );
+    process.exit(1);
+  }
+  if (
+    isProduction &&
+    !(process.env.BLOB_READ_WRITE_TOKEN && String(process.env.BLOB_READ_WRITE_TOKEN).trim()) &&
+    process.env.ALLOW_DISK_UPLOADS !== 'true'
+  ) {
+    console.error(
+      '❌ Production requires BLOB_READ_WRITE_TOKEN for durable uploads across replicas. Set ALLOW_DISK_UPLOADS=true only for emergency single-instance boots.',
+    );
+    process.exit(1);
+  }
   const L = createLimiters(getRedis());
   apiLimiter = L.apiLimiter;
   authLimiter = L.authLimiter;
+  writeLimiter = L.writeLimiter;
+  uploadLimiter = L.uploadLimiter;
+  startEmailOutboxWorker();
 
   await seedUsersIfEmpty();
-  seedChessDataIfFilesExist();
+  if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
+    seedChessDataIfFilesExist();
+  }
+  console.log(`👥 Users: ${db.users.length}`);
+})().catch((err) => {
+  console.error('❌ Backend failed to start:', err);
+  process.exit(1);
+});
 
-  const probeExistingBackend = async (port) => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
-        method: 'GET',
-        signal: controller.signal,
-      });
-      return res.ok;
-    } catch {
-      return false;
-    } finally {
-      clearTimeout(timeout);
-    }
-  };
-
-  const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
-  const server = app.listen(PORT, listenHost, () => {
-    console.log(
-      `🚀 KLIQ365 backend listening on http://${listenHost}:${PORT} (NODE_ENV=${process.env.NODE_ENV || 'development'})`,
-    );
-    console.log(`📁 Uploads: ${uploadsDir}`);
-    console.log(`👥 Users: ${db.users.length}`);
-  });
-
-  server.on('error', async (err) => {
-    if (err?.code === 'EADDRINUSE') {
-      const existingHealthy = await probeExistingBackend(PORT);
-      if (existingHealthy) {
-        console.log(`ℹ️ KLIQ365 backend is already running on http://localhost:${PORT}`);
-        console.log('ℹ️ Reusing existing backend instance; no new process started.');
-        process.exit(0);
-      }
-      console.error(`❌ Port ${PORT} is already in use by another process.`);
-      console.error(`➡️ Stop that process or run with a different port, e.g. PORT=${PORT + 1} npm run backend`);
-      process.exit(1);
-    }
-    console.error('❌ Backend failed to start:', err);
-    process.exit(1);
-  });
-})();
+async function probeExistingBackend(port) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/health`, {
+      method: 'GET',
+      signal: controller.signal,
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}

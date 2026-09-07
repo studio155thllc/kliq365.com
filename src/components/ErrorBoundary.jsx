@@ -1,52 +1,81 @@
 import React from 'react';
+import { isChunkLoadError, CHUNK_RELOAD_KEY } from '@/lib/lazyWithRetry';
+import { hardReloadApp } from '@/lib/clearStaleAppCaches';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
-    this.reloadAttempted = false;
+    this.state = { hasError: false, error: null, recovering: false };
   }
 
   static getDerivedStateFromError(error) {
-    // Suppress removeChild errors - they're non-critical DOM cleanup issues
     if (error?.message?.includes('removeChild') || error?.name === 'NotFoundError') {
       console.warn('DOM cleanup warning (non-critical):', error.message);
-      return { hasError: false }; // Don't show error UI for these
+      return { hasError: false };
     }
-    // Suppress React #321 (hook count mismatch) - usually resolves on next render
     if (error?.message?.includes('321') || error?.message?.includes('Rendered more hooks')) {
       console.warn('React hook warning (non-critical):', error.message);
-      // Don't show error UI - let React retry
       return { hasError: false };
     }
     return { hasError: true, error };
   }
 
   componentDidCatch(error, errorInfo) {
-    // Suppress removeChild errors
     if (error?.message?.includes('removeChild') || error?.name === 'NotFoundError') {
       console.warn('DOM cleanup warning (non-critical):', error.message);
-      return; // Don't log to error reporting
+      return;
     }
-    // Suppress React #321 hook errors
     if (error?.message?.includes('321') || error?.message?.includes('Rendered more hooks')) {
       console.warn('React hook warning (non-critical):', error.message);
-      return; // Don't log to error reporting
+      return;
     }
     console.error('Error caught by boundary:', error, errorInfo);
+
+    // Auto-recover once from stale Vite chunks (common after deploy).
+    if (isChunkLoadError(error)) {
+      try {
+        if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
+          sessionStorage.setItem(CHUNK_RELOAD_KEY, '1');
+          this.setState({ recovering: true });
+          hardReloadApp();
+        }
+      } catch (_) {
+        /* ignore */
+      }
+    }
   }
 
   render() {
-    if (this.state.hasError && this.state.error) {
+    if (this.state.recovering) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] text-white p-6">
-          <div className="text-center">
+          <p className="text-gray-300">Updating KLIQ365…</p>
+        </div>
+      );
+    }
+
+    if (this.state.hasError && this.state.error) {
+      const chunkFail = isChunkLoadError(this.state.error);
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#0a0a0f] text-white p-6">
+          <div className="text-center max-w-md">
             <h1 className="text-2xl font-bold mb-4">Something went wrong</h1>
-            <p className="text-gray-400 mb-6">{this.state.error.message}</p>
+            <p className="text-gray-400 mb-2">
+              {chunkFail
+                ? 'KLIQ365 was updated. Clear the old version and reload.'
+                : this.state.error.message}
+            </p>
+            {chunkFail && (
+              <p className="text-gray-500 text-sm mb-6">
+                Official site only: https://kliq365.com — use Reload below (or Ctrl+Shift+R).
+              </p>
+            )}
+            {!chunkFail && <div className="mb-6" />}
             <button
+              type="button"
               onClick={() => {
-                this.setState({ hasError: false, error: null });
-                window.location.reload();
+                this.setState({ hasError: false, error: null, recovering: true });
+                hardReloadApp();
               }}
               className="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 rounded-lg font-semibold"
             >

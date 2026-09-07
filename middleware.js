@@ -1,132 +1,39 @@
 import { next } from '@vercel/edge';
+import {
+  getLegacyRedirectPath,
+  isAllowedSpaPath,
+  isHard404Probe,
+  normalizePathname,
+} from './shared/spaRouteRegistry.js';
 
 /**
- * SPA routes that exist in the client router (see src/App.jsx + Desktop/Mobile shell).
- * Unknown paths return real HTTP 404 instead of 200 + index.html (soft 404 for SEO).
+ * Edge gate for the Vite SPA:
+ * - Legacy redirects (301)
+ * - Bot/probe deny-list → hard 404
+ * - Allowed routes from shared/spaRouteRegistry.js → SPA
+ * - Unknown paths → hard 404 (SEO), but registry is the only allowlist to maintain
  */
 
 const STATIC_EXT =
   /\.(?:js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|json|xml|txt|webmanifest|html|wasm|mp4|webm|mp3|wav|pdf)$/i;
-
-const EXACT_PATHS = new Set([
-  '/',
-  '/showcase',
-  '/login',
-  '/register',
-  '/appeals',
-  '/accessibility',
-  '/your-privacy-rights',
-  '/privacy-addendum',
-  '/law-enforcement',
-  '/privacy',
-  '/consumer-health-privacy',
-  '/terms',
-  '/community',
-  '/help',
-  '/careers',
-  '/advertising',
-  '/ad-choices',
-  '/cookies',
-  '/copyright',
-  '/more',
-  '/blog',
-  '/live-streaming-platform',
-  '/short-form-video-platform',
-  '/social-media-marketplace',
-  '/creator-tools',
-  '/social-gaming-platform',
-  '/community-platform',
-  '/messaging-platform',
-  '/creator-monetization-platform',
-  '/instagram-alternative',
-  '/tiktok-alternative',
-  '/facebook-alternative',
-  '/snapchat-alternative',
-  '/bigo-live-alternative',
-]);
-
-/** First path segment for logged-in shell (pathToPage in DesktopApp / MobileApp). */
-const SHELL_FIRST_SEGMENTS = new Set([
-  'home',
-  'profile',
-  'messages',
-  'notifications',
-  'discover',
-  'reels',
-  'live',
-  'marketplace',
-  'gaming',
-  'groups',
-  'jobs',
-  'events',
-  'saved',
-  'page',
-]);
-
-function normalizePathname(pathname) {
-  if (!pathname || pathname === '/') return '/';
-  if (pathname.length > 1 && pathname.endsWith('/')) return pathname.slice(0, -1);
-  return pathname;
-}
 
 function isStaticLikePath(pathname) {
   if (
     pathname.startsWith('/assets/') ||
     pathname.startsWith('/static/') ||
     pathname.startsWith('/_next/') ||
-    pathname.startsWith('/_vercel/')
+    pathname.startsWith('/_vercel/') ||
+    pathname.startsWith('/.well-known/')
   ) {
     return true;
   }
-  if (STATIC_EXT.test(pathname)) return true;
-  return false;
+  return STATIC_EXT.test(pathname);
 }
 
-function matchesRoutePrefix(path, exact, withSubpaths) {
-  if (path === exact) return true;
-  if (withSubpaths && path.startsWith(`${exact}/`)) return true;
-  return false;
-}
-
-function isAllowedSpaPath(pathname) {
-  const path = normalizePathname(pathname);
-
-  if (EXACT_PATHS.has(path)) return true;
-
-  if (path.startsWith('/api')) return true;
-
-  if (path.startsWith('/admin/')) return true;
-
-  if (path.startsWith('/user/')) return true;
-
-  if (matchesRoutePrefix(path, '/messages', true)) return true;
-
-  if (matchesRoutePrefix(path, '/live', true)) return true;
-
-  if (matchesRoutePrefix(path, '/groups', true)) return true;
-
-  if (matchesRoutePrefix(path, '/games', true)) return true;
-
-  if (matchesRoutePrefix(path, '/kliqtube', true)) return true;
-
-  if (matchesRoutePrefix(path, '/studio', true)) return true;
-
-  if (matchesRoutePrefix(path, '/collections', true)) return true;
-
-  if (matchesRoutePrefix(path, '/kliq-pro', true)) return true;
-
-  if (matchesRoutePrefix(path, '/dating', true)) return true;
-
-  if (matchesRoutePrefix(path, '/call', true)) return true;
-  if (matchesRoutePrefix(path, '/blog', true)) return true;
-  if (path.startsWith('/@')) return true;
-
-  const first = path.replace(/^\//, '').split('/')[0]?.toLowerCase() ?? '';
-  if (!first) return true;
-
-  if (SHELL_FIRST_SEGMENTS.has(first)) return true;
-
-  return false;
+function isIndexPageDuplicate(pathname) {
+  const p = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const lower = p.toLowerCase();
+  return lower === '/index.html' || lower === '/index.php';
 }
 
 const NOT_FOUND_HTML = `<!DOCTYPE html>
@@ -155,41 +62,18 @@ const NOT_FOUND_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-/** Consolidate duplicate home URLs for SEO (same as canonical /). Must run before isStaticLikePath — .html paths are otherwise treated as static and served 200. */
-function isIndexPageDuplicate(pathname) {
-  const p = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
-  const lower = p.toLowerCase();
-  return lower === '/index.html' || lower === '/index.php';
-}
-
-function getLegacyRedirectPath(pathname) {
-  const p = normalizePathname(pathname).toLowerCase();
-
-  if (p === '/home') return '/';
-  if (p === '/resources/keyword-guide') return '/help';
-  if (p === '/pricing/enterprise') return '/showcase';
-  if (p === '/careers/open-positions') return '/careers';
-  if (p === '/docs/api-reference') return '/help';
-  if (p === '/docs/v1/endpoints') return '/help';
-  if (p === '/external/broken-resource') return '/community';
-  if (p === '/old/page1') return '/showcase';
-  if (p === '/old' || p.startsWith('/old/')) return '/showcase';
-  if (p === '/about' || p.startsWith('/about/')) return '/community';
-  if (p === '/portfolio' || p.startsWith('/portfolio/')) return '/showcase';
-  if (p === '/services/consulting') return '/help';
-  if (p === '/services' || p.startsWith('/services/')) return '/help';
-  if (p === '/docs/getting-started') return '/help';
-  if (p === '/products/old-feature') return '/showcase';
-  if (p === '/products/dashboard') return '/studio';
-  if (p === '/products/pricing') return '/showcase';
-  if (p === '/products' || p.startsWith('/products/')) return '/showcase';
-  if (p === '/docs/api') return '/help';
-  if (p === '/docs' || p.startsWith('/docs/')) return '/help';
-  if (p === '/landing/promo-2024') return '/showcase';
-  if (p === '/landing/new') return '/showcase';
-  if (p === '/landing' || p.startsWith('/landing/')) return '/showcase';
-
-  return null;
+function notFoundResponse() {
+  return new Response(NOT_FOUND_HTML, {
+    status: 404,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy':
+        "frame-ancestors 'none'; default-src 'self'; base-uri 'self'; object-src 'none';",
+    },
+  });
 }
 
 export default function middleware(request) {
@@ -218,22 +102,21 @@ export default function middleware(request) {
     return next();
   }
 
+  // Bot probes always hard-404 (never soft-200 via SPA).
+  if (isHard404Probe(pathname)) {
+    return notFoundResponse();
+  }
+
   if (isAllowedSpaPath(pathname)) {
     return next();
   }
 
-  return new Response(NOT_FOUND_HTML, {
-    status: 404,
-    headers: {
-      'Content-Type': 'text/html; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Robots-Tag': 'noindex, nofollow',
-      'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "frame-ancestors 'none'; default-src 'self'; base-uri 'self'; object-src 'none';",
-    },
-  });
+  return notFoundResponse();
 }
 
 export const config = {
-  matcher: ['/((?!assets/|static/|_next/|_vercel/).*)'],
+  matcher: ['/((?!assets/|static/|_next/|_vercel/|\\.well-known/).*)'],
 };
+
+// Re-export for tests / tooling (Edge ignores unused exports).
+export { normalizePathname, isAllowedSpaPath };

@@ -2,8 +2,63 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { PLACEHOLDER_AVATAR, getFriendUsernames } from '@/data';
 import { createDefaultProfileShowcase } from '@/types/profileShowcase';
-import { fetchPostEntities } from '@/api/postsApi';
+import { fetchPostEntities, fetchUsersList, createPostEntity } from '@/api/postsApi';
 import { getApiBaseUrl } from '@/api/standaloneClient';
+import { queryClientInstance } from '@/lib/query-client';
+import {
+  AUTH_TOKEN_KEY,
+  getAuthToken,
+  clearAuthToken as clearStoredAuthToken,
+} from '@/lib/authToken';
+
+const FEED_PAGE_SIZE = 20;
+
+/** Dedupe posts by id, prefer first occurrence (remote usually listed first). */
+function dedupePostsById(list) {
+  const seen = new Set();
+  const out = [];
+  for (const p of list) {
+    if (!p || p.id == null) continue;
+    const id = String(p.id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(p);
+  }
+  return out;
+}
+
+function isRemoteApiEnabled() {
+  const explicitlyOff = import.meta.env?.VITE_REMOTE_API_ENABLED === 'false';
+  const explicitlyOn = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
+  const apiUrl = import.meta.env?.VITE_API_URL;
+  const hasExplicitApiUrl = typeof apiUrl === 'string' && apiUrl.trim().length > 0;
+  const isProdBuild = import.meta.env.PROD === true;
+  return (
+    !explicitlyOff &&
+    (explicitlyOn || hasExplicitApiUrl || import.meta.env.DEV === true || isProdBuild)
+  );
+}
+
+/** Single in-flight sync so App interval + hydrate + React Query don't double-fetch. */
+let syncInFlight = null;
+
+/**
+ * Bumped on every logout so in-flight hydrate/auth.me cannot resurrect the prior user.
+ * Module-level (not in zustand) so it survives store resets and is sync-checked.
+ */
+let authSessionEpoch = 0;
+
+export function getAuthSessionEpoch() {
+  return authSessionEpoch;
+}
+
+function bumpAuthSessionEpoch() {
+  authSessionEpoch += 1;
+  return authSessionEpoch;
+}
+
+const ENTERED_KEY = 'kliq365-has-entered';
+const SYNC_STORAGE_KEY = 'kliq365-sync-storage';
 
 /** Map Mongo/API post shape → feed shape (DesktopApp / MobileApp expect `user`, `createdAt`, `media[]`). */
 function normalizeApiPostForFeed(p) {
@@ -108,6 +163,65 @@ const defaultUser = {
   coverPhoto: '',
 };
 
+function hasAuthToken() {
+  return !!getAuthToken();
+}
+
+function clearAuthToken() {
+  clearStoredAuthToken();
+}
+
+function isGuestUser(user) {
+  const id = user?.id;
+  return !id || id === 'guest';
+}
+
+/**
+ * Persisted `user` is only a real session when a JWT exists.
+ * Offline-local ids must not keep someone "logged in" after logout / without a password.
+ */
+function shouldKeepPersistedSessionUser(user) {
+  if (isGuestUser(user)) return false;
+  return hasAuthToken();
+}
+
+function toSessionUser(userData = {}) {
+  const avatarRaw = userData.avatar;
+  const avatar =
+    typeof avatarRaw === 'string' && avatarRaw.trim()
+      ? avatarRaw.trim()
+      : (PLACEHOLDER_AVATAR || '');
+  return {
+    ...defaultUser,
+    ...userData,
+    id: userData.id || defaultUser.id,
+    username: userData.username ?? defaultUser.username,
+    name: userData.name ?? defaultUser.name,
+    avatar,
+    email: userData.email ?? defaultUser.email,
+    role: userData.role || defaultUser.role,
+    verified: !!userData.verified,
+    followers: userData.followers ?? defaultUser.followers,
+    following: userData.following ?? defaultUser.following,
+    posts: userData.posts ?? defaultUser.posts,
+    bio: userData.bio ?? '',
+    location: userData.location ?? '',
+    website: userData.website ?? '',
+    coverPhoto: userData.coverPhoto ?? '',
+  };
+}
+
+function sanitizePersistedState(state) {
+  if (!state || typeof state !== 'object') return state;
+  const next = { ...state };
+  if (!shouldKeepPersistedSessionUser(next.user)) {
+    next.user = { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' };
+    next.followingUsernames = [];
+    next.profileShowcase = createDefaultProfileShowcase('guest@kliq365.com', false);
+  }
+  return next;
+}
+
 // Global sync store for desktop and mobile synchronization
 export const useSyncStore = create(
   persist(
@@ -123,7 +237,12 @@ export const useSyncStore = create(
 
       // Remote posts from backend API (not persisted)
       remotePosts: [],
-      
+      /** Cursor for next feed page (ISO created_at); null when exhausted / unknown */
+      feedNextCursor: null,
+      feedHasMore: false,
+      feedLoading: false,
+      feedLoadingMore: false,
+
       // Stories data
       stories: [],
       
@@ -191,15 +310,57 @@ export const useSyncStore = create(
         };
       }),
       
-      // Sync actions
-      updateUser: (userData) => set((state) => ({ 
-        user: { ...(state.user || defaultUser), ...userData } 
+      // Sync actions — partial profile edits (edit modal, photo upload)
+      updateUser: (userData) => set((state) => ({
+        user: { ...(state.user || defaultUser), ...userData },
       })),
 
-      logout: () => set({
-        user: { ...defaultUser },
-        followingUsernames: [],
+      /** Full identity replace on login/register/hydrate — avoids leftover fields from prior accounts. */
+      replaceUser: (userData) => set({
+        user: toSessionUser(userData),
       }),
+
+      /**
+       * Full sign-out: invalidate in-flight hydrate, clear JWT + entered flag + persist,
+       * reset to guest, then hard-navigate to login so password is required again.
+       * @param {{ redirectTo?: string | false }} [opts] — default `/showcase`; `false` skips redirect
+       */
+      logout: (opts = {}) => {
+        bumpAuthSessionEpoch();
+        clearAuthToken();
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(ENTERED_KEY);
+          }
+        } catch {
+          /* ignore */
+        }
+        // Guest identity only — never keep prior name/username/avatar/cover in memory or persist.
+        set({
+          user: { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' },
+          followingUsernames: [],
+          profileShowcase: createDefaultProfileShowcase('guest@kliq365.com', false),
+        });
+        try {
+          useSyncStore.persist?.clearStorage?.();
+        } catch {
+          /* ignore */
+        }
+        try {
+          if (typeof localStorage !== 'undefined') {
+            localStorage.removeItem(SYNC_STORAGE_KEY);
+            localStorage.removeItem(AUTH_TOKEN_KEY);
+            localStorage.removeItem(ENTERED_KEY);
+          }
+        } catch {
+          /* ignore */
+        }
+        const redirectTo = opts.redirectTo === false ? false : (opts.redirectTo || '/showcase');
+        if (redirectTo && typeof window !== 'undefined') {
+          window.location.replace(redirectTo);
+        }
+      },
 
       addRealUser: (user) =>
         set((state) => {
@@ -247,7 +408,7 @@ export const useSyncStore = create(
       /** Replace local following list from GET /api/auth/following (call after login / hydrate). */
       syncFollowingFromServer: async () => {
         if (typeof window === 'undefined') return;
-        if (!localStorage.getItem('auth_token')) return;
+        if (!hasAuthToken()) return;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const data = await apiClient.social.getFollowing();
@@ -273,13 +434,8 @@ export const useSyncStore = create(
         if (inList || isSelf) return true;
         if (typeof window === 'undefined') return false;
         try {
-          const apiBase = getApiBaseUrl();
-          if (!apiBase) return false;
-          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
-          if (!res.ok) return false;
-          const list = await res.json().catch(() => []);
-          const arr = Array.isArray(list) ? list : [];
-          const found = arr.find((u) => (u.username || '').toLowerCase() === un);
+          const list = await fetchUsersList();
+          const found = list.find((u) => (u.username || '').toLowerCase() === un);
           if (!found) return false;
           const mapped = mapApiUserToSync(found);
           if (mapped) get().addRealUser(mapped);
@@ -293,7 +449,120 @@ export const useSyncStore = create(
         posts: [post, ...state.posts] 
       })),
 
-      setRemotePosts: (remotePosts) => set({ remotePosts }),
+      /**
+       * Optimistic local add + optional backend POST (when authenticated).
+       * Returns the local post; remote id may differ after sync.
+       */
+      publishPost: async (post) => {
+        const local = {
+          ...post,
+          id: post.id || `post-${Date.now()}`,
+          createdAt: post.createdAt || Date.now(),
+        };
+        set((state) => ({ posts: [local, ...state.posts] }));
+        try {
+          if (hasAuthToken()) {
+            const created = await createPostEntity({
+              content: local.content || '',
+              media: Array.isArray(local.media) ? local.media : [],
+              visibility: local.visibility || 'public',
+            });
+            const normalized = normalizeApiPostForFeed(created);
+            if (normalized) {
+              set((state) => ({
+                posts: state.posts.filter((p) => p.id !== local.id),
+                remotePosts: dedupePostsById([normalized, ...(state.remotePosts || [])]),
+              }));
+              queryClientInstance.setQueryData(['feed', 'posts'], (old) => {
+                if (!old?.pages?.length) {
+                  return {
+                    pages: [{ posts: [created], nextCursor: null }],
+                    pageParams: [null],
+                  };
+                }
+                const pages = old.pages.map((page, i) =>
+                  i === 0
+                    ? { ...page, posts: [created, ...(page.posts || [])] }
+                    : page
+                );
+                return { ...old, pages };
+              });
+              return normalized;
+            }
+          }
+        } catch (err) {
+          console.warn('publishPost: remote create failed, kept local', err?.message || err);
+        }
+        return local;
+      },
+
+      setRemotePosts: (remotePosts) =>
+        set({ remotePosts: dedupePostsById(remotePosts || []) }),
+
+      applyUsersFromApi: (list) => {
+        const arr = Array.isArray(list) ? list : [];
+        const incoming = arr.map(mapApiUserToSync).filter(Boolean);
+        if (!incoming.length) return;
+        set((state) => ({
+          realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
+        }));
+      },
+
+      /** First page (replace). Used by sync + React Query. */
+      applyFeedPage: (rawPosts, nextCursor, { append = false } = {}) => {
+        const normalized = (rawPosts || []).map(normalizeApiPostForFeed).filter(Boolean);
+        set((state) => {
+          const merged = append
+            ? dedupePostsById([...(state.remotePosts || []), ...normalized])
+            : dedupePostsById(normalized);
+          return {
+            remotePosts: merged,
+            feedNextCursor: nextCursor || null,
+            feedHasMore: Boolean(nextCursor),
+            feedLoading: false,
+            feedLoadingMore: false,
+          };
+        });
+      },
+
+      loadMoreRemotePosts: async () => {
+        if (!isRemoteApiEnabled()) return false;
+        const { feedNextCursor, feedHasMore, feedLoadingMore, feedLoading } = get();
+        if (!feedHasMore || !feedNextCursor || feedLoadingMore || feedLoading) return false;
+        set({ feedLoadingMore: true });
+        const cursor = feedNextCursor;
+        try {
+          const data = await fetchPostEntities({
+            limit: FEED_PAGE_SIZE,
+            cursor,
+          });
+          const raw = Array.isArray(data?.posts)
+            ? data.posts
+            : Array.isArray(data?.items)
+              ? data.items
+              : [];
+          const nextCursor = data?.nextCursor || null;
+          get().applyFeedPage(raw, nextCursor, { append: true });
+          // Keep React Query infinite cache aligned so remounts don't drop pages
+          queryClientInstance.setQueryData(['feed', 'posts'], (old) => {
+            if (!old?.pages) {
+              return {
+                pages: [{ posts: raw, nextCursor }],
+                pageParams: [cursor],
+              };
+            }
+            return {
+              pages: [...old.pages, { posts: raw, nextCursor }],
+              pageParams: [...(old.pageParams || []), cursor],
+            };
+          });
+          return true;
+        } catch (err) {
+          set({ feedLoadingMore: false });
+          console.warn('loadMoreRemotePosts:', err?.message || err);
+          return false;
+        }
+      },
       
       updatePost: (postId, updates) => set((state) => ({
         posts: state.posts.map(p => 
@@ -459,68 +728,99 @@ export const useSyncStore = create(
         profileShowcase: { ...state.profileShowcase, showcase_enabled: enabled }
       })),
       
-      // Sync with server – remote posts + public user directory when API is available
+      // Sync with server – one posts page + users in parallel; deduped in-flight.
       syncWithServer: async () => {
-        const explicitlyOff = import.meta.env?.VITE_REMOTE_API_ENABLED === 'false';
-        const explicitlyOn = import.meta.env?.VITE_REMOTE_API_ENABLED === 'true';
-        const apiUrl = import.meta.env?.VITE_API_URL;
-        const hasExplicitApiUrl = typeof apiUrl === 'string' && apiUrl.trim().length > 0;
-        const isProdBuild = import.meta.env.PROD === true;
-        // Same-origin /api (Vite proxy, Vercel serverless, or external API URL). Production builds sync unless explicitly disabled.
-        const API_ENABLED =
-          !explicitlyOff &&
-          (explicitlyOn || hasExplicitApiUrl || import.meta.env.DEV === true || isProdBuild);
-        if (!API_ENABLED) {
+        if (!isRemoteApiEnabled()) return true;
+        if (syncInFlight) return syncInFlight;
+
+        syncInFlight = (async () => {
+          set({ feedLoading: true });
+          const postsPromise = fetchPostEntities({ limit: FEED_PAGE_SIZE })
+            .then((data) => {
+              const raw = Array.isArray(data?.posts)
+                ? data.posts
+                : Array.isArray(data?.items)
+                  ? data.items
+                  : [];
+              get().applyFeedPage(raw, data?.nextCursor || null, { append: false });
+            })
+            .catch((err) => {
+              set({ feedLoading: false });
+              const status = err?.status;
+              const message = err?.message || String(err) || '';
+              if (
+                status !== 503 &&
+                status !== 0 &&
+                !message.includes('CORS') &&
+                !message.includes('Failed to fetch')
+              ) {
+                console.warn('Sync posts:', message);
+              }
+            });
+
+          const usersPromise = (async () => {
+            try {
+              if (typeof window === 'undefined') return;
+              const apiBase = getApiBaseUrl();
+              if (!apiBase && !import.meta.env.PROD) return;
+              const list = await fetchUsersList();
+              const incoming = list.map(mapApiUserToSync).filter(Boolean);
+              if (incoming.length) {
+                set((state) => ({
+                  realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
+                }));
+              }
+            } catch (_) {
+              /* optional — static deploys / missing backend */
+            }
+          })();
+
+          await Promise.all([postsPromise, usersPromise]);
           return true;
-        }
+        })().finally(() => {
+          syncInFlight = null;
+        });
 
-        try {
-          const data = await fetchPostEntities();
-          const raw = Array.isArray(data?.posts)
-            ? data.posts
-            : Array.isArray(data?.items)
-              ? data.items
-              : [];
-          const normalized = raw.map(normalizeApiPostForFeed).filter(Boolean);
-          set({ remotePosts: normalized });
-        } catch (err) {
-          const status = err?.status;
-          const message = err?.message || String(err) || '';
-          if (status !== 503 && status !== 0 && !message.includes('CORS') && !message.includes('Failed to fetch')) {
-            console.warn('Sync:', message);
-          }
-        }
+        return syncInFlight;
+      },
 
-        try {
-          if (typeof window === 'undefined') return true;
-          const apiBase = getApiBaseUrl();
-          if (!apiBase) return true;
-          const res = await fetch(`${apiBase}/users`, { headers: { 'Content-Type': 'application/json' } });
-          if (!res.ok) return true;
-          const list = await res.json().catch(() => []);
-          const arr = Array.isArray(list) ? list : [];
-          const incoming = arr.map(mapApiUserToSync).filter(Boolean);
-          if (incoming.length) {
-            set((state) => ({
-              realUsers: mergeRealUsersByUsername(state.realUsers || [], incoming),
-            }));
+      /**
+       * Clear orphaned identity: seed/community profiles persisted as `user` without JWT.
+       * Call on boot and when hydrating.
+       */
+      ensureSessionIntegrity: () => {
+        const { user } = get();
+        if (!shouldKeepPersistedSessionUser(user)) {
+          const needsReset =
+            !isGuestUser(user) ||
+            !!(user?.avatar || user?.coverPhoto || user?.username || (user?.name && user.name !== 'Guest'));
+          if (needsReset) {
+            set({
+              user: { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' },
+              followingUsernames: [],
+              profileShowcase: createDefaultProfileShowcase('guest@kliq365.com', false),
+            });
           }
-        } catch (_) {
-          /* optional — static deploys have no /api */
+          if (!hasAuthToken()) clearAuthToken();
         }
-        return true;
       },
 
       /** Restore active session into syncStore when `auth_token` exists. */
       hydrateSessionFromToken: async () => {
         if (typeof window === 'undefined') return;
-        const token = localStorage.getItem('auth_token');
+        get().ensureSessionIntegrity();
+        const token = getAuthToken();
         if (!token) return;
+        const epochAtStart = authSessionEpoch;
         try {
           const { apiClient } = await import('@/api/standaloneClient');
           const u = await apiClient.auth.me();
+          // Logout (or token clear) won the race — do not re-apply this user.
+          if (epochAtStart !== authSessionEpoch || !getAuthToken()) {
+            return;
+          }
           const mapped = mapApiUserToSync(u);
-          if (mapped) get().updateUser(mapped);
+          if (mapped) get().replaceUser(mapped);
           try {
             await get().syncFollowingFromServer();
           } catch (_) {
@@ -528,44 +828,39 @@ export const useSyncStore = create(
           }
         } catch (e) {
           if (e?.status === 401) {
-            localStorage.removeItem('auth_token');
-            get().logout();
+            // Hard bounce to marketing so home never sits in a dead guest shell.
+            get().logout({ redirectTo: '/showcase' });
           }
         }
       },
     }),
     {
       name: 'kliq365-sync-storage',
-      version: 1,
+      version: 4,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => {
-        const { remotePosts, sessionStats, ...rest } = state;
-        return rest; // Don't persist remote posts or session stats
+        const {
+          remotePosts,
+          sessionStats,
+          feedNextCursor,
+          feedHasMore,
+          feedLoading,
+          feedLoadingMore,
+          messages,
+          ...rest
+        } = state;
+        // Don't persist remote feed, session stats, or DMs (DMs live on the server).
+        return rest;
       },
-      migrate: (persistedState, version) => {
+      migrate: (persistedState, _version) => {
         if (!persistedState) return undefined;
-        const state = { ...persistedState };
+        let state = { ...persistedState };
         if (!state.user || typeof state.user !== 'object') {
           state.user = { ...defaultUser };
         } else {
-          state.user = {
-            id: state.user.id || defaultUser.id,
-            username: state.user.username || defaultUser.username,
-            name: state.user.name ?? defaultUser.name,
-            avatar: state.user.avatar || defaultUser.avatar,
-            email: state.user.email || defaultUser.email,
-            role: state.user.role || defaultUser.role,
-            verified: !!state.user.verified,
-            followers: state.user.followers ?? defaultUser.followers,
-            following: state.user.following ?? defaultUser.following,
-            posts: state.user.posts ?? defaultUser.posts,
-            bio: state.user.bio ?? '',
-            location: state.user.location ?? '',
-            website: state.user.website ?? '',
-            coverPhoto: state.user.coverPhoto ?? '',
-            ...state.user,
-          };
+          state.user = toSessionUser(state.user);
         }
+        state = sanitizePersistedState(state);
         if (!state.followingUsernames || !Array.isArray(state.followingUsernames)) {
           state.followingUsernames = getFriendUsernames(state.user?.username) || [];
         }
@@ -597,6 +892,14 @@ export const useSyncStore = create(
         if (!Array.isArray(state.chessGames)) state.chessGames = [];
         if (!Array.isArray(state.chessInvites)) state.chessInvites = [];
         return state;
+      },
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        if (!shouldKeepPersistedSessionUser(state.user)) {
+          state.user = { ...defaultUser, avatar: PLACEHOLDER_AVATAR || '', coverPhoto: '' };
+          state.followingUsernames = [];
+          state.profileShowcase = createDefaultProfileShowcase('guest@kliq365.com', false);
+        }
       },
     }
   )

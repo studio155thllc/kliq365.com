@@ -5,22 +5,31 @@ import {
   Heart, MessageCircle, Send, Bookmark, MoreHorizontal, Home, Search, PlusSquare,
   Film, User, Bell, Zap, Play, Users, Camera, Music, X, Check, Menu, ChevronLeft,
   Video, Gift, Eye, Share2, Volume2, VolumeX,
-  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone
+  ShoppingBag, Gamepad2, Briefcase, Calendar, Mic, Shield, Crown, LogOut, Moon, Sun, Phone, Radio
 } from 'lucide-react';
 import { useSyncStore } from '../store/syncStore';
-import { getUsersAsStories, getMessageThreadsFromFriends, seedGroups, seedJobListings } from '@/data';
+import { clearAuthToken } from '@/lib/authToken';
+import { authPathWithNext } from '@/lib/safeReturnUrl';
+import { getUsersAsStories, seedGroups, seedJobListings } from '@/data';
+import {
+  fetchMessageThreads,
+  fetchThreadWith,
+  sendDirectMessage,
+  formatMessageTime,
+} from '@/api/messagesApi';
+import InviteFriendsButton from '@/components/InviteFriendsButton';
+import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
+import { useRealtime } from '@/hooks/useRealtime';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
 import { EditProfileModal } from './EditProfileModal';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import SEOEnhanced from '@/components/SEOEnhanced';
+import VirtualizedFeed from '@/components/feed/VirtualizedFeed';
+import { MobileLegalFooter, MOBILE_LEGAL_FOOTER_HEIGHT_PX } from './MobileLegalFooter';
+import ShellProductPanel from '@/components/shell/ShellProductPanel';
+import { pathToShellTab, SHELL_PRODUCT_TABS } from '@/lib/shellRoute';
 
-const pathToPage = (path) => {
-  const p = (path || '').replace(/^\//, '');
-  const parts = p.split('/');
-  if (parts[0] === 'page' && parts[1]) return parts[1].toLowerCase();
-  const segment = parts[0];
-  return segment || 'home';
-};
+const pathToPage = pathToShellTab;
 
 const getPostMediaUrl = (post) => {
   const m = post?.media;
@@ -59,10 +68,60 @@ const MobileApp = () => {
   const [profileRouteResolved, setProfileRouteResolved] = useState(false);
 
   const user = useSyncStore((state) => state.user);
+  const isGuestSession = !user?.id || user.id === 'guest';
   const realUsers = useSyncStore((state) => state.realUsers) || [];
   const likedPostIds = useSyncStore((state) => state.likedPostIds) || [];
   const toggleLikePost = useSyncStore((state) => state.toggleLikePost);
   const postComments = useSyncStore((state) => state.postComments) || {};
+  const addNotification = useSyncStore((state) => state.addNotification);
+  const { lastMessage, lastNotification } = useRealtime();
+
+  const requireAccount = (action) => {
+    if (isGuestSession) {
+      const next = `${location.pathname}${location.search || ''}`;
+      navigate(authPathWithNext(next));
+      return;
+    }
+    if (typeof action === 'function') action();
+  };
+
+  useEffect(() => {
+    if (!lastNotification) return;
+    try {
+      addNotification({
+        id: lastNotification.id || String(Date.now()),
+        type: lastNotification.type || 'notification',
+        message:
+          lastNotification.message ||
+          (lastNotification.type === 'new_post'
+            ? `@${lastNotification.authorUsername || 'someone'} posted`
+            : 'New notification'),
+        created_at: lastNotification.created_at || new Date().toISOString(),
+        read: false,
+        ...lastNotification,
+      });
+    } catch (_) {
+      /* ignore */
+    }
+  }, [lastNotification, addNotification]);
+
+  useEffect(() => {
+    if (!lastMessage || typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('kliq365:message:new', { detail: lastMessage }));
+    fetchMessageThreads()
+      .then((data) => {
+        setDmThreads(Array.isArray(data?.threads) ? data.threads : Array.isArray(data) ? data : []);
+      })
+      .catch(() => {});
+  }, [lastMessage]);
+
+  // Guests hitting private deep links go to login with return intent (not Showcase).
+  useEffect(() => {
+    if (!isGuestSession) return;
+    if (activeTab !== 'messages' && activeTab !== 'notifications') return;
+    const next = `${location.pathname}${location.search || ''}`;
+    navigate(authPathWithNext(next), { replace: true });
+  }, [isGuestSession, activeTab, location.pathname, location.search, navigate]);
   const followingUsernames = useSyncStore((state) => state.followingUsernames) || [];
   const updateUser = useSyncStore((state) => state.updateUser);
   const logout = useSyncStore((state) => state.logout);
@@ -71,6 +130,10 @@ const MobileApp = () => {
   const posts = useSyncStore((state) => state.posts);
   const remotePosts = useSyncStore((state) => state.remotePosts) || [];
   const addPost = useSyncStore((state) => state.addPost);
+  const publishPost = useSyncStore((state) => state.publishPost);
+  const loadMoreRemotePosts = useSyncStore((state) => state.loadMoreRemotePosts);
+  const feedHasMore = useSyncStore((state) => state.feedHasMore);
+  const feedLoadingMore = useSyncStore((state) => state.feedLoadingMore);
   const updatePost = useSyncStore((state) => state.updatePost);
   const notifications = useSyncStore((state) => state.notifications) || [];
   const settings = useSyncStore((state) => state.settings) || {};
@@ -85,11 +148,12 @@ const MobileApp = () => {
   const getUserByUsername = (username) => {
     const q = String(username || '').trim().toLowerCase();
     if (!q) return null;
-    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
-    if (fromReal) return fromReal;
-    if (user?.username && (user.username || '').toLowerCase() === q) {
+    // Prefer authenticated session identity over directory/seed copies of the same username.
+    if (user?.id && user.id !== 'guest' && user?.username && (user.username || '').toLowerCase() === q) {
       return { ...user, displayName: user.name };
     }
+    const fromReal = realUsers.find((u) => (u.username || '').toLowerCase() === q);
+    if (fromReal) return fromReal;
     return null;
   };
   const viewUserUsernameDecoded = viewUserUsername
@@ -194,7 +258,32 @@ const MobileApp = () => {
   // No mock reels — real uploads will populate this
   const reels = [];
 
-  const messages = getMessageThreadsFromFriends(user?.username, followingUsernames);
+  const [dmThreads, setDmThreads] = useState([]);
+  const [dmThreadsLoading, setDmThreadsLoading] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id || user.id === 'guest') {
+      setDmThreads([]);
+      return undefined;
+    }
+    let cancelled = false;
+    setDmThreadsLoading(true);
+    fetchMessageThreads()
+      .then((data) => {
+        if (!cancelled) setDmThreads(Array.isArray(data?.threads) ? data.threads : []);
+      })
+      .catch(() => {
+        if (!cancelled) setDmThreads([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDmThreadsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, location.pathname]);
+
+  const messages = dmThreads;
 
   // Search functionality - filter realUsers by query
   const searchResults = searchQuery.trim()
@@ -251,8 +340,8 @@ const MobileApp = () => {
           </Link>
           <Link to="/messages" className="relative block p-2 rounded-xl" style={{ background: 'rgba(255,255,255,0.05)' }} aria-label="Messages">
             <MessageCircle className="w-5 h-5" style={{ color: theme.textSecondary }} aria-hidden />
-            {messages.length > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{messages.length > 99 ? '99+' : messages.length}</span>
+            {messages.reduce((n, m) => n + (m.unread || 0), 0) > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px] font-bold text-white rounded-full flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}>{(() => { const n = messages.reduce((a, m) => a + (m.unread || 0), 0); return n > 99 ? '99+' : n; })()}</span>
             )}
           </Link>
           <button
@@ -308,7 +397,7 @@ const MobileApp = () => {
         })()}
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-hide">
+      <div className="flex-1 overflow-y-auto scrollbar-hide pb-36">
         <div className="px-4 py-3">
           <div className="flex gap-3 overflow-x-auto scrollbar-hide">
             {stories.map((story) => {
@@ -319,6 +408,10 @@ const MobileApp = () => {
                 key={story.id}
                 className="flex flex-col items-center gap-1.5 flex-shrink-0"
                 onClick={() => {
+                  if (story.isLive && story.username) {
+                    navigate(`/live/room/${encodeURIComponent(story.username)}`);
+                    return;
+                  }
                   if (profileUrl) navigate(profileUrl);
                   else if (!story.isOwn || story.hasStory) {
                     setActiveStory(story);
@@ -348,17 +441,50 @@ const MobileApp = () => {
           </div>
         </div>
 
-        <div className="pb-24">
+        {!isGuestSession && (
+          <div className="px-3 pb-2">
+            <PeopleYouMayKnow
+              people={realUsers}
+              followingUsernames={followingUsernames}
+              currentUsername={user?.username}
+              onFollow={(un) => followUser?.(un)}
+              theme={{
+                bgCard: darkMode ? 'bg-white/5' : 'bg-white',
+                border: darkMode ? 'border-white/10' : 'border-gray-200',
+                text: darkMode ? 'text-white' : 'text-gray-900',
+                textMuted: darkMode ? 'text-gray-500' : 'text-gray-500',
+              }}
+              darkMode={darkMode}
+            />
+          </div>
+        )}
+
+        <div className="pb-8">
           {feedPosts.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <div className="w-20 h-20 rounded-2xl mx-auto mb-4 flex items-center justify-center" style={{ background: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))' }}>
                 <Home className="w-10 h-10" style={{ color: theme.textMuted }} />
               </div>
-              <h3 className="text-lg font-bold mb-2" style={{ color: theme.text }}>Your feed is empty</h3>
-              <p className="text-sm mb-6 max-w-[260px] mx-auto" style={{ color: theme.textSecondary }}>Post something or follow people to see their posts here.</p>
-              <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
+              <h3 className="text-lg font-bold mb-2" style={{ color: theme.text }}>Your feed is waiting</h3>
+              <p className="text-sm mb-6 max-w-[280px] mx-auto" style={{ color: theme.textSecondary }}>
+                Follow people, invite friends, or create a post — that&apos;s how home fills up.
+              </p>
+              <div className="flex flex-col items-center gap-3">
+                <motion.button onClick={() => setShowCreatePost(true)} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }} whileTap={{ scale: 0.98 }}>Create post</motion.button>
+                <InviteFriendsButton username={user?.username} dark={darkMode} />
+                <Link to="/discover" className="text-sm font-semibold" style={{ color: '#67e8f9' }}>Find people</Link>
+              </div>
             </div>
-          ) : feedPosts.map((post, index) => {
+          ) : (
+            <VirtualizedFeed
+              items={feedPosts}
+              estimatedItemHeight={520}
+              hasMore={feedHasMore}
+              loadingMore={feedLoadingMore}
+              onEndReached={() => {
+                if (feedHasMore && !feedLoadingMore) loadMoreRemotePosts?.();
+              }}
+              renderItem={(post, index) => {
             const isLiked = likedPosts.has(post.id);
             const isSaved = savedPosts.has(post.id);
             return (
@@ -367,7 +493,7 @@ const MobileApp = () => {
                 className="mb-4 px-3"
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
+                transition={{ delay: Math.min(index, 6) * 0.05 }}
               >
                 <div className="p-[1px] rounded-3xl bg-gradient-to-br from-indigo-500/40 via-purple-500/30 to-pink-500/40 shadow-[0_12px_35px_rgba(15,23,42,0.7)]">
                   <div className="rounded-[1.4rem]" style={{ background: theme.bgSecondary, border: `1px solid ${theme.border}` }}>
@@ -453,36 +579,22 @@ const MobileApp = () => {
                 </div>
               </motion.div>
             );
-          })}
-          <footer className="px-4 pt-8 pb-28">
-            <div className="flex flex-wrap items-center gap-x-1 gap-y-1 text-[11px]" style={{ color: theme.textMuted }}>
-              <Link to="/privacy" className="hover:underline" style={{ color: theme.textMuted }}>Privacy</Link>
-              <span>·</span>
-              <Link to="/consumer-health-privacy" className="hover:underline" style={{ color: theme.textMuted }}>Consumer Health Privacy</Link>
-              <span>·</span>
-              <Link to="/terms" className="hover:underline" style={{ color: theme.textMuted }}>Terms</Link>
-              <span>·</span>
-              <Link to="/copyright" className="hover:underline" style={{ color: theme.textMuted }}>Copyright</Link>
-              <span>·</span>
-              <Link to="/community" className="hover:underline" style={{ color: theme.textMuted }}>Community</Link>
-              <span>·</span>
-              <Link to="/help" className="hover:underline" style={{ color: theme.textMuted }}>Help</Link>
-              <span>·</span>
-              <Link to="/careers" className="hover:underline" style={{ color: theme.textMuted }}>Careers</Link>
-              <span>·</span>
-              <Link to="/advertising" className="hover:underline" style={{ color: theme.textMuted }}>Advertising</Link>
-              <span>·</span>
-              <Link to="/ad-choices" className="hover:underline" style={{ color: theme.textMuted }}>Ad Choices</Link>
-              <span>·</span>
-              <Link to="/cookies" className="hover:underline" style={{ color: theme.textMuted }}>Cookies</Link>
-              <span>·</span>
-              <Link to="/appeals" className="hover:underline" style={{ color: theme.textMuted }}>Appeals</Link>
-              <span>·</span>
-              <Link to="/accessibility" className="hover:underline" style={{ color: theme.textMuted }}>Accessibility</Link>
-              <span>·</span>
-              <Link to="/more" className="hover:underline" style={{ color: theme.textMuted }}>More</Link>
+          }}
+            />
+          )}
+          {feedHasMore && (
+            <div className="px-6 pb-6 flex justify-center">
+              <button
+                type="button"
+                disabled={feedLoadingMore}
+                onClick={() => loadMoreRemotePosts?.()}
+                className="px-6 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50"
+                style={{ background: theme.bgSecondary, color: theme.text, border: `1px solid ${theme.border}` }}
+              >
+                {feedLoadingMore ? 'Loading…' : 'Load more'}
+              </button>
             </div>
-          </footer>
+          )}
         </div>
       </div>
     </div>
@@ -754,7 +866,7 @@ const MobileApp = () => {
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto px-1 pb-24 scrollbar-hide">
+        <div className="flex-1 overflow-y-auto px-1 pb-36 scrollbar-hide">
           {/* Featured hero cards - MySpace style */}
           {contentTab === 'Featured' && discoverUsers.length === 0 && (
             <div className="px-4 py-12 text-center">
@@ -820,8 +932,38 @@ const MobileApp = () => {
     );
   };
 
-  const ProfileScreen = () => (
-    <div className="h-full overflow-y-auto scrollbar-hide" style={{ background: theme.bg }}>
+  const ProfileScreen = () => {
+    if (isGuestSession) {
+      return (
+        <div className="h-full overflow-y-auto scrollbar-hide pb-36 px-6 pt-16 text-center" style={{ background: theme.bg }}>
+          <div className="mx-auto mb-4 w-20 h-20 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.08)' }}>
+            <User className="w-10 h-10" style={{ color: theme.textMuted }} />
+          </div>
+          <h1 className="text-xl font-bold mb-2" style={{ color: theme.text }}>Your profile</h1>
+          <p className="text-sm mb-6" style={{ color: theme.textMuted }}>
+            Sign in to see your avatar and profile — not other members&apos; photos.
+          </p>
+          <div className="flex flex-col gap-3">
+            <Link
+              to={authPathWithNext('/profile')}
+              className="py-2.5 rounded-xl font-semibold text-sm text-white"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
+            >
+              Sign in
+            </Link>
+            <Link
+              to={authPathWithNext('/profile', 'register')}
+              className="py-2.5 rounded-xl font-semibold text-sm"
+              style={{ background: 'rgba(255,255,255,0.1)', color: theme.text }}
+            >
+              Create account
+            </Link>
+          </div>
+        </div>
+      );
+    }
+    return (
+    <div className="h-full overflow-y-auto scrollbar-hide pb-36" style={{ background: theme.bg }}>
       <div className="px-4 py-3 flex items-center justify-between">
         <span className="text-lg font-bold" style={{ color: theme.text }}>{user.username}</span>
         <div className="flex items-center gap-3">
@@ -860,7 +1002,7 @@ const MobileApp = () => {
             <p className="text-sm" style={{ color: theme.textMuted }}>Tap Edit Profile to add your bio</p>
           )}
         </div>
-        <div className="flex gap-2 mb-4">
+        <div className="flex gap-2 mb-3">
           <motion.button
             onClick={() => setShowEditProfile(true)}
             className="flex-1 py-2.5 rounded-xl font-semibold text-sm text-white"
@@ -878,11 +1020,29 @@ const MobileApp = () => {
           </motion.button>
         </div>
         <motion.button
+          type="button"
+          onClick={() =>
+            navigate(`/live/room/${encodeURIComponent(user?.username || 'my-stream')}`)
+          }
+          className="w-full mb-4 py-2.5 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2"
+          style={{ background: 'linear-gradient(135deg, #ef4444, #ec4899)' }}
+          whileTap={{ scale: 0.95 }}
+        >
+          <Radio className="w-4 h-4" />
+          Go Live
+        </motion.button>
+        <motion.button
           onClick={() => {
-            if (typeof logout === 'function') logout();
-            localStorage.removeItem('kliq365-has-entered');
-            localStorage.removeItem('kliq365-sync-storage');
-            window.location.href = '/showcase';
+            if (typeof logout === 'function') {
+              logout({ redirectTo: '/showcase' });
+            } else if (typeof window !== 'undefined') {
+              try {
+                clearAuthToken();
+                localStorage.removeItem('kliq365-has-entered');
+                localStorage.removeItem('kliq365-sync-storage');
+              } catch (_) {}
+              window.location.replace('/showcase');
+            }
           }}
           className="w-full py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 mt-2"
           style={{ background: 'rgba(239,68,68,0.2)', color: '#f87171' }}
@@ -899,7 +1059,7 @@ const MobileApp = () => {
         <button className="flex-1 py-3 flex justify-center"><Film className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
         <button className="flex-1 py-3 flex justify-center"><Bookmark className="w-6 h-6" style={{ color: theme.textMuted }} /></button>
       </div>
-      <div className="grid grid-cols-3 gap-0.5 pb-24">
+      <div className="grid grid-cols-3 gap-0.5 pb-8">
         {(feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name))).length > 0
           ? feedPosts.filter((p) => (p.user?.username || p.user?.name) === (user?.username || user?.name)).map((post) => (
             <div key={post.id} className="aspect-square">
@@ -920,6 +1080,7 @@ const MobileApp = () => {
       </div>
     </div>
   );
+  };
 
   const NotificationsScreen = () => (
     <div className="h-full flex flex-col" style={{ background: theme.bg }}>
@@ -985,10 +1146,16 @@ const MobileApp = () => {
         </div>
       </div>
       <div className="overflow-y-auto scrollbar-hide" style={{ height: 'calc(100% - 180px)' }}>
-        {messages.length === 0 ? (
+        {dmThreadsLoading ? (
+          <div className="px-4 py-8 text-center">
+            <p className="text-sm" style={{ color: theme.textMuted }}>Loading conversations…</p>
+          </div>
+        ) : messages.length === 0 ? (
           <div className="px-4 py-8 text-center">
             <p className="text-sm mb-2" style={{ color: theme.text }}>No messages yet</p>
-            <p className="text-xs" style={{ color: theme.textMuted }}>Add friends to start chatting!</p>
+            <p className="text-xs" style={{ color: theme.textMuted }}>
+              Open a friend&apos;s profile and start a chat — messages sync across your devices.
+            </p>
           </div>
         ) : messages.map((msg) => {
           const msgRow = (
@@ -999,13 +1166,13 @@ const MobileApp = () => {
               whileTap={{ scale: 0.98 }}
             >
               <div className="relative">
-                <img src={blobDisplayUrl(msg.avatar)} alt="" className="w-14 h-14 rounded-full" />
+                <img src={blobDisplayUrl(msg.avatar) || '/kliq365_logo.png'} alt="" className="w-14 h-14 rounded-full object-cover" />
                 {msg.online && <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full border-2" style={{ background: '#10b981', borderColor: theme.bg }} />}
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-sm" style={{ color: theme.text }}>{msg.user}</span>
-                  <span className="text-xs" style={{ color: theme.textMuted }}>{msg.time}</span>
+                  <span className="text-xs" style={{ color: theme.textMuted }}>{formatMessageTime(msg.time)}</span>
                 </div>
                 <p className="text-sm truncate" style={{ color: msg.unread ? theme.text : theme.textMuted }}>{msg.lastMessage}</p>
               </div>
@@ -1036,6 +1203,48 @@ const MobileApp = () => {
   const ChatThreadScreen = () => {
     const [draft, setDraft] = useState('');
     const [localMessages, setLocalMessages] = useState([]);
+    const [peer, setPeer] = useState(null);
+    const [loadingThread, setLoadingThread] = useState(true);
+    const [sending, setSending] = useState(false);
+    const [sendError, setSendError] = useState('');
+
+    useEffect(() => {
+      if (!chatUsername || !user?.id || user.id === 'guest') {
+        setLocalMessages([]);
+        setPeer(null);
+        setLoadingThread(false);
+        return undefined;
+      }
+      let cancelled = false;
+      setLoadingThread(true);
+      setSendError('');
+      fetchThreadWith(chatUsername)
+        .then((data) => {
+          if (cancelled) return;
+          setPeer(data?.peer || null);
+          setLocalMessages(
+            (Array.isArray(data?.messages) ? data.messages : []).map((m) => ({
+              id: m.id,
+              fromSelf: !!m.fromSelf,
+              text: m.text,
+              ts: formatMessageTime(m.created_at),
+              created_at: m.created_at,
+            })),
+          );
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setLocalMessages([]);
+            setPeer({ username: chatUsername, name: `@${chatUsername}`, avatar: '' });
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingThread(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [chatUsername, user?.id]);
 
     if (!chatUsername) {
       return (
@@ -1046,19 +1255,48 @@ const MobileApp = () => {
     }
 
     const thread = messages.find((m) => m.username === chatUsername) || null;
-    const displayName = thread?.user || `@${chatUsername}`;
-    const avatar = thread?.avatar || '/kliq365_logo.png';
+    const displayName = peer?.name || thread?.user || `@${chatUsername}`;
+    const avatar = peer?.avatar || thread?.avatar || '/kliq365_logo.png';
 
-    const handleSend = () => {
-      if (!draft.trim()) return;
-      const next = {
-        id: Date.now(),
-        fromSelf: true,
-        text: draft.trim(),
-        ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-      setLocalMessages((prev) => [...prev, next]);
-      setDraft('');
+    const handleSend = async () => {
+      if (!draft.trim() || sending) return;
+      const text = draft.trim();
+      setSending(true);
+      setSendError('');
+      try {
+        const { message } = await sendDirectMessage(chatUsername, text);
+        setLocalMessages((prev) => [
+          ...prev,
+          {
+            id: message.id,
+            fromSelf: true,
+            text: message.text,
+            ts: formatMessageTime(message.created_at),
+            created_at: message.created_at,
+          },
+        ]);
+        setDraft('');
+        setDmThreads((prev) => {
+          const rest = prev.filter((t) => t.username !== chatUsername);
+          return [
+            {
+              id: `thread-${chatUsername}`,
+              username: chatUsername,
+              user: displayName,
+              avatar,
+              lastMessage: text,
+              time: message.created_at,
+              unread: 0,
+              online: false,
+            },
+            ...rest,
+          ];
+        });
+      } catch (err) {
+        setSendError(err?.message || 'Could not send message.');
+      } finally {
+        setSending(false);
+      }
     };
 
     return (
@@ -1069,19 +1307,23 @@ const MobileApp = () => {
             <button onClick={() => navigate('/messages')} className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:opacity-80 cursor-pointer">
               <ChevronLeft className="w-6 h-6" style={{ color: theme.text }} />
             </button>
-            <div className="flex items-center gap-2">
+            <Link to={`/user/${chatUsername}`} className="flex items-center gap-2 no-underline">
               <div className="w-9 h-9 rounded-full overflow-hidden">
-                <img src={avatar} alt={displayName} className="w-full h-full object-cover" />
+                <img src={blobDisplayUrl(avatar) || '/kliq365_logo.png'} alt={displayName} className="w-full h-full object-cover" />
               </div>
               <div>
                 <p className="text-sm font-semibold" style={{ color: theme.text }}>{displayName}</p>
-                <p className="text-[11px]" style={{ color: theme.textMuted }}>Tap to view profile</p>
+                <p className="text-[11px]" style={{ color: theme.textMuted }}>@{chatUsername}</p>
               </div>
-            </div>
+            </Link>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-3 scrollbar-hide" style={{ background: theme.bgSecondary }}>
-          {localMessages.length === 0 ? (
+          {loadingThread ? (
+            <div className="h-full flex items-center justify-center">
+              <p className="text-sm text-center" style={{ color: theme.textMuted }}>Loading…</p>
+            </div>
+          ) : localMessages.length === 0 ? (
             <div className="h-full flex items-center justify-center">
               <p className="text-sm text-center" style={{ color: theme.textMuted }}>
                 Start a private conversation with {displayName}.
@@ -1090,13 +1332,19 @@ const MobileApp = () => {
           ) : (
             <div className="space-y-2">
               {localMessages.map((m) => (
-                <div key={m.id} className="flex justify-end">
+                <div key={m.id} className={`flex ${m.fromSelf ? 'justify-end' : 'justify-start'}`}>
                   <div
                     className="max-w-[75%] rounded-2xl px-3 py-2 text-sm"
-                    style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff' }}
+                    style={
+                      m.fromSelf
+                        ? { background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', color: '#fff' }
+                        : { background: 'rgba(255,255,255,0.08)', color: theme.text }
+                    }
                   >
                     <p>{m.text}</p>
-                    <p className="text-[10px] mt-0.5 text-white/70 text-right">{m.ts}</p>
+                    <p className={`text-[10px] mt-0.5 text-right ${m.fromSelf ? 'text-white/70' : ''}`} style={!m.fromSelf ? { color: theme.textMuted } : undefined}>
+                      {m.ts}
+                    </p>
                   </div>
                 </div>
               ))}
@@ -1104,8 +1352,11 @@ const MobileApp = () => {
           )}
         </div>
         <div className="px-3 py-2 border-t" style={{ borderColor: theme.border, background: theme.bgSecondary }}>
+          {sendError && (
+            <p className="text-xs text-red-400 px-2 pb-1">{sendError}</p>
+          )}
           <div className="flex items-center gap-2">
-            <button className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
+            <button type="button" className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.05)' }}>
               <PlusSquare className="w-5 h-5" style={{ color: theme.textMuted }} />
             </button>
             <input
@@ -1113,12 +1364,16 @@ const MobileApp = () => {
               placeholder="Message..."
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSend();
+              }}
               className="flex-1 py-2 px-3 rounded-full text-sm outline-none"
               style={{ background: 'rgba(255,255,255,0.06)', color: theme.text, border: `1px solid ${theme.border}` }}
             />
             <button
+              type="button"
               onClick={handleSend}
-              disabled={!draft.trim()}
+              disabled={!draft.trim() || sending}
               className="p-2 rounded-full disabled:opacity-40"
               style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)' }}
             >
@@ -1213,7 +1468,7 @@ const MobileApp = () => {
           <motion.button key={f.id} onClick={() => setGroupsFilter(f.id)} className="px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap" style={{ background: groupsFilter === f.id ? 'linear-gradient(135deg, #6366f1, #8b5cf6)' : 'rgba(255,255,255,0.08)', color: groupsFilter === f.id ? 'white' : theme.text }} whileTap={{ scale: 0.95 }}>{f.label}</motion.button>
         ))}
       </div>
-      <div className="flex-1 overflow-y-auto px-4 pb-24 scrollbar-hide">
+      <div className="flex-1 overflow-y-auto px-4 pb-36 scrollbar-hide">
         {liveGroupsMobile.length > 0 && (
           <div className="mb-5">
             <p className="text-xs font-bold uppercase tracking-wider mb-3 flex items-center gap-2" style={{ color: theme.textMuted }}>
@@ -1368,6 +1623,9 @@ const MobileApp = () => {
     );
   };
 
+  const showBottomChrome = !['reels', 'messages', 'notifications', 'user'].includes(activeTab);
+  const bottomNavOffset = `${MOBILE_LEGAL_FOOTER_HEIGHT_PX}px`;
+
   const renderScreen = () => {
     if (activeTab === 'user' && viewUserUsername) return <UserProfileScreen />;
     switch (activeTab) {
@@ -1378,7 +1636,9 @@ const MobileApp = () => {
       case 'messages': return chatUsername ? <ChatThreadScreen /> : <MessagesScreen />;
       case 'notifications': return <NotificationsScreen />;
       case 'groups': return <GroupsScreen />;
-      default: return <HomeScreen />;
+      default:
+        if (SHELL_PRODUCT_TABS.has(activeTab)) return <ShellProductPanel tab={activeTab} />;
+        return <HomeScreen />;
     }
   };
 
@@ -1434,8 +1694,12 @@ const MobileApp = () => {
               </div>
               <div className="p-4">
                 <div className="flex items-start gap-3 mb-4">
-                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0" style={{ background: theme.border }}>
-                    <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-full h-full object-cover" />
+                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ background: theme.border }}>
+                    {blobDisplayUrl(user?.avatar) ? (
+                      <img src={blobDisplayUrl(user?.avatar)} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      <User className="w-5 h-5" style={{ color: theme.textMuted }} />
+                    )}
                   </div>
                   <textarea
                     value={createPostContent}
@@ -1447,9 +1711,9 @@ const MobileApp = () => {
                 </div>
                 <motion.button
                   onClick={() => {
-                    if (!createPostContent.trim() || typeof addPost !== 'function') return;
+                    if (!createPostContent.trim()) return;
                     const now = Date.now();
-                    addPost({
+                    const payload = {
                       id: `post-${now}`,
                       createdAt: now,
                       user: { name: user?.name ?? '', username: user?.username ?? 'user', avatar: user?.avatar, verified: user?.verified },
@@ -1460,7 +1724,9 @@ const MobileApp = () => {
                       shares: 0,
                       views: 0,
                       timestamp: 'Just now',
-                    });
+                    };
+                    if (typeof publishPost === 'function') publishPost(payload);
+                    else if (typeof addPost === 'function') addPost(payload);
                     incrementPostsCreatedThisSession?.();
                     setCreatePostContent('');
                     setShowCreatePost(false);
@@ -1477,10 +1743,11 @@ const MobileApp = () => {
           </motion.div>
         )}
       </AnimatePresence>
-      {!['reels', 'messages', 'notifications', 'user'].includes(activeTab) && (
+      {showBottomChrome && <MobileLegalFooter theme={theme} visible />}
+      {showBottomChrome && (
         <div
-          className="absolute bottom-0 left-0 right-0 px-4 pt-4 pb-6 md:pb-4"
-          style={{ paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))' }}
+          className="absolute left-0 right-0 px-4 pt-4 pb-2 md:pb-4 z-40"
+          style={{ bottom: bottomNavOffset }}
         >
           <div className="absolute inset-x-0 bottom-0 h-24 pointer-events-none" style={{ background: `linear-gradient(to top, ${theme.bg} 60%, transparent)` }} />
           <div className="relative flex items-center justify-around max-w-[320px] mx-auto py-2.5 px-4 rounded-3xl border border-white/10 shadow-2xl" style={{ background: `${theme.bgSecondary}ee`, backdropFilter: 'blur(20px)', WebkitBackdropFilter: 'blur(20px)' }}>
@@ -1496,7 +1763,7 @@ const MobileApp = () => {
                   key={item.id}
                   type="button"
                   aria-label={item.label}
-                  onClick={() => setShowCreatePost(true)}
+                  onClick={() => requireAccount(() => setShowCreatePost(true))}
                   className="p-3.5 rounded-2xl shadow-lg"
                   style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', boxShadow: '0 4px 14px rgba(99, 102, 241, 0.45)' }}
                   whileTap={{ scale: 0.9 }}
@@ -1521,10 +1788,17 @@ const MobileApp = () => {
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 w-32 h-1 bg-white/30 rounded-full z-50 hidden md:block" aria-hidden />
 
       {/* Ad-Free badge */}
-      <div className="absolute bottom-24 right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full" style={{ background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))', border: '1px solid rgba(16,185,129,0.4)' }}>
+      <motion.div
+        className="absolute right-4 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-full"
+        style={{
+          bottom: `calc(${MOBILE_LEGAL_FOOTER_HEIGHT_PX}px + 5.75rem)`,
+          background: 'linear-gradient(135deg, rgba(16,185,129,0.3), rgba(20,184,166,0.3))',
+          border: '1px solid rgba(16,185,129,0.4)',
+        }}
+      >
         <Shield className="w-3.5 h-3.5 text-emerald-400" />
         <span className="text-[10px] font-bold text-emerald-300">Ad-Free</span>
-      </div>
+      </motion.div>
 
       {/* Story Viewer Modal */}
       <AnimatePresence mode="wait">

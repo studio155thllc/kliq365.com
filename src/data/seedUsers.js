@@ -1,7 +1,8 @@
 /**
- * Placeholder avatar and empty seed users - app uses real registered users only.
+ * Guest / missing avatar — empty so UI shows a neutral icon, not a stock person's face.
+ * (Previous Unsplash portrait looked like "someone else's profile pic" after logout.)
  */
-export const PLACEHOLDER_AVATAR = 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200';
+export const PLACEHOLDER_AVATAR = '';
 
 /** @deprecated No demo/mock users. Use real users from IndexedDB or syncStore.realUsers. */
 export const seedUsers = [];

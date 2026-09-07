@@ -3,42 +3,53 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <!-- Title fallback before React; canonical/OG/robots come from SEOEnhanced (react-helmet-async) only -->
-  <title>KLIQ365</title>
+  <meta name="description" content="KLIQ365 is an all-in-one social media platform for creators, communities, live streaming, short-form video, messaging, marketplace, gaming, and monetization.">
+  <title>All-in-One Social Media Platform for Creators and Communities | KLIQ365</title>
 
-  <!-- Favicons -->
   <link rel="icon" type="image/png" href="/favicon.png">
-  <link rel="apple-touch-icon" href="/kliq365_logo.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon-180.png">
   <link rel="shortcut icon" type="image/png" href="/favicon.png">
   <meta name="theme-color" content="#6366f1">
+
+  <!-- PWA: installable app + offline fallback (see public/manifest.webmanifest, public/sw.js) -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="KLIQ365">
   <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
 
-  <script>
-    (function () {
-      try {
-        var v = localStorage.getItem('kliq365_cookie_consent');
-        if (v === null || v === '') document.documentElement.setAttribute('data-cookie-banner', 'pending');
-      } catch (e) {}
-    })();
-  </script>
+  <meta name="kliq-build" content="__KLIQ_APP_VERSION__">
+  <script src="/init.js"></script>
 
-  <!-- Preconnect for performance -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- Outfit is used by the app (index.css); load early to reduce font-swap CLS on landing -->
-  <link
-    href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=optional"
-    rel="stylesheet"
-  />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=optional" rel="stylesheet">
   <style>
-    /* Reserve viewport height before React paints to limit layout jump */
-    #root {
+    #root { min-height: 100vh; min-height: 100dvh; }
+    html[data-cookie-banner="pending"] body { padding-bottom: 5.75rem; }
+    /* KLIQ_SHOWCASE_CSS */
+    #kliq-boot-shell {
+      display: none;
       min-height: 100vh;
       min-height: 100dvh;
+      align-items: center;
+      justify-content: center;
+      background: #0a0a0f;
     }
-    /* Reserve space when cookie banner will show (matches fixed bar ~ height) */
-    html[data-cookie-banner="pending"] body {
-      padding-bottom: 5.75rem;
+    html[data-skip-landing-shell]:not([data-app-ready]) #kliq-boot-shell { display: flex; }
+    html[data-app-ready] #kliq-boot-shell { display: none; }
+    .kliq-boot-spinner {
+      width: 2.5rem;
+      height: 2.5rem;
+      border: 2px solid rgba(99,102,241,0.25);
+      border-top-color: #6366f1;
+      border-radius: 50%;
+      animation: kliq-spin 0.8s linear infinite;
+    }
+    @keyframes kliq-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .kliq-boot-spinner { animation: none; border-top-color: #818cf8; }
     }
   </style>
 </head>
@@ -46,9 +57,15 @@
   <nav class="skip-nav" aria-label="Skip links">
     <a href="#main" class="skip-link skip-to-main">Skip to main content</a>
   </nav>
-  <!-- Skip target + React mount (div avoids nested <main> vs route-level <main> in App). -->
   <div id="root">
-    <div id="main" tabindex="-1"></div>
+    <div id="main" tabindex="-1">
+      <div id="kliq-landing-shell" class="showcase-shell">
+        <!-- KLIQ_SHOWCASE_BODY -->
+      </div>
+      <div id="kliq-boot-shell" aria-hidden="true">
+        <div class="kliq-boot-spinner"></div>
+      </div>
+    </div>
   </div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

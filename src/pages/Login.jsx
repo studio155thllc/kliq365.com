@@ -1,9 +1,19 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Eye, EyeOff } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import SEOEnhanced from '@/components/SEOEnhanced';
 import { PLACEHOLDER_AVATAR } from '@/data';
 import { apiClient } from '@/api/standaloneClient';
+import {
+  getRememberLoginPreference,
+  getRememberedEmail,
+  setRememberedEmail,
+  clearRememberedEmail,
+  setRememberLoginPreference,
+} from '@/lib/authToken';
+import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
+import LoginWelcomeSplash from '@/components/LoginWelcomeSplash';
 
 const LOGO_URL = '/kliq365_logo.png';
 
@@ -24,70 +34,23 @@ const mapApiUserToSync = (u) => ({
   coverPhoto: u.coverPhoto ?? '',
 });
 
-/** Restore account from persisted localStorage (legacy users on same device) */
-function RestoreFromDevice({ onSuccess, onNavigate, setError }) {
-  const handleRestore = () => {
-    try {
-      const raw = localStorage.getItem('kliq365-sync-storage');
-      if (!raw) {
-        setError?.('No saved account found on this device.');
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      const persistedUser = parsed?.state?.user;
-      if (!persistedUser?.id) {
-        setError?.('No saved account found on this device.');
-        return;
-      }
-      const updateUser = useSyncStore.getState().updateUser;
-      updateUser({
-        id: persistedUser.id,
-        username: persistedUser.username,
-        name: persistedUser.name,
-        email: persistedUser.email,
-        avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
-        role: persistedUser.role || 'user',
-        verified: !!persistedUser.verified,
-        followers: persistedUser.followers ?? 0,
-        following: persistedUser.following ?? 0,
-        posts: persistedUser.posts ?? 0,
-        bio: persistedUser.bio ?? '',
-        location: persistedUser.location ?? '',
-        website: persistedUser.website ?? '',
-        coverPhoto: persistedUser.coverPhoto ?? '',
-      });
-      setError?.('');
-      onSuccess?.();
-      onNavigate?.('/');
-    } catch (e) {
-      setError?.(e?.message || 'Restore failed.');
-    }
-  };
-
-  return (
-    <p className="mt-4 text-center">
-      <button
-        type="button"
-        onClick={handleRestore}
-        className="text-sm text-indigo-600 hover:text-indigo-500 dark:text-[#8b5cf6] dark:hover:text-[#a78bfa] hover:underline font-medium"
-      >
-        Restore account from this device
-      </button>
-    </p>
-  );
-}
-
 /**
- * Login landing page. Users enter credentials; on success, sets hasEntered and redirects to home.
- * Legacy users: persisted data in localStorage loads automatically. Seed user match restores profile.
+ * Login landing page. Users enter credentials; on success, sets hasEntered and redirects
+ * to a safe `next` / `returnUrl` path (same-origin only) or home.
+ * Session identity always comes from the backend JWT — never from seed/localStorage restore.
  * @param {{ onLoginSuccess: () => void }} props
  */
 export default function Login({ onLoginSuccess }) {
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const [searchParams] = useSearchParams();
+  const returnTo = getSafeReturnPathFromSearch(searchParams) || '/';
+  const [email, setEmail] = useState(() => getRememberedEmail());
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberLogin, setRememberLogin] = useState(() => getRememberLoginPreference());
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [welcomeUser, setWelcomeUser] = useState(null); // non-null while the splash is showing
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -103,67 +66,27 @@ export default function Login({ onLoginSuccess }) {
     setLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
-      const updateUser = useSyncStore.getState().updateUser;
+      const replaceUser = useSyncStore.getState().replaceUser;
 
-      // 1. Always try backend API first (works with VITE_API_URL or same-origin /api)
-      let apiFailedWithAuthError = false;
-      try {
-        const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
-        apiClient.auth.setToken(token);
-        updateUser(mapApiUserToSync(user));
-        await useSyncStore.getState().syncFollowingFromServer?.();
-        onLoginSuccess?.();
-        navigate('/');
-        return;
-      } catch (apiErr) {
-        // If server is reachable but credentials are wrong / user not found, remember that
-        if (apiErr?.status === 401 || apiErr?.status === 404) {
-          apiFailedWithAuthError = true;
-        } else {
-          // Network / server error – surface it and stop
-          setError(apiErr?.data?.message || apiErr.message || 'Unable to sign in. Please try again.');
-          return;
-        }
+      const { token, user } = await apiClient.auth.login({ email: normalizedEmail, password });
+      apiClient.auth.setToken(token, { remember: rememberLogin });
+      setRememberLoginPreference(rememberLogin);
+      if (rememberLogin) {
+        setRememberedEmail(normalizedEmail);
+      } else {
+        clearRememberedEmail();
       }
-
-      // 2. Fallback: persisted localStorage (legacy users on this device)
-      try {
-        const raw = localStorage.getItem('kliq365-sync-storage');
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const persistedUser = parsed?.state?.user;
-          if (persistedUser?.email && persistedUser.email.toLowerCase() === normalizedEmail) {
-            updateUser({
-              id: persistedUser.id,
-              username: persistedUser.username,
-              name: persistedUser.name,
-              email: persistedUser.email,
-              avatar: persistedUser.avatar || PLACEHOLDER_AVATAR,
-              role: persistedUser.role || 'user',
-              verified: !!persistedUser.verified,
-              followers: persistedUser.followers ?? 0,
-              following: persistedUser.following ?? 0,
-              posts: persistedUser.posts ?? 0,
-              bio: persistedUser.bio ?? '',
-              location: persistedUser.location ?? '',
-              website: persistedUser.website ?? '',
-              coverPhoto: persistedUser.coverPhoto ?? '',
-            });
-            onLoginSuccess?.();
-            navigate('/');
-            return;
-          }
-        }
-      } catch (_) {}
-
-      // If backend said credentials were invalid, prefer that message; otherwise legacy fallback message
-      if (apiFailedWithAuthError) {
+      replaceUser(mapApiUserToSync(user));
+      await useSyncStore.getState().syncFollowingFromServer?.();
+      onLoginSuccess?.();
+      // Show the one-shot welcome moment; navigate once it finishes (or user taps skip).
+      setWelcomeUser(user);
+    } catch (err) {
+      if (err?.status === 401 || err?.status === 404) {
         setError('Invalid email or password.');
       } else {
-        setError('No account found with that email. Please register to create an account.');
+        setError(err?.data?.message || err?.message || 'Unable to sign in. Please try again.');
       }
-    } catch (err) {
-      setError(err?.message || 'Login failed. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -212,28 +135,72 @@ export default function Login({ onLoginSuccess }) {
               </label>
               <input
                 id="email"
+                name="username"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
-                autoComplete="email"
+                autoComplete={rememberLogin ? 'username' : 'email'}
               />
             </div>
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
-                Password
-              </label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
-                autoComplete="current-password"
-              />
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <label htmlFor="password" className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af]">
+                  Password
+                </label>
+                <Link
+                  to="/forgot-password"
+                  className="text-sm text-cyan-600 hover:underline dark:text-[#67e8f9] font-semibold whitespace-nowrap"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-4 py-3 pr-12 rounded-xl bg-white border border-gray-300 text-gray-900 placeholder-gray-500 dark:bg-white/5 dark:border-white/10 dark:text-white dark:placeholder-[#6b7280] focus:outline-none focus:ring-2 focus:ring-[#4f7cff] focus:border-transparent transition"
+                  autoComplete={rememberLogin ? 'current-password' : 'off'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-gray-500 hover:text-gray-800 dark:text-[#9ca3af] dark:hover:text-white"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="w-5 h-5" aria-hidden /> : <Eye className="w-5 h-5" aria-hidden />}
+                </button>
+              </div>
             </div>
+
+            <div className="rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50/80 dark:bg-white/5 px-4 py-3 space-y-2">
+              <label className="flex items-start gap-3 cursor-pointer select-none">
+                <input
+                  id="remember-login"
+                  type="checkbox"
+                  checked={rememberLogin}
+                  onChange={(e) => setRememberLogin(e.target.checked)}
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-[#4f7cff] focus:ring-[#4f7cff]"
+                />
+                <span className="text-sm text-gray-800 dark:text-gray-200">
+                  <span className="font-semibold">Remember my login on this device</span>
+                  <span className="block mt-1 text-gray-600 dark:text-[#9ca3af] font-normal leading-snug">
+                    Stay signed in and save your email for next time. Uncheck for a one-session sign-in
+                    (you’ll need your password again after closing the browser).
+                  </span>
+                </span>
+              </label>
+              <p className="text-xs text-gray-500 dark:text-[#6b7280] pl-7">
+                KLIQ365 never stores your password. Your browser may still offer to save it securely when
+                this option is on.
+              </p>
+            </div>
+
             {error && (
               <p className="text-sm text-red-400 bg-red-500/10 px-4 py-2 rounded-lg">{error}</p>
             )}
@@ -246,13 +213,21 @@ export default function Login({ onLoginSuccess }) {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
+          <p className="mt-4 text-center text-sm">
+            <Link
+              to="/forgot-password"
+              className="inline-flex items-center justify-center gap-1 text-cyan-600 hover:underline dark:text-[#67e8f9] font-semibold no-underline hover:opacity-90"
+            >
+              Need a reset link emailed? Forgot password
+            </Link>
+          </p>
+
+          <p className="mt-4 text-center text-sm text-gray-600 dark:text-[#9ca3af]">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
+            <Link to={authPathWithNext(returnTo, 'register')} className="text-cyan-600 hover:underline dark:text-[#67e8f9] font-medium">
               Get Started
             </Link>
           </p>
-          <RestoreFromDevice onSuccess={onLoginSuccess} onNavigate={navigate} setError={setError} />
         </div>
         </div>
 
@@ -270,10 +245,8 @@ export default function Login({ onLoginSuccess }) {
             connections, drafts, notifications, and settings stay consistent.
           </p>
           <p>
-            Use the email and password you chose at registration. If you signed up on this device before, you
-            may also use “Restore account from this device” when it matches your saved local profile. For
-            security, we never show your password in plain text, and you should use a unique password you do
-            not reuse on other sites.
+            Use the email and password you chose at registration. For security, we never show your password in
+            plain text, and you should use a unique password you do not reuse on other sites.
           </p>
           <p>
             After you sign in, you can adjust privacy, notifications, and ad preferences in Settings; review
@@ -285,12 +258,19 @@ export default function Login({ onLoginSuccess }) {
             what the platform offers before you commit.
           </p>
           <p>
-            Trouble signing in? Double-check caps lock, try a password reset from the email we have on file, and
-            ensure you are on the official KLIQ365 site. Report suspicious login alerts through Help so we can
+            Trouble signing in? Double-check caps lock, use{' '}
+            <Link to="/forgot-password" className="text-cyan-600 hover:underline dark:text-[#67e8f9]">Forgot password</Link>{' '}
+            to reset securely, and ensure you are on the official KLIQ365 site. Report suspicious login alerts through Help so we can
             keep the community safe.
           </p>
         </section>
       </main>
+      {welcomeUser && (
+        <LoginWelcomeSplash
+          name={welcomeUser.name || welcomeUser.username}
+          onDone={() => navigate(returnTo, { replace: true })}
+        />
+      )}
     </div>
   );
 }

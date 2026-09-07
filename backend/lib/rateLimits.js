@@ -17,9 +17,13 @@ function createLimiters(redisClient) {
   const windowMs = 15 * 60 * 1000;
   const maxApi = Number(process.env.RATE_LIMIT_API_MAX) || (isProd ? 500 : 3000);
   const maxAuth = Number(process.env.RATE_LIMIT_AUTH_MAX) || (isProd ? 80 : 800);
+  const maxWrite = Number(process.env.RATE_LIMIT_WRITE_MAX) || (isProd ? 120 : 800);
+  const maxUpload = Number(process.env.RATE_LIMIT_UPLOAD_MAX) || (isProd ? 40 : 200);
 
   const apiStore = makeRedisStore(redisClient, 'rl:kliq365:api:');
   const authStore = makeRedisStore(redisClient, 'rl:kliq365:auth:');
+  const writeStore = makeRedisStore(redisClient, 'rl:kliq365:write:');
+  const uploadStore = makeRedisStore(redisClient, 'rl:kliq365:upload:');
 
   const apiLimiter = rateLimit({
     windowMs,
@@ -29,11 +33,7 @@ function createLimiters(redisClient) {
     ...(apiStore ? { store: apiStore } : {}),
     skip: (req) => {
       const u = String(req.originalUrl || '');
-      return (
-        u.includes('/api/health') ||
-        u.includes('/api/agora/token') ||
-        u.includes('/api/calls/incoming')
-      );
+      return u.includes('/api/health') || u.includes('/api/calls/incoming');
     },
   });
 
@@ -45,7 +45,23 @@ function createLimiters(redisClient) {
     ...(authStore ? { store: authStore } : {}),
   });
 
-  return { apiLimiter, authLimiter };
+  const writeLimiter = rateLimit({
+    windowMs,
+    limit: maxWrite,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    ...(writeStore ? { store: writeStore } : {}),
+  });
+
+  const uploadLimiter = rateLimit({
+    windowMs,
+    limit: maxUpload,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    ...(uploadStore ? { store: uploadStore } : {}),
+  });
+
+  return { apiLimiter, authLimiter, writeLimiter, uploadLimiter };
 }
 
 module.exports = { createLimiters };

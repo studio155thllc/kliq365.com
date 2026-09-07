@@ -1,7 +1,4 @@
-/**
- * Standalone API client for KLIQ365.
- * Talks to backend/server.js (Express) or any REST API.
- */
+import { getAuthToken, setAuthToken, clearAuthToken } from '@/lib/authToken';
 
 // Always use the canonical non-www origin to avoid CORS issues
 // when the browser lands on www.kliq365.com before the redirect fires.
@@ -26,8 +23,7 @@ export function getApiBaseUrl() {
 }
 
 function getToken() {
-  if (typeof window === 'undefined') return null;
-  return localStorage.getItem('auth_token');
+  return getAuthToken();
 }
 
 function getHeaders(includeAuth = true) {
@@ -104,13 +100,20 @@ const apiClient = {
     updateMe: (updates) => request('PATCH', '/auth/me', updates),
     register: (data) => request('POST', '/auth/register', data),
     login: (data) => request('POST', '/auth/login', data),
+    forgotPassword: (data) => request('POST', '/auth/forgot-password', data),
+    resetPassword: (data) => request('POST', '/auth/reset-password', data),
+    adminResetPassword: (data) => request('POST', '/admin/users/reset-password', data),
     getToken,
-    setToken: (token) => {
-      if (typeof window !== 'undefined') localStorage.setItem('auth_token', token);
+    /**
+     * @param {string} token
+     * @param {{ remember?: boolean }} [opts]
+     */
+    setToken: (token, opts) => {
+      setAuthToken(token, opts);
     },
     logout: () => {
-      if (typeof window !== 'undefined') localStorage.removeItem('auth_token');
-    }
+      clearAuthToken();
+    },
   },
   /** Follow graph (requires auth). Synced with MongoDB `follows` when configured. */
   social: {

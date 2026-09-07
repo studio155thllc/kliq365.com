@@ -13,6 +13,12 @@ export function corsHeaders(res) {
   res.setHeader('Access-Control-Max-Age', '86400');
 }
 
+function looksLikeDeadRailway(status, text) {
+  if (status === 404 && /Application not found/i.test(text || '')) return true;
+  if (/x-railway-fallback/i.test(text || '')) return true;
+  return false;
+}
+
 /**
  * @param {import('http').IncomingMessage} req
  * @param {import('http').ServerResponse} res
@@ -27,15 +33,21 @@ export async function proxyApi(req, res, apiPath) {
   const base = (process.env.KLIQ365_BACKEND_URL || '').trim().replace(/\/$/, '');
   if (!base) {
     return res.status(503).json({
+      ok: false,
+      code: 'BACKEND_URL_MISSING',
       message:
-        'Sign-in service is not configured. On Vercel: Project → Settings → Environment Variables → add KLIQ365_BACKEND_URL (e.g. your Railway URL https://YOUR-SERVICE.up.railway.app with no trailing slash). Enable it for Production, save, then Redeploy. Or set VITE_API_URL at build time to point the browser straight at your API (see .env.example).',
+        'KLIQ365_BACKEND_URL is not set on Vercel. Project → Settings → Environment Variables → add your Railway origin (https://YOUR-SERVICE.up.railway.app, no trailing slash), enable Production, then Redeploy.',
     });
   }
 
   const suffix = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
   let qs = '';
   if (typeof req.url === 'string' && req.url.includes('?')) {
-    qs = req.url.slice(req.url.indexOf('?'));
+    // Keep only upstream-relevant query; drop Vercel rewrite helper `path=`
+    const incoming = new URL(req.url, 'http://localhost');
+    incoming.searchParams.delete('path');
+    const kept = incoming.searchParams.toString();
+    qs = kept ? `?${kept}` : '';
   }
   const targetUrl = `${base}/api${suffix}${qs}`;
 
@@ -68,6 +80,18 @@ export async function proxyApi(req, res, apiPath) {
   try {
     const upstream = await fetch(targetUrl, init);
     const text = await upstream.text();
+
+    if (looksLikeDeadRailway(upstream.status, text)) {
+      return res.status(503).json({
+        ok: false,
+        code: 'BACKEND_APP_NOT_FOUND',
+        message:
+          'KLIQ365_BACKEND_URL points at a Railway app that no longer exists (Application not found). Redeploy the API on Railway, copy the new public URL into Vercel env KLIQ365_BACKEND_URL, then Redeploy Vercel.',
+        backend: base,
+        target: targetUrl,
+      });
+    }
+
     const ct = upstream.headers.get('content-type') || '';
     if (ct.includes('application/json')) {
       try {
@@ -84,8 +108,11 @@ export async function proxyApi(req, res, apiPath) {
   } catch (err) {
     console.error('[proxyApi]', targetUrl, err);
     return res.status(502).json({
-      message: 'Could not reach the API server. Check KLIQ365_BACKEND_URL and that the backend is running.',
+      ok: false,
+      code: 'BACKEND_UNREACHABLE',
+      message: 'Could not reach the API server. Check KLIQ365_BACKEND_URL and that Railway is running.',
       error: String(err?.message || err),
+      backend: base,
     });
   }
 }

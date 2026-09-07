@@ -12,6 +12,11 @@ Disallow: /profile
 Disallow: /user/
 Disallow: /node_modules/
 Disallow: /*.json$
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /verify
 
 Sitemap: https://kliq365.com/sitemap.xml
 
