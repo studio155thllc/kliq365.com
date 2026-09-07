@@ -1,40 +1,78 @@
 /**
- * KLIQ365 service worker kill-switch.
- * We do not cache the SPA here — stale /assets/* hashes after deploy break lazy routes.
- * Any previous SW installs are unregistered and Cache Storage is cleared on activate.
+ * KLIQ365 service worker — offline fallback only.
+ *
+ * Design constraint: earlier a caching SW pinned stale Vite /assets/* chunks after
+ * deploys and broke lazy routes. To keep the app installable (PWA) WITHOUT that
+ * risk, this SW deliberately DOES NOT cache JS/CSS/HTML chunks. It only:
+ *   - precaches a tiny static shell (offline page + icons + manifest), and
+ *   - serves offline.html when a navigation fails (no network).
+ * Every other request (app chunks, images, API) passes straight through to the
+ * network, so deploys are never served stale assets.
  */
+const CACHE = 'kliq365-offline-v1';
+const PRECACHE = [
+  '/offline.html',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/maskable-512.png',
+];
+
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(Promise.resolve());
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .catch(() => {})
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      try {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
-      } catch (_) {
-        /* ignore */
-      }
-      try {
-        await self.registration.unregister();
-      } catch (_) {
-        /* ignore */
-      }
-      try {
-        const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        for (const client of clients) {
-          if (client.url && 'navigate' in client) {
-            client.navigate(client.url);
-          }
-        }
-      } catch (_) {
-        /* ignore */
-      }
-    })()
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+      await self.clients.claim();
+    })(),
   );
 });
 
-// Never intercept fetches — network only.
-self.addEventListener('fetch', () => {});
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch (_) {
+    return;
+  }
+
+  // Only handle same-origin requests; never touch API calls or cross-origin.
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+
+  // Navigations: network-first, fall back to the offline page when offline.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match('/offline.html', { ignoreSearch: true })),
+    );
+    return;
+  }
+
+  // Precached static shell (icons/manifest/offline): cache-first.
+  if (PRECACHE.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(request, { ignoreSearch: true }).then((cached) => cached || fetch(request)),
+    );
+    return;
+  }
+
+  // Everything else (hashed JS/CSS, images, fonts): passthrough — never cached.
+});
+
+// Allow the page to trigger immediate activation of an updated SW.
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});

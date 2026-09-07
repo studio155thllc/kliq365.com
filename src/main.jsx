@@ -6,6 +6,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
 import { SpeedInsights } from '@vercel/speed-insights/react';
 import { Toaster } from 'sonner';
+import { registerServiceWorker } from '@/kliq365/lib/pwa';
+import { InstallPrompt } from '@/kliq365/components/InstallPrompt';
 import { migrateDataToDb } from './data/migrateToDb';
 import ErrorBoundary from './components/ErrorBoundary';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -191,6 +193,7 @@ root.render(
               <IncomingCallsShell />
               <App />
               <Toaster position="top-center" richColors />
+              <InstallPrompt />
               <CookieConsentBanner />
               <Analytics />
               <SpeedInsights />
@@ -207,3 +210,6 @@ try {
 } catch (_) {
   /* ignore */
 }
+
+// PWA: register the offline-fallback service worker (no-ops without SW support).
+registerServiceWorker();
