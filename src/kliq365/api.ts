@@ -11,6 +11,7 @@
 import { kliqApi as base } from "@/api/kliqApi";
 import type {
   KliqComment,
+  KliqCommunity,
   KliqFeedPage,
   KliqPost,
   KliqProfile,
@@ -32,6 +33,11 @@ export const kliqApi = {
   getProfile: (username: string): Promise<KliqProfile> => base.getProfile(username),
   getUserPosts: (username: string): Promise<KliqPost[]> => base.getUserPosts(username),
   toggleFollow: (username: string): Promise<KliqProfile> => base.toggleFollow(username),
+
+  // Communities ("Kliqs")
+  getCommunities: (category?: string): Promise<KliqCommunity[]> => base.getCommunities(category),
+  toggleCommunityJoin: (slug: string): Promise<KliqCommunity> => base.toggleCommunityJoin(slug),
+  getCommunityPosts: (slug: string): Promise<KliqPost[]> => base.getCommunityPosts(slug),
 
   // Stories
   getStories: (): Promise<KliqStory[]> => base.getStories(),

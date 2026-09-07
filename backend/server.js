@@ -378,6 +378,8 @@ const db = {
   likes: [],
   stories: [],
   storyViews: [],
+  communities: [],
+  communityMembers: [],
   notifications: [],
   savedPosts: [],
   messages: [],
@@ -2579,6 +2581,181 @@ app.post('/api/stories/:id/view', authMiddleware, async (req, res) => {
   }
 });
 
+/** ---- Communities ("Kliqs") — topic-based groups (modern UI contract) ---- */
+
+function moderatorSummary(u) {
+  const avatar = u.avatar || u.avatarUrl || undefined;
+  const displayName = u.name || u.displayName || u.username || '';
+  return {
+    id: u.id != null ? String(u.id) : '',
+    username: u.username || '',
+    displayName,
+    avatarUrl: avatar,
+    verified: !!u.verified,
+  };
+}
+
+/** Default communities seeded when none exist (dev + first boot). */
+function defaultCommunities() {
+  const mod = (username, name) => ({ id: username, username, name, verified: true, avatar: null });
+  return [
+    { id: 'c1', slug: 'creators-lab', name: 'Creators Lab', description: 'Grow your creator career with tips, feedback, and collabs.', category: 'Creators', coverUrl: 'https://picsum.photos/seed/kliq-creators/800/350', membersCount: 12400, postsToday: 86, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
+    { id: 'c2', slug: 'street-photo', name: 'Street Photography', description: 'Candid shots and stories from the street.', category: 'Photo', coverUrl: 'https://picsum.photos/seed/kliq-photo/800/350', membersCount: 8300, postsToday: 41, isPrivate: false, moderators: [mod('harveyillnois', 'Developer')] },
+    { id: 'c3', slug: 'live-gaming', name: 'Live Gaming', description: 'Streamers, clips, and squad-ups.', category: 'Gaming', coverUrl: 'https://picsum.photos/seed/kliq-gaming/800/350', membersCount: 20100, postsToday: 152, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
+    { id: 'c4', slug: 'music-makers', name: 'Music Makers', description: 'Producers, artists, and beat swaps.', category: 'Music', coverUrl: 'https://picsum.photos/seed/kliq-music/800/350', membersCount: 15600, postsToday: 63, isPrivate: false, moderators: [mod('harveyillnois', 'Developer')] },
+    { id: 'c5', slug: 'foodies', name: 'Foodies', description: 'Recipes, reviews, and food photography.', category: 'Lifestyle', coverUrl: 'https://picsum.photos/seed/kliq-food/800/350', membersCount: 9800, postsToday: 37, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
+    { id: 'c6', slug: 'founders-inner-circle', name: 'Founders Inner Circle', description: 'Private space for founders building in public.', category: 'Business', coverUrl: 'https://picsum.photos/seed/kliq-founders/800/350', membersCount: 1200, postsToday: 12, isPrivate: true, moderators: [mod('studio155th', 'Studio 155th')] },
+  ];
+}
+
+async function seedCommunitiesIfEmpty() {
+  const col = await mongo.getCollection('communities');
+  if (col) {
+    const count = await col.countDocuments().catch(() => 0);
+    if (count === 0) {
+      try {
+        await col.insertMany(defaultCommunities());
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    const all = await col.find({}).toArray();
+    db.communities = all;
+  } else if (db.communities.length === 0) {
+    db.communities = defaultCommunities();
+  }
+}
+
+async function listCommunities() {
+  const col = await mongo.getCollection('communities');
+  if (col) return col.find({}).toArray();
+  return db.communities;
+}
+
+async function findCommunityBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const col = await mongo.getCollection('communities');
+  if (col) return col.findOne({ slug: s });
+  return db.communities.find((c) => String(c.slug).toLowerCase() === s) || null;
+}
+
+async function viewerJoinedSlugs(viewerId) {
+  if (!viewerId) return new Set();
+  const col = await mongo.getCollection('community_members');
+  if (col) {
+    const rows = await col.find({ user_id: viewerId }).toArray();
+    return new Set(rows.map((r) => String(r.slug)));
+  }
+  return new Set(db.communityMembers.filter((m) => m.user_id === viewerId).map((m) => String(m.slug)));
+}
+
+function serializeCommunity(c, joined) {
+  return {
+    id: String(c.id),
+    slug: c.slug,
+    name: c.name,
+    description: c.description || '',
+    category: c.category || 'General',
+    coverUrl: c.coverUrl || c.cover_url || '',
+    membersCount: Number(c.membersCount ?? c.members_count ?? 0),
+    postsToday: Number(c.postsToday ?? c.posts_today ?? 0),
+    isPrivate: !!(c.isPrivate ?? c.is_private),
+    joined: !!joined,
+    moderators: Array.isArray(c.moderators) ? c.moderators.map(moderatorSummary) : [],
+  };
+}
+
+/** List communities, optionally filtered by category. `joined` is per-viewer. */
+app.get('/api/communities', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const category = String(req.query.category || '').trim();
+    const viewerId = req.userId || null;
+    const [all, joinedSet] = await Promise.all([listCommunities(), viewerJoinedSlugs(viewerId)]);
+    const filtered =
+      category && category.toLowerCase() !== 'all'
+        ? all.filter((c) => String(c.category || '').toLowerCase() === category.toLowerCase())
+        : all;
+    return res.json(filtered.map((c) => serializeCommunity(c, joinedSet.has(String(c.slug)))));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Toggle join/leave a community. Returns the updated community. */
+app.post('/api/communities/:slug/join', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').toLowerCase();
+    const community = await findCommunityBySlug(slug);
+    if (!community) return res.status(404).json({ message: 'Community not found' });
+    const userId = req.user.id;
+
+    const membersCol = await mongo.getCollection('community_members');
+    const communitiesCol = await mongo.getCollection('communities');
+    let joined;
+    if (membersCol) {
+      const existing = await membersCol.findOne({ slug, user_id: userId });
+      if (existing) {
+        await membersCol.deleteOne({ _id: existing._id });
+        joined = false;
+      } else {
+        await membersCol.insertOne({ slug, user_id: userId, created_at: new Date().toISOString() });
+        joined = true;
+      }
+      if (communitiesCol) {
+        await communitiesCol.updateOne({ slug }, { $inc: { membersCount: joined ? 1 : -1 } });
+      }
+    } else {
+      const idx = db.communityMembers.findIndex((m) => m.slug === slug && m.user_id === userId);
+      if (idx !== -1) {
+        db.communityMembers.splice(idx, 1);
+        joined = false;
+      } else {
+        db.communityMembers.push({ slug, user_id: userId, created_at: new Date().toISOString() });
+        joined = true;
+      }
+      const mem = db.communities.find((c) => String(c.slug).toLowerCase() === slug);
+      if (mem) mem.membersCount = Math.max(0, Number(mem.membersCount || 0) + (joined ? 1 : -1));
+    }
+
+    const updated = await findCommunityBySlug(slug);
+    return res.json(serializeCommunity(updated, joined));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Posts for a community. Posts tagged with community_slug when present, else recent feed. */
+app.get('/api/communities/:slug/posts', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const slug = String(req.params.slug || '').toLowerCase();
+    const community = await findCommunityBySlug(slug);
+    if (!community) return res.status(404).json({ message: 'Community not found' });
+    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 20));
+    const viewerId = req.userId || null;
+    const postsCol = await mongo.getCollection('posts');
+    let raw;
+    if (postsCol) {
+      const tagged = await postsCol
+        .find({ community_slug: slug })
+        .sort({ created_at: -1 })
+        .limit(limit)
+        .toArray();
+      raw = tagged.length
+        ? tagged
+        : await postsCol.find({}).sort({ created_at: -1 }).limit(limit).toArray();
+    } else {
+      const tagged = db.posts.filter((p) => String(p.community_slug || '').toLowerCase() === slug);
+      raw = (tagged.length ? tagged : [...db.posts])
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+    const enriched = await enrichPosts(raw.map((p) => serializePost(p)), viewerId);
+    return res.json(enriched);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 registerGamesRoutes(app, authMiddleware);
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
@@ -2941,6 +3118,7 @@ async function seedUsersIfEmpty() {
   startEmailOutboxWorker();
 
   await seedUsersIfEmpty();
+  await seedCommunitiesIfEmpty();
   if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
     seedChessDataIfFilesExist();
   }
