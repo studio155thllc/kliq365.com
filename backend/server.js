@@ -2595,37 +2595,6 @@ function moderatorSummary(u) {
   };
 }
 
-/** Default communities seeded when none exist (dev + first boot). */
-function defaultCommunities() {
-  const mod = (username, name) => ({ id: username, username, name, verified: true, avatar: null });
-  return [
-    { id: 'c1', slug: 'creators-lab', name: 'Creators Lab', description: 'Grow your creator career with tips, feedback, and collabs.', category: 'Creators', coverUrl: 'https://picsum.photos/seed/kliq-creators/800/350', membersCount: 12400, postsToday: 86, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
-    { id: 'c2', slug: 'street-photo', name: 'Street Photography', description: 'Candid shots and stories from the street.', category: 'Photo', coverUrl: 'https://picsum.photos/seed/kliq-photo/800/350', membersCount: 8300, postsToday: 41, isPrivate: false, moderators: [mod('harveyillnois', 'Developer')] },
-    { id: 'c3', slug: 'live-gaming', name: 'Live Gaming', description: 'Streamers, clips, and squad-ups.', category: 'Gaming', coverUrl: 'https://picsum.photos/seed/kliq-gaming/800/350', membersCount: 20100, postsToday: 152, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
-    { id: 'c4', slug: 'music-makers', name: 'Music Makers', description: 'Producers, artists, and beat swaps.', category: 'Music', coverUrl: 'https://picsum.photos/seed/kliq-music/800/350', membersCount: 15600, postsToday: 63, isPrivate: false, moderators: [mod('harveyillnois', 'Developer')] },
-    { id: 'c5', slug: 'foodies', name: 'Foodies', description: 'Recipes, reviews, and food photography.', category: 'Lifestyle', coverUrl: 'https://picsum.photos/seed/kliq-food/800/350', membersCount: 9800, postsToday: 37, isPrivate: false, moderators: [mod('studio155th', 'Studio 155th')] },
-    { id: 'c6', slug: 'founders-inner-circle', name: 'Founders Inner Circle', description: 'Private space for founders building in public.', category: 'Business', coverUrl: 'https://picsum.photos/seed/kliq-founders/800/350', membersCount: 1200, postsToday: 12, isPrivate: true, moderators: [mod('studio155th', 'Studio 155th')] },
-  ];
-}
-
-async function seedCommunitiesIfEmpty() {
-  const col = await mongo.getCollection('communities');
-  if (col) {
-    const count = await col.countDocuments().catch(() => 0);
-    if (count === 0) {
-      try {
-        await col.insertMany(defaultCommunities());
-      } catch (_) {
-        /* ignore */
-      }
-    }
-    const all = await col.find({}).toArray();
-    db.communities = all;
-  } else if (db.communities.length === 0) {
-    db.communities = defaultCommunities();
-  }
-}
-
 async function listCommunities() {
   const col = await mongo.getCollection('communities');
   if (col) return col.find({}).toArray();
@@ -3118,7 +3087,6 @@ async function seedUsersIfEmpty() {
   startEmailOutboxWorker();
 
   await seedUsersIfEmpty();
-  await seedCommunitiesIfEmpty();
   if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
     seedChessDataIfFilesExist();
   }
