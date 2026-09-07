@@ -49,6 +49,7 @@ const OfficialBrandPage = lazy(() => import('./pages/OfficialBrandPage'));
 const TrustCenterPage = lazy(() => import('./pages/TrustCenterPage'));
 const AdminSecurityCenter = lazy(() => import('./pages/AdminSecurityCenter'));
 const KliqStoriesPage = lazy(() => import('./kliq365/KliqStoriesPage'));
+const KliqCommunitiesPage = lazy(() => import('./kliq365/KliqCommunitiesPage'));
 
 const ENTERED_KEY = 'kliq365-has-entered';
 
@@ -242,6 +243,13 @@ function App() {
     return (
       <Suspense key="kliq-stories" fallback={<PageFallback />}>
         <KliqStoriesPage />
+      </Suspense>
+    );
+  }
+  if (location.pathname === '/kliq-communities') {
+    return (
+      <Suspense key="kliq-communities" fallback={<PageFallback />}>
+        <KliqCommunitiesPage />
       </Suspense>
     );
   }

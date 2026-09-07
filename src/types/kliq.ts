@@ -25,6 +25,20 @@ export interface KliqProfile extends KliqUser {
   isFollowing: boolean;
 }
 
+export interface KliqCommunity {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  category: string;
+  coverUrl: string;
+  membersCount: number;
+  postsToday: number;
+  isPrivate: boolean;
+  joined: boolean;
+  moderators: KliqUser[];
+}
+
 export interface KliqComment {
   id: string;
   postId: string;

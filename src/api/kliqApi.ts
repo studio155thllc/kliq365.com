@@ -19,6 +19,7 @@ import {
 } from "@/api/postsApi";
 import {
   adaptComment,
+  adaptCommunity,
   adaptPost,
   adaptProfile,
   adaptStory,
@@ -27,6 +28,7 @@ import {
 } from "@/api/kliqAdapters";
 import type {
   KliqComment,
+  KliqCommunity,
   KliqFeedPage,
   KliqPost,
   KliqProfile,
@@ -200,6 +202,31 @@ export async function viewStory(storyId: string): Promise<KliqStory> {
   return adaptStory(story as Dict);
 }
 
+/** Communities, optionally filtered by category, mapped to `KliqCommunity[]`. */
+export async function getCommunities(category?: string): Promise<KliqCommunity[]> {
+  const qs = category && category !== "All" ? `?category=${encodeURIComponent(category)}` : "";
+  const data = await apiFetch(`/communities${qs}`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { communities?: unknown[] }).communities ?? []);
+  return list.map((c) => adaptCommunity(c as Dict));
+}
+
+/** Toggle join/leave a community. Returns the updated `KliqCommunity`. */
+export async function toggleCommunityJoin(slug: string): Promise<KliqCommunity> {
+  const data = await apiFetch(`/communities/${encodeURIComponent(slug)}/join`, { method: "POST" });
+  return adaptCommunity(data as Dict);
+}
+
+/** Posts for a community, mapped to `KliqPost[]`. */
+export async function getCommunityPosts(slug: string): Promise<KliqPost[]> {
+  const data = await apiFetch(`/communities/${encodeURIComponent(slug)}/posts`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { posts?: unknown[] }).posts ?? []);
+  return list.map((p) => adaptPost(p as Dict));
+}
+
 /** Comments for a post, mapped to `KliqComment`. */
 export async function getComments(postId: string): Promise<KliqComment[]> {
   const rows = await client.entities.comment.list({ post_id: postId });
@@ -238,6 +265,9 @@ export const kliqApi = {
   getStories,
   createStory,
   viewStory,
+  getCommunities,
+  toggleCommunityJoin,
+  getCommunityPosts,
   getComments,
   addComment,
   followUser,

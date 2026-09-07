@@ -19,6 +19,7 @@
 
 import type {
   KliqComment,
+  KliqCommunity,
   KliqPost,
   KliqProfile,
   KliqStory,
@@ -169,6 +170,25 @@ export function adaptStory(raw: Dict | null | undefined): KliqStory {
   const caption = asString(s.caption) || undefined;
   if (caption) story.caption = caption;
   return story;
+}
+
+/** Map a backend community record to a `KliqCommunity`. */
+export function adaptCommunity(raw: Dict | null | undefined): KliqCommunity {
+  const c = (raw ?? {}) as Dict;
+  const moderators = Array.isArray(c.moderators) ? c.moderators : [];
+  return {
+    id: asString(c.id ?? c._id),
+    slug: asString(c.slug),
+    name: asString(c.name),
+    description: asString(c.description),
+    category: asString(c.category) || "General",
+    coverUrl: asString(c.coverUrl ?? c.cover_url),
+    membersCount: asNumber(c.membersCount, c.members_count),
+    postsToday: asNumber(c.postsToday, c.posts_today),
+    isPrivate: asBool(c.isPrivate, c.is_private),
+    joined: asBool(c.joined),
+    moderators: moderators.map((m) => adaptUser(m as Dict)),
+  };
 }
 
 /** Map a backend comment record to a `KliqComment`. */
