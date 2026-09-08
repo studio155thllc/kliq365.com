@@ -410,6 +410,12 @@ const db = {
   videoComments: [],
   videoViews: [],
   channelSubs: [],
+  // Dating
+  datingProfiles: [],
+  datingPrefs: [],
+  datingSwipes: [],
+  datingMatches: [],
+  datingMessages: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -3782,6 +3788,373 @@ app.post('/api/channels/:username/subscribe', authMiddleware, writeLimit, async 
       else db.channelSubs.push({ channel_id: channel.id, subscriber_id: req.user.id, created_at: new Date().toISOString() });
     }
     res.json(await channelPayload(req.params.username, req.user.id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- Dating — /api/dating ---------------- *
+ * Collections: dating_profiles, dating_prefs, dating_swipes, dating_matches,
+ * dating_messages. No demo/mock user data — the deck is built from real
+ * profiles users create via PUT /api/dating/profile.
+ */
+const DEFAULT_DATING_PREFS = { minAge: 18, maxAge: 80, maxDistanceMiles: 50, showMe: 'everyone' };
+
+async function getDatingProfileDoc(userId) {
+  const c = await mongo.getCollection('dating_profiles');
+  if (c) return c.findOne({ user_id: userId });
+  return db.datingProfiles.find((p) => p.user_id === userId) || null;
+}
+
+async function getDatingPrefsDoc(userId) {
+  const c = await mongo.getCollection('dating_prefs');
+  if (c) return c.findOne({ user_id: userId });
+  return db.datingPrefs.find((p) => p.user_id === userId) || null;
+}
+
+function serializeDatingPrefs(doc) {
+  if (!doc) return { ...DEFAULT_DATING_PREFS };
+  return {
+    minAge: Number(doc.min_age ?? DEFAULT_DATING_PREFS.minAge),
+    maxAge: Number(doc.max_age ?? DEFAULT_DATING_PREFS.maxAge),
+    maxDistanceMiles: Number(doc.max_distance_miles ?? DEFAULT_DATING_PREFS.maxDistanceMiles),
+    showMe: ['everyone', 'women', 'men'].includes(doc.show_me) ? doc.show_me : 'everyone',
+  };
+}
+
+async function serializeDatingProfile(profile, myInterests) {
+  const user = await findUserDocById(profile.user_id);
+  const interests = Array.isArray(profile.interests) ? profile.interests : [];
+  let compatibilityPct;
+  if (Array.isArray(myInterests) && myInterests.length) {
+    const shared = interests.filter((i) => myInterests.includes(i)).length;
+    compatibilityPct = Math.round((100 * shared) / myInterests.length);
+  }
+  const out = {
+    user: kliqUserSummary(user) || { id: String(profile.user_id), username: '', displayName: '', verified: false },
+    age: Number(profile.age || 0),
+    location: profile.location || '',
+    bio: profile.bio || '',
+    photos: Array.isArray(profile.photos) ? profile.photos : [],
+    interests,
+    distanceMiles: Number(profile.distance_miles || 0),
+    lookingFor: profile.looking_for || 'Long-term',
+    verified: !!(user && user.verified),
+  };
+  if (compatibilityPct != null) out.compatibilityPct = compatibilityPct;
+  return out;
+}
+
+async function listAllDatingProfiles() {
+  const c = await mongo.getCollection('dating_profiles');
+  if (c) return c.find({ is_active: { $ne: false } }).toArray();
+  return db.datingProfiles.filter((p) => p.is_active !== false);
+}
+
+async function listMySwipeTargetIds(userId) {
+  const c = await mongo.getCollection('dating_swipes');
+  const rows = c ? await c.find({ swiper_id: userId }).toArray() : db.datingSwipes.filter((s) => s.swiper_id === userId);
+  return new Set(rows.map((r) => String(r.target_id)));
+}
+
+function matchPairKey(a, b) {
+  return String(a) < String(b) ? { low: String(a), high: String(b) } : { low: String(b), high: String(a) };
+}
+
+async function findMatchByPair(a, b) {
+  const { low, high } = matchPairKey(a, b);
+  const c = await mongo.getCollection('dating_matches');
+  if (c) return c.findOne({ user_low: low, user_high: high });
+  return db.datingMatches.find((m) => m.user_low === low && m.user_high === high) || null;
+}
+
+/** GET swipe deck (candidates filtered by prefs, excluding swiped/matched). */
+app.get('/api/dating/deck', authMiddleware, async (req, res) => {
+  try {
+    const me = req.user.id;
+    const prefs = serializeDatingPrefs(await getDatingPrefsDoc(me));
+    const myProfile = await getDatingProfileDoc(me);
+    const myInterests = Array.isArray(myProfile?.interests) ? myProfile.interests : [];
+    const swiped = await listMySwipeTargetIds(me);
+    const all = await listAllDatingProfiles();
+    const candidates = [];
+    for (const p of all) {
+      if (String(p.user_id) === String(me)) continue;
+      if (swiped.has(String(p.user_id))) continue;
+      if (Number(p.age || 0) < prefs.minAge || Number(p.age || 0) > prefs.maxAge) continue;
+      if (await findMatchByPair(me, p.user_id)) continue;
+      candidates.push(await serializeDatingProfile(p, myInterests));
+    }
+    candidates.sort((a, b) => (b.compatibilityPct || 0) - (a.compatibilityPct || 0));
+    res.json(candidates.slice(0, 25));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET my dating profile, or null if not created yet. */
+app.get('/api/dating/profile', authMiddleware, async (req, res) => {
+  try {
+    const profile = await getDatingProfileDoc(req.user.id);
+    if (!profile) return res.json(null);
+    res.json(await serializeDatingProfile(profile, null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** PUT create/update my dating profile (+ optional prefs). */
+app.put('/api/dating/profile', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { age, location, bio, interests, lookingFor, prefs } = req.body || {};
+    if (!Number.isInteger(age) || age < 18) return res.status(400).json({ error: 'age must be 18+' });
+    if (!location || !bio) return res.status(400).json({ error: 'location and bio are required' });
+
+    const profileDoc = {
+      user_id: req.user.id,
+      age,
+      location: String(location).slice(0, 120),
+      bio: String(bio).slice(0, 300),
+      interests: Array.isArray(interests) ? interests.slice(0, 6) : [],
+      photos: Array.isArray(req.body?.photos) ? req.body.photos.slice(0, 6) : [],
+      looking_for: String(lookingFor || 'Long-term').slice(0, 40),
+      is_active: true,
+      distance_miles: 0,
+      updated_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('dating_profiles');
+    if (c) {
+      await c.updateOne(
+        { user_id: req.user.id },
+        { $set: profileDoc, $setOnInsert: { created_at: new Date().toISOString() } },
+        { upsert: true },
+      );
+    } else {
+      const existing = db.datingProfiles.find((p) => p.user_id === req.user.id);
+      if (existing) Object.assign(existing, profileDoc);
+      else db.datingProfiles.push({ ...profileDoc, created_at: new Date().toISOString() });
+    }
+
+    if (prefs) {
+      const prefsDoc = {
+        user_id: req.user.id,
+        min_age: prefs.minAge | 0,
+        max_age: prefs.maxAge | 0,
+        max_distance_miles: prefs.maxDistanceMiles | 0,
+        show_me: ['everyone', 'women', 'men'].includes(prefs.showMe) ? prefs.showMe : 'everyone',
+        updated_at: new Date().toISOString(),
+      };
+      const pc = await mongo.getCollection('dating_prefs');
+      if (pc) await pc.updateOne({ user_id: req.user.id }, { $set: prefsDoc }, { upsert: true });
+      else {
+        const existing = db.datingPrefs.find((p) => p.user_id === req.user.id);
+        if (existing) Object.assign(existing, prefsDoc);
+        else db.datingPrefs.push(prefsDoc);
+      }
+    }
+
+    const fresh = await getDatingProfileDoc(req.user.id);
+    res.json(await serializeDatingProfile(fresh, null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET my discovery preferences. */
+app.get('/api/dating/prefs', authMiddleware, async (req, res) => {
+  try {
+    res.json(serializeDatingPrefs(await getDatingPrefsDoc(req.user.id)));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** PUT update my discovery preferences. */
+app.put('/api/dating/prefs', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const prefs = req.body || {};
+    const prefsDoc = {
+      user_id: req.user.id,
+      min_age: Number.isInteger(prefs.minAge) ? prefs.minAge : DEFAULT_DATING_PREFS.minAge,
+      max_age: Number.isInteger(prefs.maxAge) ? prefs.maxAge : DEFAULT_DATING_PREFS.maxAge,
+      max_distance_miles: Number.isInteger(prefs.maxDistanceMiles) ? prefs.maxDistanceMiles : DEFAULT_DATING_PREFS.maxDistanceMiles,
+      show_me: ['everyone', 'women', 'men'].includes(prefs.showMe) ? prefs.showMe : 'everyone',
+      updated_at: new Date().toISOString(),
+    };
+    const pc = await mongo.getCollection('dating_prefs');
+    if (pc) await pc.updateOne({ user_id: req.user.id }, { $set: prefsDoc }, { upsert: true });
+    else {
+      const existing = db.datingPrefs.find((p) => p.user_id === req.user.id);
+      if (existing) Object.assign(existing, prefsDoc);
+      else db.datingPrefs.push(prefsDoc);
+    }
+    res.json(serializeDatingPrefs(prefsDoc));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST swipe on a candidate. Body: { userId, direction }. Returns match on mutual like. */
+app.post('/api/dating/swipe', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { userId, direction } = req.body || {};
+    if (!userId || !['like', 'pass'].includes(direction)) {
+      return res.status(400).json({ error: 'userId and direction (like|pass) required' });
+    }
+    const me = req.user.id;
+    const targetId = String(userId);
+    const swipe = { swiper_id: me, target_id: targetId, direction, created_at: new Date().toISOString() };
+    const c = await mongo.getCollection('dating_swipes');
+    if (c) await c.updateOne({ swiper_id: me, target_id: targetId }, { $set: swipe }, { upsert: true });
+    else {
+      const existing = db.datingSwipes.find((s) => s.swiper_id === me && s.target_id === targetId);
+      if (existing) Object.assign(existing, swipe);
+      else db.datingSwipes.push(swipe);
+    }
+
+    if (direction !== 'like') return res.json({ direction });
+
+    // Mutual like → create (or reuse) a match.
+    let mutual;
+    if (c) mutual = await c.findOne({ swiper_id: targetId, target_id: me, direction: 'like' });
+    else mutual = db.datingSwipes.find((s) => s.swiper_id === targetId && s.target_id === me && s.direction === 'like');
+    if (!mutual) return res.json({ direction });
+
+    let match = await findMatchByPair(me, targetId);
+    if (!match) {
+      const { low, high } = matchPairKey(me, targetId);
+      match = { id: crypto.randomUUID(), user_low: low, user_high: high, created_at: new Date().toISOString() };
+      const mc = await mongo.getCollection('dating_matches');
+      if (mc) await mc.insertOne(match);
+      db.datingMatches.push(match);
+    }
+    const other = await findUserDocById(targetId);
+    const otherProfile = await getDatingProfileDoc(targetId);
+    const photoUrl = Array.isArray(otherProfile?.photos) ? otherProfile.photos[0] : undefined;
+    const matchOut = {
+      id: String(match.id),
+      user: kliqUserSummary(other) || { id: targetId, username: '', displayName: '', verified: false },
+      matchedAt: toIsoString(match.created_at),
+      unreadCount: 0,
+    };
+    if (photoUrl) matchOut.photoUrl = photoUrl;
+    res.json({ direction, match: matchOut });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+async function listDatingMessages(matchId) {
+  const c = await mongo.getCollection('dating_messages');
+  if (c) return c.find({ match_id: matchId }).sort({ created_at: 1 }).limit(200).toArray();
+  return db.datingMessages
+    .filter((m) => m.match_id === matchId)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .slice(0, 200);
+}
+
+async function findMatchForUser(matchId, userId) {
+  const c = await mongo.getCollection('dating_matches');
+  const match = c
+    ? await c.findOne({ id: String(matchId) })
+    : db.datingMatches.find((m) => String(m.id) === String(matchId));
+  if (!match) return null;
+  if (String(match.user_low) !== String(userId) && String(match.user_high) !== String(userId)) return null;
+  return match;
+}
+
+/** GET my matches, newest activity first. */
+app.get('/api/dating/matches', authMiddleware, async (req, res) => {
+  try {
+    const me = req.user.id;
+    const c = await mongo.getCollection('dating_matches');
+    const matches = c
+      ? await c.find({ $or: [{ user_low: String(me) }, { user_high: String(me) }] }).toArray()
+      : db.datingMatches.filter((m) => String(m.user_low) === String(me) || String(m.user_high) === String(me));
+    const out = [];
+    for (const m of matches) {
+      const otherId = String(m.user_low) === String(me) ? m.user_high : m.user_low;
+      const other = await findUserDocById(otherId);
+      const otherProfile = await getDatingProfileDoc(otherId);
+      const photoUrl = Array.isArray(otherProfile?.photos) ? otherProfile.photos[0] : undefined;
+      const msgs = await listDatingMessages(String(m.id));
+      const last = msgs[msgs.length - 1];
+      const unreadCount = msgs.filter((x) => String(x.sender_id) !== String(me) && !x.read_at).length;
+      const item = {
+        id: String(m.id),
+        user: kliqUserSummary(other) || { id: String(otherId), username: '', displayName: '', verified: false },
+        matchedAt: toIsoString(m.created_at),
+        unreadCount,
+      };
+      if (photoUrl) item.photoUrl = photoUrl;
+      if (last) {
+        item.lastMessage = last.text;
+        item.lastMessageAt = toIsoString(last.created_at);
+      }
+      out.push(item);
+    }
+    out.sort((a, b) => String(b.lastMessageAt || b.matchedAt).localeCompare(String(a.lastMessageAt || a.matchedAt)));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function serializeMatchMessage(row, meId) {
+  return {
+    id: String(row.id),
+    matchId: String(row.match_id),
+    author: row.author || { id: String(row.sender_id), username: '', displayName: '', verified: false },
+    text: row.text,
+    createdAt: toIsoString(row.created_at),
+    mine: String(row.sender_id) === String(meId),
+  };
+}
+
+/** GET messages in a match (marks incoming as read). */
+app.get('/api/dating/matches/:id/messages', authMiddleware, async (req, res) => {
+  try {
+    const match = await findMatchForUser(req.params.id, req.user.id);
+    if (!match) return res.status(404).json({ error: 'match not found' });
+    const matchId = String(match.id);
+    const c = await mongo.getCollection('dating_messages');
+    if (c) {
+      await c.updateMany(
+        { match_id: matchId, sender_id: { $ne: String(req.user.id) }, read_at: { $in: [null, undefined] } },
+        { $set: { read_at: new Date().toISOString() } },
+      );
+    } else {
+      for (const m of db.datingMessages)
+        if (m.match_id === matchId && String(m.sender_id) !== String(req.user.id) && !m.read_at)
+          m.read_at = new Date().toISOString();
+    }
+    const rows = await listDatingMessages(matchId);
+    res.json(rows.map((r) => serializeMatchMessage(r, req.user.id)));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST send a message in a match. */
+app.post('/api/dating/matches/:id/messages', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const match = await findMatchForUser(req.params.id, req.user.id);
+    if (!match) return res.status(404).json({ error: 'match not found' });
+    const text = String(req.body?.text || '').trim();
+    if (!text || text.length > 2000) return res.status(400).json({ error: 'text required (1-2000 chars)' });
+    const message = {
+      id: crypto.randomUUID(),
+      match_id: String(match.id),
+      sender_id: req.user.id,
+      author: kliqUserSummary(req.user),
+      text,
+      read_at: null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('dating_messages');
+    if (c) await c.insertOne(message);
+    db.datingMessages.push(message);
+    res.status(201).json(serializeMatchMessage(message, req.user.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
