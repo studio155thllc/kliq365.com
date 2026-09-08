@@ -3137,6 +3137,250 @@ function toIsoString(v) {
   }
 }
 
+/* ---------------- Monetization / Earn — /api/monetization ---------------- *
+ * Reuses the same collections as the existing /api/creator/* routes
+ * (tips, subscription_tiers, subscriptions, payouts) and the balance helpers
+ * defined above (computeBalanceCents, sumTipsToUser, sumActiveSubRevenue,
+ * listActiveSubsForCreator, listTiersByCreator, getTierById). Amounts in cents.
+ * [PAYMENT PROVIDER HOOK] markers denote where Stripe would charge/transfer.
+ */
+
+/** GET current user's earnings summary (KliqEarnings). */
+app.get('/api/monetization/earnings', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const [tipsCents, subsCents, rawBalance] = await Promise.all([
+      sumTipsToUser(uid),
+      sumActiveSubRevenue(uid),
+      computeBalanceCents(uid),
+    ]);
+    const salesCents = 0; // No shop-sales store yet; keep the field for the UI.
+    const balanceCents = Math.max(0, rawBalance);
+
+    // This-month vs last-month tip revenue (drives monthCents + monthChangePct).
+    const tipsC = await mongo.getCollection('tips');
+    const tipRows = tipsC
+      ? await tipsC.find({ to_user: uid }).toArray()
+      : db.tips.filter((t) => t.to_user === uid);
+    const now = new Date();
+    const startThis = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const startLast = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+    let thisMonth = 0;
+    let lastMonth = 0;
+    for (const t of tipRows) {
+      const ts = new Date(t.created_at).getTime();
+      const amt = Number(t.amount_cents || 0);
+      if (ts >= startThis) thisMonth += amt;
+      else if (ts >= startLast) lastMonth += amt;
+    }
+    const monthChangePct =
+      lastMonth === 0 ? (thisMonth > 0 ? 100 : 0) : Math.round(((thisMonth - lastMonth) / lastMonth) * 100);
+    const payoutDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+
+    // Supporters: combine tippers + active subscribers, grouped by user.
+    const supportersMap = new Map();
+    for (const t of tipRows) {
+      const key = String(t.from_user);
+      const cur = supportersMap.get(key) || { userId: key, totalCents: 0, since: t.created_at, tierName: 'Tipper' };
+      cur.totalCents += Number(t.amount_cents || 0);
+      if (String(t.created_at) < String(cur.since)) cur.since = t.created_at;
+      supportersMap.set(key, cur);
+    }
+    const activeSubs = await listActiveSubsForCreator(uid);
+    for (const { sub, tier } of activeSubs) {
+      const key = String(sub.supporter_id);
+      const cur =
+        supportersMap.get(key) ||
+        { userId: key, totalCents: 0, since: sub.created_at, tierName: tier?.name || 'Supporter' };
+      cur.totalCents += Number(tier?.price_cents || 0);
+      cur.tierName = tier?.name || cur.tierName;
+      if (String(sub.created_at) < String(cur.since)) cur.since = sub.created_at;
+      supportersMap.set(key, cur);
+    }
+    const topSupporters = [...supportersMap.values()].sort((a, b) => b.totalCents - a.totalCents).slice(0, 10);
+    const supporters = [];
+    for (const s of topSupporters) {
+      const u = await findUserDocById(s.userId);
+      supporters.push({
+        user: kliqUserSummary(u) || { id: String(s.userId), username: '', displayName: '', verified: false },
+        totalCents: s.totalCents,
+        since: toIsoString(s.since),
+        tierName: s.tierName,
+      });
+    }
+
+    const pc = await mongo.getCollection('payouts');
+    const payoutRows = pc
+      ? await pc.find({ creator_id: uid }).sort({ created_at: -1 }).limit(12).toArray()
+      : db.payouts
+          .filter((p) => p.creator_id === uid)
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 12);
+    const payouts = payoutRows.map((p) => ({
+      id: String(p.id),
+      label: p.label || `Payout ${String(toIsoString(p.created_at)).slice(0, 10)}`,
+      amountCents: Number(p.amount_cents || 0),
+      date: toIsoString(p.created_at),
+      status: p.status === 'paid' ? 'paid' : 'pending',
+    }));
+
+    res.json({
+      balanceCents,
+      monthCents: thisMonth,
+      monthChangePct,
+      tipsCents,
+      subsCents,
+      salesCents,
+      payoutDate,
+      supporters,
+      payouts,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Serialize a tier doc into the KliqTier shape (per-viewer subscribed flag). */
+async function serializeKliqTier(tier, viewerId) {
+  const subsCol = await mongo.getCollection('subscriptions');
+  let subscribers;
+  let subscribed;
+  if (subsCol) {
+    subscribers = await subsCol.countDocuments({ tier_id: tier.id, active: true });
+    subscribed = viewerId
+      ? !!(await subsCol.findOne({ tier_id: tier.id, supporter_id: viewerId, active: true }))
+      : false;
+  } else {
+    subscribers = db.subscriptions.filter((s) => String(s.tier_id) === String(tier.id) && s.active).length;
+    subscribed = viewerId
+      ? db.subscriptions.some((s) => String(s.tier_id) === String(tier.id) && s.supporter_id === viewerId && s.active)
+      : false;
+  }
+  return {
+    id: String(tier.id),
+    name: tier.name,
+    priceCents: Number(tier.price_cents || 0),
+    perks: Array.isArray(tier.perks) ? tier.perks : [],
+    subscribers: Number(subscribers),
+    popular: !!tier.popular,
+    subscribed,
+  };
+}
+
+/** GET membership tiers for a creator (defaults to the current user). */
+app.get('/api/monetization/tiers', authMiddleware, async (req, res) => {
+  try {
+    let creatorId = req.user.id;
+    const username = String(req.query.username || '').trim();
+    if (username) {
+      const creator = await findUserDocByUsername(username);
+      if (!creator) return res.status(404).json({ error: 'Creator not found' });
+      creatorId = creator.id;
+    }
+    const tiers = await listTiersByCreator(creatorId);
+    const out = [];
+    for (const t of tiers) out.push(await serializeKliqTier(t, req.user.id));
+    out.sort((a, b) => a.priceCents - b.priceCents);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST toggle subscription to a tier. Returns the updated KliqTier. */
+app.post('/api/monetization/tiers/:id/subscribe', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const tierId = String(req.params.id);
+    const tier = await getTierById(tierId);
+    if (!tier) return res.status(404).json({ error: 'Tier not found' });
+    const supporterId = req.user.id;
+    // [PAYMENT PROVIDER HOOK] Charge the supporter via Stripe before activating a paid tier.
+    const c = await mongo.getCollection('subscriptions');
+    if (c) {
+      const existing = await c.findOne({ tier_id: tierId, supporter_id: supporterId });
+      if (existing) {
+        await c.updateOne({ _id: existing._id }, { $set: { active: !existing.active } });
+      } else {
+        await c.insertOne({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else {
+      const existing = db.subscriptions.find(
+        (s) => String(s.tier_id) === tierId && s.supporter_id === supporterId,
+      );
+      if (existing) existing.active = !existing.active;
+      else
+        db.subscriptions.push({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+    }
+    res.json(await serializeKliqTier(tier, supporterId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST send a tip to a creator by username. Body: { username, amountCents, note? }. */
+app.post('/api/monetization/tip', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { username, amountCents, note } = req.body || {};
+    const amount = Number(amountCents);
+    if (!username || !Number.isInteger(amount) || amount <= 0 || amount > 100000) {
+      return res.status(400).json({ error: 'Invalid tip' });
+    }
+    const creator = await findUserDocByUsername(String(username));
+    if (!creator) return res.status(404).json({ error: 'Creator not found' });
+    // [PAYMENT PROVIDER HOOK] Charge the supporter via Stripe before recording the tip.
+    const tip = {
+      id: crypto.randomUUID(),
+      from_user: req.user.id,
+      to_user: creator.id,
+      amount_cents: amount,
+      message: note ? String(note).slice(0, 280) : null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('tips');
+    if (c) await c.insertOne(tip);
+    db.tips.push(tip);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST request a payout of the full available balance. */
+app.post('/api/monetization/payout', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const amountCents = await computeBalanceCents(uid);
+    if (amountCents <= 0) return res.status(400).json({ error: 'No balance available' });
+    // [PAYMENT PROVIDER HOOK] Initiate a real payout via Stripe Connect here.
+    const payout = {
+      id: crypto.randomUUID(),
+      creator_id: uid,
+      amount_cents: amountCents,
+      label: `Payout ${new Date().toISOString().slice(0, 10)}`,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('payouts');
+    if (c) await c.insertOne(payout);
+    db.payouts.push(payout);
+    res.json({ ok: true, amountCents });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 /* ---------------- KliqTube — /api/videos, /api/channels ---------------- *
  * Metadata lives in Mongo (videos/video_likes/video_comments/video_views/
  * channel_subs); media + transcoding go to Mux. Mux is gated behind
