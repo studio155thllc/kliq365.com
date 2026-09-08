@@ -106,6 +106,154 @@
       "destination": "/api/k365-proxy?path=functions"
     },
     {
+      "source": "/api/feed",
+      "destination": "/api/k365-proxy?path=feed"
+    },
+    {
+      "source": "/api/explore",
+      "destination": "/api/k365-proxy?path=explore"
+    },
+    {
+      "source": "/api/analytics",
+      "destination": "/api/k365-proxy?path=analytics"
+    },
+    {
+      "source": "/api/search",
+      "destination": "/api/k365-proxy?path=search"
+    },
+    {
+      "source": "/api/listings",
+      "destination": "/api/k365-proxy?path=listings"
+    },
+    {
+      "source": "/api/users/:path*",
+      "destination": "/api/k365-proxy?path=users/:path*"
+    },
+    {
+      "source": "/api/stories/:path*",
+      "destination": "/api/k365-proxy?path=stories/:path*"
+    },
+    {
+      "source": "/api/stories",
+      "destination": "/api/k365-proxy?path=stories"
+    },
+    {
+      "source": "/api/videos/:path*",
+      "destination": "/api/k365-proxy?path=videos/:path*"
+    },
+    {
+      "source": "/api/videos",
+      "destination": "/api/k365-proxy?path=videos"
+    },
+    {
+      "source": "/api/channels/:path*",
+      "destination": "/api/k365-proxy?path=channels/:path*"
+    },
+    {
+      "source": "/api/reels/:path*",
+      "destination": "/api/k365-proxy?path=reels/:path*"
+    },
+    {
+      "source": "/api/reels",
+      "destination": "/api/k365-proxy?path=reels"
+    },
+    {
+      "source": "/api/conversations/:path*",
+      "destination": "/api/k365-proxy?path=conversations/:path*"
+    },
+    {
+      "source": "/api/conversations",
+      "destination": "/api/k365-proxy?path=conversations"
+    },
+    {
+      "source": "/api/notifications/:path*",
+      "destination": "/api/k365-proxy?path=notifications/:path*"
+    },
+    {
+      "source": "/api/notifications",
+      "destination": "/api/k365-proxy?path=notifications"
+    },
+    {
+      "source": "/api/live/:path*",
+      "destination": "/api/k365-proxy?path=live/:path*"
+    },
+    {
+      "source": "/api/live",
+      "destination": "/api/k365-proxy?path=live"
+    },
+    {
+      "source": "/api/communities/:path*",
+      "destination": "/api/k365-proxy?path=communities/:path*"
+    },
+    {
+      "source": "/api/communities",
+      "destination": "/api/k365-proxy?path=communities"
+    },
+    {
+      "source": "/api/monetization/:path*",
+      "destination": "/api/k365-proxy?path=monetization/:path*"
+    },
+    {
+      "source": "/api/creator/:path*",
+      "destination": "/api/k365-proxy?path=creator/:path*"
+    },
+    {
+      "source": "/api/creators/:path*",
+      "destination": "/api/k365-proxy?path=creators/:path*"
+    },
+    {
+      "source": "/api/tiers/:path*",
+      "destination": "/api/k365-proxy?path=tiers/:path*"
+    },
+    {
+      "source": "/api/radio/:path*",
+      "destination": "/api/k365-proxy?path=radio/:path*"
+    },
+    {
+      "source": "/api/dating/:path*",
+      "destination": "/api/k365-proxy?path=dating/:path*"
+    },
+    {
+      "source": "/api/events/:path*",
+      "destination": "/api/k365-proxy?path=events/:path*"
+    },
+    {
+      "source": "/api/events",
+      "destination": "/api/k365-proxy?path=events"
+    },
+    {
+      "source": "/api/jobs/:path*",
+      "destination": "/api/k365-proxy?path=jobs/:path*"
+    },
+    {
+      "source": "/api/jobs",
+      "destination": "/api/k365-proxy?path=jobs"
+    },
+    {
+      "source": "/api/polls/:path*",
+      "destination": "/api/k365-proxy?path=polls/:path*"
+    },
+    {
+      "source": "/api/polls",
+      "destination": "/api/k365-proxy?path=polls"
+    },
+    {
+      "source": "/api/trust/:path*",
+      "destination": "/api/k365-proxy?path=trust/:path*"
+    },
+    {
+      "source": "/api/achievements/:path*",
+      "destination": "/api/k365-proxy?path=achievements/:path*"
+    },
+    {
+      "source": "/api/announcements/:path*",
+      "destination": "/api/k365-proxy?path=announcements/:path*"
+    },
+    {
+      "source": "/api/announcements",
+      "destination": "/api/k365-proxy?path=announcements"
+    },
+    {
       "source": "/((?!api/|assets/|\\.well-known/).*)",
       "destination": "/index.html"
     }
