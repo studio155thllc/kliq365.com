@@ -421,6 +421,10 @@ const db = {
   radioFollows: [],
   radioListeners: [],
   radioTracks: [],
+  // Games hub (catalog is real product config; scores/challenges are real records)
+  gameCatalog: [],
+  gameScores: [],
+  gameChallenges: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -4305,6 +4309,245 @@ app.post('/api/radio/stations/:slug/listen', authMiddleware, writeLimit, async (
   }
 });
 
+/* ---------------- Games hub — /api/games ---------------- *
+ * Catalog is real product config (seeded on boot). Scores/challenges are real
+ * records. Collections: game_catalog, game_scores, game_challenges.
+ * NOTE: registered before the chess registerGamesRoutes() router; the chess
+ * router owns /api/games/catalog, /api/games/sessions, etc. — no overlap.
+ */
+function defaultGameCatalog() {
+  return [
+    { id: 'g1', slug: 'pulse', title: 'Pulse', description: "Tap the beat. Miss three and you're out.", coverUrl: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800&auto=format&fit=crop', category: 'Rhythm' },
+    { id: 'g2', slug: 'neon-runner', title: 'Neon Runner', description: 'Endless runner through the Kliq city grid.', coverUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=800&auto=format&fit=crop', category: 'Arcade' },
+    { id: 'g3', slug: 'wordforge', title: 'Wordforge', description: 'Daily word battles against your followers.', coverUrl: 'https://images.unsplash.com/photo-1611996575749-79a3a250f948?w=800&auto=format&fit=crop', category: 'Puzzle' },
+    { id: 'g4', slug: 'stack', title: 'Stack', description: 'Precision tower stacking. One pixel off and it falls.', coverUrl: 'https://images.unsplash.com/photo-1552820728-8b83bb6b773f?w=800&auto=format&fit=crop', category: 'Arcade' },
+    { id: 'g5', slug: 'chess-blitz', title: 'Chess Blitz', description: 'Fast 5-minute chess against the Kliq community.', coverUrl: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?w=800&auto=format&fit=crop', category: 'Strategy' },
+    { id: 'g6', slug: 'poker-nights', title: 'Poker Nights', description: "Texas Hold'em tables with your crew.", coverUrl: 'https://images.unsplash.com/photo-1541278107931-e006523892df?w=800&auto=format&fit=crop', category: 'Card' },
+  ];
+}
+
+async function listGameCatalog() {
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.find({}).toArray();
+  return db.gameCatalog;
+}
+
+async function findGameBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.findOne({ slug: s });
+  return db.gameCatalog.find((g) => String(g.slug).toLowerCase() === s) || null;
+}
+
+async function findGameById(id) {
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.findOne({ id: String(id) });
+  return db.gameCatalog.find((g) => String(g.id) === String(id)) || null;
+}
+
+async function gamePlayersCount(gameId) {
+  const c = await mongo.getCollection('game_scores');
+  if (c) return c.countDocuments({ game_id: gameId });
+  return db.gameScores.filter((s) => s.game_id === gameId).length;
+}
+
+async function myBestScore(gameId, userId) {
+  const c = await mongo.getCollection('game_scores');
+  const row = c
+    ? await c.findOne({ game_id: gameId, user_id: userId })
+    : db.gameScores.find((s) => s.game_id === gameId && s.user_id === userId);
+  return row ? Number(row.best_score) : undefined;
+}
+
+async function serializeGame(game, viewerId) {
+  const out = {
+    id: String(game.id),
+    slug: game.slug,
+    title: game.title,
+    description: game.description || '',
+    coverUrl: game.coverUrl || game.cover_url || '',
+    category: game.category || 'Arcade',
+    playersCount: Number(await gamePlayersCount(game.id)),
+  };
+  if (viewerId) {
+    const best = await myBestScore(game.id, viewerId);
+    if (best != null) out.myBestScore = best;
+  }
+  return out;
+}
+
+/** GET the game hub. Query: category. */
+app.get('/api/games', authMiddleware, async (req, res) => {
+  try {
+    const category = String(req.query.category || '').trim();
+    let games = await listGameCatalog();
+    if (category && category.toLowerCase() !== 'all')
+      games = games.filter((g) => String(g.category || '').toLowerCase() === category.toLowerCase());
+    const out = [];
+    for (const g of games) out.push(await serializeGame(g, req.user.id));
+    out.sort((a, b) => b.playersCount - a.playersCount || a.title.localeCompare(b.title));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET a game leaderboard (top scores). */
+app.get('/api/games/:slug/leaderboard', authMiddleware, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const c = await mongo.getCollection('game_scores');
+    const rows = c
+      ? await c.find({ game_id: game.id }).sort({ best_score: -1 }).limit(50).toArray()
+      : db.gameScores.filter((s) => s.game_id === game.id).sort((a, b) => Number(b.best_score) - Number(a.best_score)).slice(0, 50);
+    const out = [];
+    let rank = 1;
+    for (const r of rows) {
+      const u = await findUserDocById(r.user_id);
+      out.push({
+        rank: rank++,
+        user: kliqUserSummary(u) || { id: String(r.user_id), username: '', displayName: '', verified: false },
+        score: Number(r.best_score),
+        me: String(r.user_id) === String(req.user.id),
+      });
+    }
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST submit a finished run. Keeps the best score. Body: { score }. */
+app.post('/api/games/:slug/scores', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const score = Number(req.body?.score);
+    if (!Number.isFinite(score) || score < 0)
+      return res.status(400).json({ error: 'score must be a non-negative number' });
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const floored = Math.floor(score);
+    const c = await mongo.getCollection('game_scores');
+    let best;
+    if (c) {
+      const existing = await c.findOne({ game_id: game.id, user_id: req.user.id });
+      if (existing) {
+        best = Math.max(Number(existing.best_score), floored);
+        await c.updateOne({ _id: existing._id }, { $set: { best_score: best, updated_at: new Date().toISOString() }, $inc: { plays: 1 } });
+      } else {
+        best = floored;
+        await c.insertOne({ game_id: game.id, user_id: req.user.id, best_score: floored, plays: 1, updated_at: new Date().toISOString() });
+      }
+    } else {
+      const existing = db.gameScores.find((s) => s.game_id === game.id && s.user_id === req.user.id);
+      if (existing) {
+        best = Math.max(Number(existing.best_score), floored);
+        existing.best_score = best;
+        existing.plays = Number(existing.plays || 0) + 1;
+      } else {
+        best = floored;
+        db.gameScores.push({ game_id: game.id, user_id: req.user.id, best_score: floored, plays: 1, updated_at: new Date().toISOString() });
+      }
+    }
+    res.json({ best: Number(best) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+async function serializeChallenge(row) {
+  const game = await findGameById(row.game_id);
+  const [fromU, toU] = await Promise.all([findUserDocById(row.from_user), findUserDocById(row.to_user)]);
+  const out = {
+    id: String(row.id),
+    game: game ? await serializeGame(game, null) : null,
+    from: kliqUserSummary(fromU) || { id: String(row.from_user), username: '', displayName: '', verified: false },
+    to: kliqUserSummary(toU) || { id: String(row.to_user), username: '', displayName: '', verified: false },
+    status: row.status,
+    createdAt: toIsoString(row.created_at),
+  };
+  if (row.from_score != null) out.fromScore = Number(row.from_score);
+  if (row.to_score != null) out.toScore = Number(row.to_score);
+  return out;
+}
+
+/** GET challenges involving me. */
+app.get('/api/games/challenges', authMiddleware, async (req, res) => {
+  try {
+    const me = req.user.id;
+    const c = await mongo.getCollection('game_challenges');
+    const rows = c
+      ? await c.find({ $or: [{ from_user: me }, { to_user: me }] }).sort({ created_at: -1 }).limit(50).toArray()
+      : db.gameChallenges
+          .filter((x) => x.from_user === me || x.to_user === me)
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 50);
+    const out = [];
+    for (const r of rows) out.push(await serializeChallenge(r));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST challenge a friend to a game. Body: { username }. */
+app.post('/api/games/:slug/challenges', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const username = String(req.body?.username || '').replace(/^@/, '').trim();
+    if (!username) return res.status(400).json({ error: 'username is required' });
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const target = await findUserDocByUsername(username);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    if (String(target.id) === String(req.user.id))
+      return res.status(400).json({ error: 'You cannot challenge yourself' });
+    const myBest = await myBestScore(game.id, req.user.id);
+    const challenge = {
+      id: crypto.randomUUID(),
+      game_id: game.id,
+      from_user: req.user.id,
+      to_user: target.id,
+      status: 'pending',
+      from_score: myBest != null ? myBest : null,
+      to_score: null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('game_challenges');
+    if (c) await c.insertOne(challenge);
+    db.gameChallenges.push(challenge);
+    res.status(201).json(await serializeChallenge(challenge));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST accept/decline an incoming challenge. Body: { accept }. */
+app.post('/api/games/challenges/:id/respond', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const accept = !!req.body?.accept;
+    const status = accept ? 'accepted' : 'declined';
+    const id = String(req.params.id);
+    const c = await mongo.getCollection('game_challenges');
+    let challenge;
+    if (c) {
+      const existing = await c.findOne({ id });
+      if (!existing || String(existing.to_user) !== String(req.user.id) || existing.status !== 'pending')
+        return res.status(404).json({ error: 'Challenge not found or already answered' });
+      await c.updateOne({ id }, { $set: { status } });
+      challenge = { ...existing, status };
+    } else {
+      const existing = db.gameChallenges.find((x) => String(x.id) === id);
+      if (!existing || String(existing.to_user) !== String(req.user.id) || existing.status !== 'pending')
+        return res.status(404).json({ error: 'Challenge not found or already answered' });
+      existing.status = status;
+      challenge = existing;
+    }
+    res.json(await serializeChallenge(challenge));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 registerGamesRoutes(app, authMiddleware);
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
@@ -4589,6 +4832,24 @@ async function seedUsersIfEmpty() {
   }
 }
 
+/** Seed the Games hub catalog (real product config) when empty. */
+async function seedGameCatalogIfEmpty() {
+  try {
+    const catalog = defaultGameCatalog();
+    const col = await mongo.getCollection('game_catalog');
+    if (col) {
+      const count = await col.countDocuments().catch(() => 0);
+      if (count === 0) await col.insertMany(catalog).catch(() => {});
+      db.gameCatalog = await col.find({}).toArray();
+    } else if (db.gameCatalog.length === 0) {
+      db.gameCatalog = catalog;
+    }
+    console.log(`🎮 Games hub catalog: ${db.gameCatalog.length} games`);
+  } catch (err) {
+    console.error('Game catalog seed failed:', err.message);
+  }
+}
+
 (async () => {
   // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/realtime warm up.
   const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
@@ -4668,6 +4929,7 @@ async function seedUsersIfEmpty() {
 
   await seedUsersIfEmpty();
   await seedCommunitiesIfEmpty();
+  await seedGameCatalogIfEmpty();
   if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
     seedChessDataIfFilesExist();
   }
