@@ -400,6 +400,11 @@ const db = {
   adCampaigns: [],
   jobTemplates: [],
   jobPostingDrafts: [],
+  radioStations: [],
+  radioFollows: [],
+  games: [],
+  gameScores: [],
+  gameChallenges: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -3050,6 +3055,605 @@ app.post('/api/creator/payouts', authMiddleware, writeLimit, async (req, res) =>
   }
 });
 
+/** ---- KliqRadio — creator-owned stations + live listener heartbeats (modern UI contract) ----
+ * Ported from the Postgres reference to this Mongo-backed API. Stream only
+ * creator-owned/licensed audio via each station's `streamUrl`. The directory
+ * starts empty (no demo data); creators populate it via POST.
+ */
+
+/** In-memory listener heartbeats: stationId -> Map(listenerId -> lastSeenMs). */
+const radioHeartbeats = new Map();
+const RADIO_LISTENER_WINDOW_MS = 45 * 1000;
+
+function recordRadioHeartbeat(stationId, listenerId) {
+  const now = Date.now();
+  let listeners = radioHeartbeats.get(stationId);
+  if (!listeners) {
+    listeners = new Map();
+    radioHeartbeats.set(stationId, listeners);
+  }
+  listeners.set(listenerId, now);
+  return countRadioListeners(stationId);
+}
+
+/** Distinct listeners with a heartbeat inside the freshness window. */
+function countRadioListeners(stationId) {
+  const listeners = radioHeartbeats.get(stationId);
+  if (!listeners) return 0;
+  const cutoff = Date.now() - RADIO_LISTENER_WINDOW_MS;
+  let count = 0;
+  for (const [id, ts] of listeners) {
+    if (ts >= cutoff) count += 1;
+    else listeners.delete(id);
+  }
+  return count;
+}
+
+function radioOwnerSummary(u) {
+  const avatar = u?.avatar || u?.avatarUrl || undefined;
+  const displayName = u?.name || u?.displayName || u?.full_name || u?.username || '';
+  return {
+    id: u?.id != null ? String(u.id) : '',
+    username: u?.username || '',
+    displayName,
+    avatarUrl: avatar,
+    verified: !!u?.verified,
+  };
+}
+
+async function listRadioStations() {
+  const col = await mongo.getCollection('radio_stations');
+  if (col) return col.find({}).toArray();
+  return db.radioStations;
+}
+
+async function findStationById(id) {
+  const sid = String(id || '');
+  const col = await mongo.getCollection('radio_stations');
+  if (col) return col.findOne({ id: sid });
+  return db.radioStations.find((s) => String(s.id) === sid) || null;
+}
+
+async function viewerFollowedStationIds(viewerId) {
+  if (!viewerId) return new Set();
+  const col = await mongo.getCollection('radio_follows');
+  if (col) {
+    const rows = await col.find({ user_id: viewerId }).toArray();
+    return new Set(rows.map((r) => String(r.station_id)));
+  }
+  return new Set(
+    db.radioFollows.filter((f) => f.user_id === viewerId).map((f) => String(f.station_id)),
+  );
+}
+
+function serializeStation(s, following, listeners) {
+  return {
+    id: String(s.id),
+    name: s.name,
+    genre: s.genre || 'General',
+    description: s.description || '',
+    coverUrl: s.coverUrl || s.cover_url || '',
+    streamUrl: s.streamUrl || s.stream_url || '',
+    owner: s.owner ? radioOwnerSummary(s.owner) : radioOwnerSummary({
+      id: s.owner_id,
+      username: s.owner_username,
+      displayName: s.owner_display,
+      avatar: s.owner_avatar,
+      verified: s.owner_verified,
+    }),
+    followersCount: Number(s.followersCount ?? s.followers_count ?? 0),
+    listeners: Number(listeners || 0),
+    following: !!following,
+    createdAt: s.created_at || s.createdAt || '',
+  };
+}
+
+/** Station directory, optionally filtered by genre. `following`/`listeners` are live. */
+app.get('/api/radio/stations', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const genre = String(req.query.genre || '').trim();
+    const viewerId = req.userId || null;
+    const [all, followedSet] = await Promise.all([
+      listRadioStations(),
+      viewerFollowedStationIds(viewerId),
+    ]);
+    const filtered =
+      genre && genre.toLowerCase() !== 'all'
+        ? all.filter((s) => String(s.genre || '').toLowerCase() === genre.toLowerCase())
+        : all;
+    const out = filtered
+      .map((s) =>
+        serializeStation(s, followedSet.has(String(s.id)), countRadioListeners(String(s.id))),
+      )
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Create a creator-owned station. */
+app.post('/api/radio/stations', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { name, genre, description, coverUrl, streamUrl } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanGenre = String(genre || '').trim();
+    const cleanStream = String(streamUrl || '').trim();
+    if (!cleanName) return res.status(400).json({ message: 'Station name is required' });
+    if (!cleanGenre) return res.status(400).json({ message: 'Genre is required' });
+    if (!cleanStream) return res.status(400).json({ message: 'streamUrl is required' });
+    try {
+      const u = new URL(cleanStream);
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error('bad protocol');
+    } catch {
+      return res.status(400).json({ message: 'streamUrl must be a valid http(s) URL' });
+    }
+
+    const owner = req.user;
+    const station = {
+      id: crypto.randomUUID(),
+      name: cleanName,
+      genre: cleanGenre,
+      description: String(description || '').trim(),
+      coverUrl: String(coverUrl || '').trim(),
+      streamUrl: cleanStream,
+      owner_id: owner.id,
+      owner_username: owner.username || '',
+      owner_display: owner.name || owner.full_name || owner.username || '',
+      owner_avatar: owner.avatar || null,
+      owner_verified: !!owner.verified,
+      followersCount: 0,
+      created_at: new Date().toISOString(),
+    };
+
+    const col = await mongo.getCollection('radio_stations');
+    if (col) await col.insertOne(station);
+    db.radioStations.push(station);
+
+    return res.status(201).json(serializeStation(station, false, 0));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Station detail. */
+app.get('/api/radio/stations/:id', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const station = await findStationById(req.params.id);
+    if (!station) return res.status(404).json({ message: 'Station not found' });
+    const viewerId = req.userId || null;
+    const followedSet = await viewerFollowedStationIds(viewerId);
+    return res.json(
+      serializeStation(
+        station,
+        followedSet.has(String(station.id)),
+        countRadioListeners(String(station.id)),
+      ),
+    );
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Toggle follow a station. Returns { following, followersCount }. */
+app.post('/api/radio/stations/:id/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const stationId = String(req.params.id);
+    const station = await findStationById(stationId);
+    if (!station) return res.status(404).json({ message: 'Station not found' });
+    const userId = req.user.id;
+
+    const followsCol = await mongo.getCollection('radio_follows');
+    const stationsCol = await mongo.getCollection('radio_stations');
+    let following;
+    if (followsCol) {
+      const existing = await followsCol.findOne({ station_id: stationId, user_id: userId });
+      if (existing) {
+        await followsCol.deleteOne({ _id: existing._id });
+        following = false;
+      } else {
+        await followsCol.insertOne({
+          station_id: stationId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+        following = true;
+      }
+      if (stationsCol) {
+        await stationsCol.updateOne({ id: stationId }, { $inc: { followersCount: following ? 1 : -1 } });
+      }
+    } else {
+      const idx = db.radioFollows.findIndex(
+        (f) => String(f.station_id) === stationId && f.user_id === userId,
+      );
+      if (idx !== -1) {
+        db.radioFollows.splice(idx, 1);
+        following = false;
+      } else {
+        db.radioFollows.push({
+          station_id: stationId,
+          user_id: userId,
+          created_at: new Date().toISOString(),
+        });
+        following = true;
+      }
+    }
+    const mem = db.radioStations.find((s) => String(s.id) === stationId);
+    if (mem) mem.followersCount = Math.max(0, Number(mem.followersCount || 0) + (following ? 1 : -1));
+
+    const updated = await findStationById(stationId);
+    return res.json({
+      following,
+      followersCount: Number(updated?.followersCount ?? 0),
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Record a listener heartbeat (now-playing bar, every ~30s). Returns { listeners }. */
+app.post('/api/radio/stations/:id/heartbeat', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const stationId = String(req.params.id);
+    const station = await findStationById(stationId);
+    if (!station) return res.status(404).json({ message: 'Station not found' });
+    const anonId = String(req.body?.anonId || '').trim();
+    const listenerId = req.userId || (anonId ? `anon:${anonId}` : null);
+    if (!listenerId) {
+      return res.status(400).json({ message: 'anonId is required for anonymous listeners' });
+    }
+    const listeners = recordRadioHeartbeat(stationId, listenerId);
+    return res.json({ listeners });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** ---- Games hub — catalog, leaderboards, scores, friend challenges (modern UI contract) ----
+ * Ported from the Postgres reference to this Mongo-backed API. The catalog is
+ * REAL product config (not user data); scores and challenges are real records.
+ */
+
+function defaultGamesCatalog() {
+  const cover = (slug) => `https://picsum.photos/seed/kliq-game-${slug}/800/450`;
+  return [
+    { id: 'g_chess', slug: 'chess', title: 'Chess', category: 'Board', coverUrl: cover('chess') },
+    { id: 'g_poker', slug: 'poker', title: 'Poker', category: 'Card', coverUrl: cover('poker') },
+    { id: 'g_puzzles', slug: 'puzzles', title: 'Puzzles', category: 'Puzzle', coverUrl: cover('puzzles') },
+    { id: 'g_fortnite', slug: 'fortnite', title: 'Fortnite', category: 'Battle Royale', coverUrl: cover('fortnite') },
+    { id: 'g_valorant', slug: 'valorant', title: 'Valorant', category: 'Shooter', coverUrl: cover('valorant') },
+    { id: 'g_minecraft', slug: 'minecraft', title: 'Minecraft', category: 'Sandbox', coverUrl: cover('minecraft') },
+  ];
+}
+
+async function seedGamesHubIfEmpty() {
+  const col = await mongo.getCollection('games_hub');
+  if (col) {
+    const count = await col.countDocuments().catch(() => 0);
+    if (count === 0) {
+      try {
+        await col.insertMany(defaultGamesCatalog());
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    db.games = await col.find({}).toArray();
+  } else if (db.games.length === 0) {
+    db.games = defaultGamesCatalog();
+  }
+}
+
+async function listGamesHub() {
+  const col = await mongo.getCollection('games_hub');
+  if (col) return col.find({}).toArray();
+  return db.games;
+}
+
+async function findGameBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const col = await mongo.getCollection('games_hub');
+  if (col) return col.findOne({ slug: s });
+  return db.games.find((g) => String(g.slug).toLowerCase() === s) || null;
+}
+
+function serializeGame(g) {
+  return {
+    id: String(g.id),
+    slug: g.slug,
+    title: g.title || g.name || g.slug,
+    category: g.category || 'General',
+    coverUrl: g.coverUrl || g.cover_url || '',
+  };
+}
+
+async function listGameScores(slug) {
+  const s = String(slug || '').toLowerCase();
+  const col = await mongo.getCollection('game_scores');
+  if (col) return col.find({ slug: s }).toArray();
+  return db.gameScores.filter((r) => String(r.slug).toLowerCase() === s);
+}
+
+function gamePlayerSummary(u) {
+  const avatar = u?.avatar || u?.avatarUrl || undefined;
+  const displayName = u?.name || u?.displayName || u?.full_name || u?.username || '';
+  return {
+    id: u?.id != null ? String(u.id) : '',
+    username: u?.username || '',
+    displayName,
+    avatarUrl: avatar,
+  };
+}
+
+/** Game hub catalog, optionally filtered by category. */
+app.get('/api/games', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const category = String(req.query.category || '').trim();
+    const all = await listGamesHub();
+    const filtered =
+      category && category.toLowerCase() !== 'all'
+        ? all.filter((g) => String(g.category || '').toLowerCase() === category.toLowerCase())
+        : all;
+    return res.json(filtered.map(serializeGame));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** My incoming + outgoing challenges. Registered before /api/games/:slug. */
+app.get('/api/games/challenges', authMiddleware, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const col = await mongo.getCollection('game_challenges');
+    let rows;
+    if (col) {
+      rows = await col
+        .find({ $or: [{ from_user_id: userId }, { to_user_id: userId }] })
+        .toArray();
+    } else {
+      rows = db.gameChallenges.filter(
+        (c) => c.from_user_id === userId || c.to_user_id === userId,
+      );
+    }
+    const sorted = rows.sort((a, b) =>
+      String(b.created_at).localeCompare(String(a.created_at)),
+    );
+    const incoming = sorted.filter((c) => c.to_user_id === userId).map(serializeChallenge);
+    const outgoing = sorted.filter((c) => c.from_user_id === userId).map(serializeChallenge);
+    return res.json({ incoming, outgoing });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function serializeChallenge(c) {
+  return {
+    id: String(c.id),
+    slug: c.slug,
+    gameTitle: c.game_title || '',
+    status: c.status || 'pending',
+    from: gamePlayerSummary({
+      id: c.from_user_id,
+      username: c.from_username,
+      displayName: c.from_display,
+      avatar: c.from_avatar,
+    }),
+    to: gamePlayerSummary({
+      id: c.to_user_id,
+      username: c.to_username,
+      displayName: c.to_display,
+      avatar: c.to_avatar,
+    }),
+    createdAt: c.created_at || '',
+    updatedAt: c.updated_at || c.created_at || '',
+  };
+}
+
+async function findChallengeById(id) {
+  const cid = String(id || '');
+  const col = await mongo.getCollection('game_challenges');
+  if (col) return col.findOne({ id: cid });
+  return db.gameChallenges.find((c) => String(c.id) === cid) || null;
+}
+
+async function updateChallengeStatus(challenge, status) {
+  const now = new Date().toISOString();
+  const col = await mongo.getCollection('game_challenges');
+  if (col) {
+    await col.updateOne({ id: String(challenge.id) }, { $set: { status, updated_at: now } });
+  }
+  const mem = db.gameChallenges.find((c) => String(c.id) === String(challenge.id));
+  if (mem) {
+    mem.status = status;
+    mem.updated_at = now;
+  }
+  return { ...challenge, status, updated_at: now };
+}
+
+/** Accept an incoming challenge. */
+app.post('/api/games/challenges/:id/accept', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const challenge = await findChallengeById(req.params.id);
+    if (!challenge) return res.status(404).json({ message: 'Challenge not found' });
+    if (challenge.to_user_id !== req.user.id) {
+      return res.status(403).json({ message: 'Only the recipient can accept this challenge' });
+    }
+    const updated = await updateChallengeStatus(challenge, 'accepted');
+    return res.json(serializeChallenge(updated));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Decline an incoming challenge. */
+app.post('/api/games/challenges/:id/decline', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const challenge = await findChallengeById(req.params.id);
+    if (!challenge) return res.status(404).json({ message: 'Challenge not found' });
+    if (challenge.to_user_id !== req.user.id) {
+      return res.status(403).json({ message: 'Only the recipient can decline this challenge' });
+    }
+    const updated = await updateChallengeStatus(challenge, 'declined');
+    return res.json(serializeChallenge(updated));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Game detail. */
+app.get('/api/games/:slug', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ message: 'Game not found' });
+    return res.json(serializeGame(game));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Leaderboard (top scores desc). Flags the viewer's row and always includes their rank. */
+app.get('/api/games/:slug/leaderboard', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ message: 'Game not found' });
+    const slug = String(game.slug).toLowerCase();
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    const viewerId = req.userId || null;
+
+    const rows = (await listGameScores(slug)).slice().sort((a, b) => {
+      const diff = Number(b.best_score || 0) - Number(a.best_score || 0);
+      if (diff !== 0) return diff;
+      return String(a.updated_at || a.created_at).localeCompare(String(b.updated_at || b.created_at));
+    });
+
+    const toEntry = (r, rank) => ({
+      rank,
+      userId: String(r.user_id),
+      username: r.username || '',
+      displayName: r.display_name || r.username || '',
+      avatarUrl: r.avatar || undefined,
+      score: Number(r.best_score || 0),
+      isMe: !!viewerId && String(r.user_id) === String(viewerId),
+    });
+
+    const entries = rows.slice(0, limit).map((r, i) => toEntry(r, i + 1));
+    let me = null;
+    if (viewerId) {
+      const meIndex = rows.findIndex((r) => String(r.user_id) === String(viewerId));
+      if (meIndex !== -1) me = toEntry(rows[meIndex], meIndex + 1);
+    }
+    return res.json({ entries, me });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Submit a score; keeps the user's personal best. Returns { personalBest, rank }. */
+app.post('/api/games/:slug/scores', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ message: 'Game not found' });
+    const slug = String(game.slug).toLowerCase();
+    const score = Number(req.body?.score);
+    if (!Number.isFinite(score) || score < 0) {
+      return res.status(400).json({ message: 'A non-negative numeric score is required' });
+    }
+    const user = req.user;
+    const now = new Date().toISOString();
+
+    const col = await mongo.getCollection('game_scores');
+    let existing;
+    if (col) {
+      existing = await col.findOne({ slug, user_id: user.id });
+    } else {
+      existing = db.gameScores.find((r) => r.slug === slug && r.user_id === user.id);
+    }
+
+    let personalBest;
+    if (existing) {
+      personalBest = Math.max(Number(existing.best_score || 0), score);
+      if (col) {
+        await col.updateOne(
+          { slug, user_id: user.id },
+          { $set: { best_score: personalBest, updated_at: now } },
+        );
+      }
+      const mem = db.gameScores.find((r) => r.slug === slug && r.user_id === user.id);
+      if (mem) {
+        mem.best_score = personalBest;
+        mem.updated_at = now;
+      }
+    } else {
+      personalBest = score;
+      const record = {
+        id: crypto.randomUUID(),
+        slug,
+        user_id: user.id,
+        username: user.username || '',
+        display_name: user.name || user.full_name || user.username || '',
+        avatar: user.avatar || null,
+        best_score: personalBest,
+        created_at: now,
+        updated_at: now,
+      };
+      if (col) await col.insertOne(record);
+      db.gameScores.push(record);
+    }
+
+    const rows = (await listGameScores(slug)).slice().sort((a, b) => {
+      const diff = Number(b.best_score || 0) - Number(a.best_score || 0);
+      if (diff !== 0) return diff;
+      return String(a.updated_at || a.created_at).localeCompare(String(b.updated_at || b.created_at));
+    });
+    const rank = rows.findIndex((r) => String(r.user_id) === String(user.id)) + 1;
+
+    return res.status(201).json({ personalBest, rank });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Send a friend challenge for a game. */
+app.post('/api/games/:slug/challenges', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ message: 'Game not found' });
+    const toUsername = String(req.body?.toUsername || '').trim();
+    if (!toUsername) return res.status(400).json({ message: 'toUsername is required' });
+    const target = await findUserDocByUsername(toUsername);
+    if (!target) return res.status(404).json({ message: 'User not found' });
+    if (String(target.id) === String(req.user.id)) {
+      return res.status(400).json({ message: 'You cannot challenge yourself' });
+    }
+
+    const from = req.user;
+    const now = new Date().toISOString();
+    const challenge = {
+      id: crypto.randomUUID(),
+      slug: String(game.slug).toLowerCase(),
+      game_title: game.title || game.name || game.slug,
+      status: 'pending',
+      from_user_id: from.id,
+      from_username: from.username || '',
+      from_display: from.name || from.full_name || from.username || '',
+      from_avatar: from.avatar || null,
+      to_user_id: target.id,
+      to_username: target.username || '',
+      to_display: target.name || target.full_name || target.username || '',
+      to_avatar: target.avatar || null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const col = await mongo.getCollection('game_challenges');
+    if (col) await col.insertOne(challenge);
+    db.gameChallenges.push(challenge);
+
+    return res.status(201).json(serializeChallenge(challenge));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
 registerGamesRoutes(app, authMiddleware);
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
@@ -3413,6 +4017,7 @@ async function seedUsersIfEmpty() {
 
   await seedUsersIfEmpty();
   await seedCommunitiesIfEmpty();
+  await seedGamesHubIfEmpty();
   if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
     seedChessDataIfFilesExist();
   }
