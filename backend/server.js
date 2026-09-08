@@ -416,6 +416,11 @@ const db = {
   datingSwipes: [],
   datingMatches: [],
   datingMessages: [],
+  // Radio
+  radioStations: [],
+  radioFollows: [],
+  radioListeners: [],
+  radioTracks: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -4155,6 +4160,146 @@ app.post('/api/dating/matches/:id/messages', authMiddleware, writeLimit, async (
     if (c) await c.insertOne(message);
     db.datingMessages.push(message);
     res.status(201).json(serializeMatchMessage(message, req.user.id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- Radio — /api/radio ---------------- *
+ * Stations are identified by SLUG. Directory starts empty — no demo/mock data.
+ * Collections: radio_stations, radio_follows, radio_listeners, radio_tracks.
+ */
+async function findStationBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const c = await mongo.getCollection('radio_stations');
+  if (c) return c.findOne({ slug: s });
+  return db.radioStations.find((x) => String(x.slug).toLowerCase() === s) || null;
+}
+
+async function stationLiveListeners(stationId) {
+  const cutoff = Date.now() - 60_000;
+  const c = await mongo.getCollection('radio_listeners');
+  if (c) {
+    const rows = await c.find({ station_id: stationId }).toArray();
+    return rows.filter((r) => new Date(r.heard_at).getTime() > cutoff).length;
+  }
+  return db.radioListeners.filter((r) => r.station_id === stationId && new Date(r.heard_at).getTime() > cutoff).length;
+}
+
+async function viewerFollowsStation(stationId, viewerId) {
+  if (!viewerId) return false;
+  const c = await mongo.getCollection('radio_follows');
+  if (c) return !!(await c.findOne({ station_id: stationId, user_id: viewerId }));
+  return db.radioFollows.some((f) => f.station_id === stationId && f.user_id === viewerId);
+}
+
+async function stationCurrentTrack(stationId) {
+  const c = await mongo.getCollection('radio_tracks');
+  const rows = c
+    ? await c.find({ station_id: stationId }).sort({ position: 1 }).limit(1).toArray()
+    : db.radioTracks.filter((t) => t.station_id === stationId).sort((a, b) => Number(a.position || 0) - Number(b.position || 0)).slice(0, 1);
+  const t = rows[0];
+  if (!t) return undefined;
+  const track = {
+    id: String(t.id),
+    title: t.title,
+    artist: t.artist,
+    durationSeconds: Number(t.duration_seconds || 0),
+    audioUrl: t.audio_url,
+  };
+  if (t.artwork_url) track.artworkUrl = t.artwork_url;
+  return track;
+}
+
+async function serializeStation(station, viewerId, withTrack) {
+  const [liveListeners, following, host] = await Promise.all([
+    stationLiveListeners(station.id),
+    viewerFollowsStation(station.id, viewerId),
+    station.host_user_id ? findUserDocById(station.host_user_id) : Promise.resolve(null),
+  ]);
+  const out = {
+    id: String(station.id),
+    slug: station.slug,
+    name: station.name,
+    description: station.description || '',
+    genre: station.genre || 'General',
+    coverUrl: station.cover_url || '',
+    listeners: Number(liveListeners),
+    isLive: !!station.is_live,
+    following,
+  };
+  if (station.stream_url) out.streamUrl = station.stream_url;
+  if (host) out.host = kliqUserSummary(host);
+  if (withTrack) {
+    const track = await stationCurrentTrack(station.id);
+    if (track) out.currentTrack = track;
+  }
+  return out;
+}
+
+/** GET station directory. Query: genre. */
+app.get('/api/radio/stations', authMiddleware, async (req, res) => {
+  try {
+    const genre = String(req.query.genre || '').trim();
+    const c = await mongo.getCollection('radio_stations');
+    let rows = c ? await c.find({}).toArray() : [...db.radioStations];
+    if (genre && genre.toLowerCase() !== 'all')
+      rows = rows.filter((s) => String(s.genre || '').toLowerCase() === genre.toLowerCase());
+    const out = [];
+    for (const s of rows) out.push(await serializeStation(s, req.user.id, false));
+    out.sort((a, b) => Number(b.isLive) - Number(a.isLive) || b.listeners - a.listeners || a.name.localeCompare(b.name));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET a single station + current track. */
+app.get('/api/radio/stations/:slug', authMiddleware, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    res.json(await serializeStation(station, req.user.id, true));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST toggle following a station. */
+app.post('/api/radio/stations/:slug/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    const c = await mongo.getCollection('radio_follows');
+    if (c) {
+      const existing = await c.findOne({ station_id: station.id, user_id: req.user.id });
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ station_id: station.id, user_id: req.user.id, created_at: new Date().toISOString() });
+    } else {
+      const idx = db.radioFollows.findIndex((f) => f.station_id === station.id && f.user_id === req.user.id);
+      if (idx !== -1) db.radioFollows.splice(idx, 1);
+      else db.radioFollows.push({ station_id: station.id, user_id: req.user.id, created_at: new Date().toISOString() });
+    }
+    res.json(await serializeStation(station, req.user.id, false));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST listener heartbeat (call ~every 30s while playing). Returns live listener count. */
+app.post('/api/radio/stations/:slug/listen', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    const heard = { station_id: station.id, user_id: req.user.id, heard_at: new Date().toISOString() };
+    const c = await mongo.getCollection('radio_listeners');
+    if (c) await c.updateOne({ station_id: station.id, user_id: req.user.id }, { $set: heard }, { upsert: true });
+    else {
+      const existing = db.radioListeners.find((r) => r.station_id === station.id && r.user_id === req.user.id);
+      if (existing) existing.heard_at = heard.heard_at;
+      else db.radioListeners.push(heard);
+    }
+    res.json({ listeners: await stationLiveListeners(station.id) });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
