@@ -404,6 +404,27 @@ const db = {
   adCampaigns: [],
   jobTemplates: [],
   jobPostingDrafts: [],
+  // KliqTube (long-form video)
+  videos: [],
+  videoLikes: [],
+  videoComments: [],
+  videoViews: [],
+  channelSubs: [],
+  // Dating
+  datingProfiles: [],
+  datingPrefs: [],
+  datingSwipes: [],
+  datingMatches: [],
+  datingMessages: [],
+  // Radio
+  radioStations: [],
+  radioFollows: [],
+  radioListeners: [],
+  radioTracks: [],
+  // Games hub (catalog is real product config; scores/challenges are real records)
+  gameCatalog: [],
+  gameScores: [],
+  gameChallenges: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -3054,31 +3075,348 @@ app.post('/api/creator/payouts', authMiddleware, writeLimit, async (req, res) =>
   }
 });
 
-/** ---- KliqTube: real video platform (metadata in Mongo, media on Mux) ----
- * Browse / watch / like / comment / subscribe run on real records now. Uploads go
- * browser -> Mux directly; the Mux webhook flips a video to "ready". The Mux calls
- * are gated behind MUX_TOKEN_ID / MUX_TOKEN_SECRET (+ MUX_WEBHOOK_SIGNING_SECRET),
- * so nothing is faked — uploads are unavailable until those keys are set.
+/** ---- KliqTube Mux webhook (media host callback) ----
+ * Flips a video to "ready" and stores the HLS/MP4/poster URLs + duration once
+ * Mux finishes transcoding. Matched by passthrough (video id) or upload_id.
+ * The KliqTube routes + Mux helpers live in the PHASE 1 block below.
+ * NOTE: before enabling Mux in production, harden with raw-body signature
+ * verification using MUX_WEBHOOK_SECRET (mirror the /api/gifts/stripe-webhook
+ * express.raw pattern registered before express.json).
+ */
+app.post('/api/videos/mux/webhook', async (req, res) => {
+  try {
+    const evt = req.body || {};
+    const data = evt.data || {};
+    const findByUploadId = async (uploadId) => {
+      if (!uploadId) return null;
+      const c = await mongo.getCollection('videos');
+      if (c) return c.findOne({ upload_id: uploadId });
+      return db.videos.find((v) => v.upload_id === uploadId) || null;
+    };
+    if (evt.type === 'video.asset.ready') {
+      const playbackId = Array.isArray(data.playback_ids) && data.playback_ids[0] ? data.playback_ids[0].id : null;
+      let video = data.passthrough ? await findVideoById(data.passthrough) : null;
+      if (!video) video = await findByUploadId(data.upload_id);
+      if (video) {
+        await updateVideo(video.id, {
+          status: 'ready',
+          asset_id: data.id || null,
+          hls_url: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : null,
+          mp4_url:
+            playbackId && data.mp4_support === 'standard'
+              ? `https://stream.mux.com/${playbackId}/high.mp4`
+              : null,
+          poster_url: playbackId ? `https://image.mux.com/${playbackId}/thumbnail.jpg?width=1080` : null,
+          duration_seconds: Math.round(Number(data.duration || 0)),
+        });
+      }
+    } else if (evt.type === 'video.asset.errored' || evt.type === 'video.upload.errored') {
+      const video = await findByUploadId(data.upload_id || data.id);
+      if (video) await updateVideo(video.id, { status: 'failed' });
+    }
+    res.json({ received: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* =====================================================================
+ * PHASE 1 — KliqApp feature ports (Mongo-backed, in-memory fallback).
+ * Routes match src/kliqapp/api.ts EXACTLY and return the shapes in
+ * src/kliqapp/types.ts. Registered BEFORE the /api/:entity wildcards and
+ * before registerGamesRoutes (chess) so they win the match.
+ * ===================================================================== */
+
+/** Serialize any user doc into the KliqUser shape the UI expects. */
+function kliqUserSummary(u) {
+  if (!u) return null;
+  const displayName = u.displayName || u.name || u.full_name || u.username || '';
+  const avatarUrl = u.avatar || u.avatarUrl || undefined;
+  const out = {
+    id: u.id != null ? String(u.id) : '',
+    username: u.username || '',
+    displayName,
+    verified: !!u.verified,
+  };
+  if (avatarUrl) out.avatarUrl = avatarUrl;
+  return out;
+}
+
+/** Coerce any stored timestamp to an ISO string. */
+function toIsoString(v) {
+  if (!v) return new Date().toISOString();
+  try {
+    return new Date(v).toISOString();
+  } catch {
+    return new Date().toISOString();
+  }
+}
+
+/* ---------------- Monetization / Earn — /api/monetization ---------------- *
+ * Reuses the same collections as the existing /api/creator/* routes
+ * (tips, subscription_tiers, subscriptions, payouts) and the balance helpers
+ * defined above (computeBalanceCents, sumTipsToUser, sumActiveSubRevenue,
+ * listActiveSubsForCreator, listTiersByCreator, getTierById). Amounts in cents.
+ * [PAYMENT PROVIDER HOOK] markers denote where Stripe would charge/transfer.
+ */
+
+/** GET current user's earnings summary (KliqEarnings). */
+app.get('/api/monetization/earnings', authMiddleware, async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const [tipsCents, subsCents, rawBalance] = await Promise.all([
+      sumTipsToUser(uid),
+      sumActiveSubRevenue(uid),
+      computeBalanceCents(uid),
+    ]);
+    const salesCents = 0; // No shop-sales store yet; keep the field for the UI.
+    const balanceCents = Math.max(0, rawBalance);
+
+    // This-month vs last-month tip revenue (drives monthCents + monthChangePct).
+    const tipsC = await mongo.getCollection('tips');
+    const tipRows = tipsC
+      ? await tipsC.find({ to_user: uid }).toArray()
+      : db.tips.filter((t) => t.to_user === uid);
+    const now = new Date();
+    const startThis = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
+    const startLast = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1);
+    let thisMonth = 0;
+    let lastMonth = 0;
+    for (const t of tipRows) {
+      const ts = new Date(t.created_at).getTime();
+      const amt = Number(t.amount_cents || 0);
+      if (ts >= startThis) thisMonth += amt;
+      else if (ts >= startLast) lastMonth += amt;
+    }
+    const monthChangePct =
+      lastMonth === 0 ? (thisMonth > 0 ? 100 : 0) : Math.round(((thisMonth - lastMonth) / lastMonth) * 100);
+    const payoutDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toISOString();
+
+    // Supporters: combine tippers + active subscribers, grouped by user.
+    const supportersMap = new Map();
+    for (const t of tipRows) {
+      const key = String(t.from_user);
+      const cur = supportersMap.get(key) || { userId: key, totalCents: 0, since: t.created_at, tierName: 'Tipper' };
+      cur.totalCents += Number(t.amount_cents || 0);
+      if (String(t.created_at) < String(cur.since)) cur.since = t.created_at;
+      supportersMap.set(key, cur);
+    }
+    const activeSubs = await listActiveSubsForCreator(uid);
+    for (const { sub, tier } of activeSubs) {
+      const key = String(sub.supporter_id);
+      const cur =
+        supportersMap.get(key) ||
+        { userId: key, totalCents: 0, since: sub.created_at, tierName: tier?.name || 'Supporter' };
+      cur.totalCents += Number(tier?.price_cents || 0);
+      cur.tierName = tier?.name || cur.tierName;
+      if (String(sub.created_at) < String(cur.since)) cur.since = sub.created_at;
+      supportersMap.set(key, cur);
+    }
+    const topSupporters = [...supportersMap.values()].sort((a, b) => b.totalCents - a.totalCents).slice(0, 10);
+    const supporters = [];
+    for (const s of topSupporters) {
+      const u = await findUserDocById(s.userId);
+      supporters.push({
+        user: kliqUserSummary(u) || { id: String(s.userId), username: '', displayName: '', verified: false },
+        totalCents: s.totalCents,
+        since: toIsoString(s.since),
+        tierName: s.tierName,
+      });
+    }
+
+    const pc = await mongo.getCollection('payouts');
+    const payoutRows = pc
+      ? await pc.find({ creator_id: uid }).sort({ created_at: -1 }).limit(12).toArray()
+      : db.payouts
+          .filter((p) => p.creator_id === uid)
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 12);
+    const payouts = payoutRows.map((p) => ({
+      id: String(p.id),
+      label: p.label || `Payout ${String(toIsoString(p.created_at)).slice(0, 10)}`,
+      amountCents: Number(p.amount_cents || 0),
+      date: toIsoString(p.created_at),
+      status: p.status === 'paid' ? 'paid' : 'pending',
+    }));
+
+    res.json({
+      balanceCents,
+      monthCents: thisMonth,
+      monthChangePct,
+      tipsCents,
+      subsCents,
+      salesCents,
+      payoutDate,
+      supporters,
+      payouts,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** Serialize a tier doc into the KliqTier shape (per-viewer subscribed flag). */
+async function serializeKliqTier(tier, viewerId) {
+  const subsCol = await mongo.getCollection('subscriptions');
+  let subscribers;
+  let subscribed;
+  if (subsCol) {
+    subscribers = await subsCol.countDocuments({ tier_id: tier.id, active: true });
+    subscribed = viewerId
+      ? !!(await subsCol.findOne({ tier_id: tier.id, supporter_id: viewerId, active: true }))
+      : false;
+  } else {
+    subscribers = db.subscriptions.filter((s) => String(s.tier_id) === String(tier.id) && s.active).length;
+    subscribed = viewerId
+      ? db.subscriptions.some((s) => String(s.tier_id) === String(tier.id) && s.supporter_id === viewerId && s.active)
+      : false;
+  }
+  return {
+    id: String(tier.id),
+    name: tier.name,
+    priceCents: Number(tier.price_cents || 0),
+    perks: Array.isArray(tier.perks) ? tier.perks : [],
+    subscribers: Number(subscribers),
+    popular: !!tier.popular,
+    subscribed,
+  };
+}
+
+/** GET membership tiers for a creator (defaults to the current user). */
+app.get('/api/monetization/tiers', authMiddleware, async (req, res) => {
+  try {
+    let creatorId = req.user.id;
+    const username = String(req.query.username || '').trim();
+    if (username) {
+      const creator = await findUserDocByUsername(username);
+      if (!creator) return res.status(404).json({ error: 'Creator not found' });
+      creatorId = creator.id;
+    }
+    const tiers = await listTiersByCreator(creatorId);
+    const out = [];
+    for (const t of tiers) out.push(await serializeKliqTier(t, req.user.id));
+    out.sort((a, b) => a.priceCents - b.priceCents);
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST toggle subscription to a tier. Returns the updated KliqTier. */
+app.post('/api/monetization/tiers/:id/subscribe', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const tierId = String(req.params.id);
+    const tier = await getTierById(tierId);
+    if (!tier) return res.status(404).json({ error: 'Tier not found' });
+    const supporterId = req.user.id;
+    // [PAYMENT PROVIDER HOOK] Charge the supporter via Stripe before activating a paid tier.
+    const c = await mongo.getCollection('subscriptions');
+    if (c) {
+      const existing = await c.findOne({ tier_id: tierId, supporter_id: supporterId });
+      if (existing) {
+        await c.updateOne({ _id: existing._id }, { $set: { active: !existing.active } });
+      } else {
+        await c.insertOne({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } else {
+      const existing = db.subscriptions.find(
+        (s) => String(s.tier_id) === tierId && s.supporter_id === supporterId,
+      );
+      if (existing) existing.active = !existing.active;
+      else
+        db.subscriptions.push({
+          id: crypto.randomUUID(),
+          tier_id: tierId,
+          supporter_id: supporterId,
+          active: true,
+          created_at: new Date().toISOString(),
+        });
+    }
+    res.json(await serializeKliqTier(tier, supporterId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST send a tip to a creator by username. Body: { username, amountCents, note? }. */
+app.post('/api/monetization/tip', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { username, amountCents, note } = req.body || {};
+    const amount = Number(amountCents);
+    if (!username || !Number.isInteger(amount) || amount <= 0 || amount > 100000) {
+      return res.status(400).json({ error: 'Invalid tip' });
+    }
+    const creator = await findUserDocByUsername(String(username));
+    if (!creator) return res.status(404).json({ error: 'Creator not found' });
+    // [PAYMENT PROVIDER HOOK] Charge the supporter via Stripe before recording the tip.
+    const tip = {
+      id: crypto.randomUUID(),
+      from_user: req.user.id,
+      to_user: creator.id,
+      amount_cents: amount,
+      message: note ? String(note).slice(0, 280) : null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('tips');
+    if (c) await c.insertOne(tip);
+    db.tips.push(tip);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST request a payout of the full available balance. */
+app.post('/api/monetization/payout', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const uid = req.user.id;
+    const amountCents = await computeBalanceCents(uid);
+    if (amountCents <= 0) return res.status(400).json({ error: 'No balance available' });
+    // [PAYMENT PROVIDER HOOK] Initiate a real payout via Stripe Connect here.
+    const payout = {
+      id: crypto.randomUUID(),
+      creator_id: uid,
+      amount_cents: amountCents,
+      label: `Payout ${new Date().toISOString().slice(0, 10)}`,
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('payouts');
+    if (c) await c.insertOne(payout);
+    db.payouts.push(payout);
+    res.json({ ok: true, amountCents });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- KliqTube — /api/videos, /api/channels ---------------- *
+ * Metadata lives in Mongo (videos/video_likes/video_comments/video_views/
+ * channel_subs); media + transcoding go to Mux. Mux is gated behind
+ * MUX_TOKEN_ID / MUX_TOKEN_SECRET: when unset, POST /api/videos/upload-url
+ * still creates the row but returns an empty uploadUrl (uploads can't reach a
+ * host until Mux is configured), and finalize marks the row ready in dev.
  */
 const MUX_TOKEN_ID = process.env.MUX_TOKEN_ID;
 const MUX_TOKEN_SECRET = process.env.MUX_TOKEN_SECRET;
-const MUX_WEBHOOK_SECRET = process.env.MUX_WEBHOOK_SIGNING_SECRET;
+const MUX_WEBHOOK_SECRET = process.env.MUX_WEBHOOK_SIGNING_SECRET || process.env.MUX_WEBHOOK_SECRET;
 const muxConfigured = () => Boolean(MUX_TOKEN_ID && MUX_TOKEN_SECRET);
 
-/** Create a Mux direct-upload (browser uploads the file straight to Mux). */
-async function createMuxDirectUpload(reqOrigin) {
+async function muxRequest(pathname, options = {}) {
   const auth = Buffer.from(`${MUX_TOKEN_ID}:${MUX_TOKEN_SECRET}`).toString('base64');
-  const res = await fetch('https://api.mux.com/video/v1/uploads', {
-    method: 'POST',
-    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      cors_origin: reqOrigin || '*',
-      new_asset_settings: { playback_policy: ['public'], encoding_tier: 'baseline' },
-    }),
+  const resp = await fetch(`https://api.mux.com${pathname}`, {
+    ...options,
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', ...(options.headers || {}) },
   });
-  if (!res.ok) throw new Error(`Mux upload create failed: ${res.status}`);
-  const json = await res.json();
-  return { uploadId: json.data.id, uploadUrl: json.data.url };
+  const body = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(`Mux ${resp.status}: ${JSON.stringify(body)}`);
+  return body.data;
 }
 
 async function findVideoById(id) {
@@ -3099,8 +3437,8 @@ async function videoEngagement(videoId, viewerId) {
     mongo.getCollection('video_likes'),
     mongo.getCollection('video_comments'),
   ]);
-  let likesCount = 0;
-  let commentsCount = 0;
+  let likesCount;
+  let commentsCount;
   let likedByMe = false;
   if (likesCol) {
     likesCount = await likesCol.countDocuments({ video_id: videoId });
@@ -3111,320 +3449,1100 @@ async function videoEngagement(videoId, viewerId) {
   }
   if (commentsCol) commentsCount = await commentsCol.countDocuments({ video_id: videoId });
   else commentsCount = db.videoComments.filter((c) => c.video_id === videoId).length;
-  return { likesCount, commentsCount, likedByMe };
-}
-
-async function channelSubscriberCount(username) {
-  const c = await mongo.getCollection('channel_subs');
-  if (c) return c.countDocuments({ channel: username });
-  return db.channelSubs.filter((s) => s.channel === username).length;
-}
-
-async function viewerSubscribed(username, viewerId) {
-  if (!viewerId) return false;
-  const c = await mongo.getCollection('channel_subs');
-  if (c) return !!(await c.findOne({ channel: username, user_id: viewerId }));
-  return db.channelSubs.some((s) => s.channel === username && s.user_id === viewerId);
+  return { likesCount: Number(likesCount || 0), commentsCount: Number(commentsCount || 0), likedByMe };
 }
 
 async function serializeVideo(v, viewerId) {
   const eng = await videoEngagement(String(v.id), viewerId);
-  const playbackId = v.playback_id || null;
-  const channelUser = v.owner_username || '';
-  return {
+  const out = {
     id: String(v.id),
+    author: v.author || kliqUserSummary({ id: v.author_id, username: v.author_username }),
     title: v.title || '',
     description: v.description || '',
-    status: v.status || 'uploading',
-    playbackId,
-    hlsUrl: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : null,
-    thumbnailUrl: playbackId
-      ? `https://image.mux.com/${playbackId}/thumbnail.jpg?width=640&height=360&fit_mode=smartcrop`
-      : v.thumbnail_url || null,
-    durationSec: Number(v.duration || 0),
-    views: Number(v.views || 0),
-    createdAt: v.created_at,
-    channel: {
-      username: channelUser,
-      displayName: v.owner_name || channelUser,
-      avatarUrl: v.owner_avatar || undefined,
-      subscriberCount: await channelSubscriberCount(channelUser),
-      subscribed: await viewerSubscribed(channelUser, viewerId),
-    },
+    durationSeconds: Number(v.duration_seconds || 0),
+    viewsCount: Number(v.views_count || 0),
     likesCount: eng.likesCount,
     commentsCount: eng.commentsCount,
+    createdAt: toIsoString(v.created_at),
     likedByMe: eng.likedByMe,
+    status: v.status || 'processing',
+    visibility: v.visibility || 'public',
   };
+  if (v.hls_url) out.hlsUrl = v.hls_url;
+  if (v.mp4_url) out.mp4Url = v.mp4_url;
+  if (v.poster_url) out.posterUrl = v.poster_url;
+  return out;
 }
 
-/** Browse ready videos (newest first). */
+/** GET video catalogue. Query: q (search), channel (username). */
 app.get('/api/videos', optionalAuthMiddleware, async (req, res) => {
   try {
-    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 24));
     const viewerId = req.userId || null;
+    const search = String(req.query.q || '').trim().toLowerCase();
+    const channel = String(req.query.channel || '').trim().toLowerCase();
     const c = await mongo.getCollection('videos');
-    const rows = c
-      ? await c.find({ status: 'ready' }).sort({ created_at: -1 }).limit(limit).toArray()
-      : db.videos
-          .filter((v) => v.status === 'ready')
-          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-          .slice(0, limit);
-    const out = await Promise.all(rows.map((v) => serializeVideo(v, viewerId)));
+    let rows = c ? await c.find({}).sort({ created_at: -1 }).limit(200).toArray() : [...db.videos];
+    if (!c) rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    rows = rows.filter((v) => {
+      if (channel) {
+        const un = String(v.author?.username || v.author_username || '').toLowerCase();
+        if (un !== channel) return false;
+        if ((v.visibility || 'public') === 'private') return false;
+      } else if ((v.status || 'processing') !== 'ready' || (v.visibility || 'public') !== 'public') {
+        return false;
+      }
+      if (search) {
+        const hay = `${v.title || ''} ${v.description || ''}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+    const out = [];
+    for (const v of rows.slice(0, 60)) out.push(await serializeVideo(v, viewerId));
     res.json(out);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Create a video + a Mux direct-upload URL (gated behind Mux keys). */
-app.post('/api/videos', authMiddleware, writeLimit, async (req, res) => {
+/** GET a single video. */
+app.get('/api/videos/:id', optionalAuthMiddleware, async (req, res) => {
   try {
-    const title = String(req.body?.title || '').trim();
-    if (!title) return res.status(400).json({ error: 'title required' });
+    const video = await findVideoById(req.params.id);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    const viewerId = req.userId || null;
+    const authorId = String(video.author?.id || video.author_id || '');
+    if ((video.visibility || 'public') === 'private' && authorId !== String(viewerId || ''))
+      return res.status(403).json({ error: 'Private video' });
+    res.json(await serializeVideo(video, viewerId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST step 1 of upload — create the row + a signed direct-upload URL (Mux). */
+app.post('/api/videos/upload-url', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const description = String(req.body?.description || '').slice(0, 5000);
+    const visibility = ['public', 'unlisted', 'private'].includes(req.body?.visibility)
+      ? req.body.visibility
+      : 'public';
+    if (!title) return res.status(400).json({ error: 'Title is required' });
+
     const video = {
       id: crypto.randomUUID(),
-      owner_id: req.user.id,
-      owner_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
-      owner_name: req.user.name || req.user.full_name || req.user.username,
-      owner_avatar: req.user.avatar || null,
-      title: title.slice(0, 140),
-      description: String(req.body?.description || '').slice(0, 5000),
-      status: 'uploading',
-      mux_upload_id: null,
-      mux_asset_id: null,
-      playback_id: null,
-      duration: 0,
-      views: 0,
+      author: kliqUserSummary(req.user),
+      author_id: req.user.id,
+      author_username: req.user.username || '',
+      title,
+      description,
+      visibility,
+      status: 'processing',
+      upload_id: null,
+      asset_id: null,
+      hls_url: null,
+      mp4_url: null,
+      poster_url: null,
+      duration_seconds: 0,
+      views_count: 0,
       created_at: new Date().toISOString(),
     };
 
-    let uploadUrl = null;
+    let uploadUrl = '';
+    let uploadId = '';
     if (muxConfigured()) {
       try {
-        const origin = req.headers.origin || '*';
-        const { uploadId, uploadUrl: url } = await createMuxDirectUpload(origin);
-        video.mux_upload_id = uploadId;
-        uploadUrl = url;
+        const upload = await muxRequest('/video/v1/uploads', {
+          method: 'POST',
+          body: JSON.stringify({
+            cors_origin: req.headers.origin || process.env.APP_ORIGIN || '*',
+            new_asset_settings: {
+              playback_policy: [visibility === 'private' ? 'signed' : 'public'],
+              mp4_support: 'standard',
+              passthrough: String(video.id),
+            },
+          }),
+        });
+        uploadId = upload.id;
+        uploadUrl = upload.url;
+        video.upload_id = upload.id;
       } catch (muxErr) {
         return res.status(502).json({ error: `Video host error: ${muxErr.message}` });
       }
-    } else {
-      // Mux not configured: record a local upload id so the webhook flow is still wired.
-      video.mux_upload_id = `local-${crypto.randomUUID()}`;
     }
+    // Mux unset: uploadUrl stays '' — the row exists so the two-step flow is wired,
+    // but the browser has no host to PUT to until MUX_TOKEN_ID/SECRET are set.
 
     const c = await mongo.getCollection('videos');
     if (c) await c.insertOne(video);
     db.videos.push(video);
 
-    res.status(201).json({
-      video: await serializeVideo(video, req.user.id),
-      uploadId: video.mux_upload_id,
-      uploadUrl,
-      muxConfigured: muxConfigured(),
-    });
+    res.json({ videoId: String(video.id), uploadId, uploadUrl });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Watch a single video (increments view count). */
-app.get('/api/videos/:id', optionalAuthMiddleware, async (req, res) => {
+/** POST step 2 of upload — finalize after the browser finished uploading. */
+app.post('/api/videos/:id/finalize', authMiddleware, writeLimit, async (req, res) => {
   try {
     const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
-    const newViews = Number(video.views || 0) + 1;
-    await updateVideo(video.id, { views: newViews });
-    video.views = newViews;
-    res.json(await serializeVideo(video, req.userId || null));
+    const authorId = String(video.author?.id || video.author_id || '');
+    if (authorId !== String(req.user.id)) return res.status(403).json({ error: 'Not your video' });
+
+    if (muxConfigured() && video.upload_id) {
+      // Poll once; the Mux webhook flips status to "ready" when transcoding completes.
+      const upload = await muxRequest(`/video/v1/uploads/${video.upload_id}`).catch(() => null);
+      if (upload && upload.asset_id) await updateVideo(video.id, { asset_id: upload.asset_id });
+    } else if (!muxConfigured() && video.status === 'processing') {
+      // Dev fallback: with no host/webhook, mark the row ready so the flow completes.
+      await updateVideo(video.id, { status: 'ready' });
+    }
+
+    const fresh = await findVideoById(req.params.id);
+    res.json(await serializeVideo(fresh, req.user.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Toggle like on a video. */
+/** POST toggle a like on a video. Returns the updated KliqVideo. */
 app.post('/api/videos/:id/like', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const videoId = String(req.params.id);
-    const video = await findVideoById(videoId);
+    const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
+    const videoId = String(video.id);
     const userId = req.user.id;
     const c = await mongo.getCollection('video_likes');
-    let liked;
     if (c) {
       const existing = await c.findOne({ video_id: videoId, user_id: userId });
-      if (existing) {
-        await c.deleteOne({ _id: existing._id });
-        liked = false;
-      } else {
-        await c.insertOne({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
-        liked = true;
-      }
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
     } else {
       const idx = db.videoLikes.findIndex((l) => l.video_id === videoId && l.user_id === userId);
-      if (idx !== -1) {
-        db.videoLikes.splice(idx, 1);
-        liked = false;
-      } else {
-        db.videoLikes.push({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
-        liked = true;
-      }
+      if (idx !== -1) db.videoLikes.splice(idx, 1);
+      else db.videoLikes.push({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
     }
-    const eng = await videoEngagement(videoId, userId);
-    res.json({ liked, likedByMe: liked, likesCount: eng.likesCount });
+    res.json(await serializeVideo(video, userId));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** List comments for a video. */
-app.get('/api/videos/:id/comments', async (req, res) => {
+/** POST record a unique view (per user, or per ip+ua for guests). */
+app.post('/api/videos/:id/view', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const video = await findVideoById(req.params.id);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    const videoId = String(video.id);
+    const viewerKey = req.userId
+      ? `u:${req.userId}`
+      : crypto.createHash('sha256').update(`${req.ip}|${req.headers['user-agent'] || ''}`).digest('hex');
+    const c = await mongo.getCollection('video_views');
+    let counted = false;
+    if (c) {
+      const existing = await c.findOne({ video_id: videoId, viewer_key: viewerKey });
+      if (!existing) {
+        await c.insertOne({
+          video_id: videoId,
+          user_id: req.userId || null,
+          viewer_key: viewerKey,
+          created_at: new Date().toISOString(),
+        });
+        counted = true;
+      }
+    } else {
+      const existing = db.videoViews.find((v) => v.video_id === videoId && v.viewer_key === viewerKey);
+      if (!existing) {
+        db.videoViews.push({ video_id: videoId, user_id: req.userId || null, viewer_key: viewerKey, created_at: new Date().toISOString() });
+        counted = true;
+      }
+    }
+    if (counted) await updateVideo(videoId, { views_count: Number(video.views_count || 0) + 1 });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function serializeVideoComment(row) {
+  return {
+    id: String(row.id),
+    videoId: String(row.video_id),
+    author: row.author || kliqUserSummary({ id: row.author_id, username: row.author_username }),
+    text: row.text,
+    createdAt: toIsoString(row.created_at),
+    likesCount: Number(row.likes_count || 0),
+  };
+}
+
+/** GET comments for a video (newest first). */
+app.get('/api/videos/:id/comments', optionalAuthMiddleware, async (req, res) => {
   try {
     const videoId = String(req.params.id);
     const c = await mongo.getCollection('video_comments');
     const rows = c
-      ? await c.find({ video_id: videoId }).sort({ created_at: 1 }).limit(200).toArray()
+      ? await c.find({ video_id: videoId }).sort({ created_at: -1 }).limit(200).toArray()
       : db.videoComments
           .filter((x) => x.video_id === videoId)
-          .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-    res.json(
-      rows.map((x) => ({
-        id: String(x.id),
-        videoId: x.video_id,
-        text: x.text,
-        author: {
-          id: x.author_id != null ? String(x.author_id) : '',
-          username: x.author_username || '',
-          displayName: x.author_name || x.author_username || '',
-          avatarUrl: x.author_avatar || undefined,
-        },
-        createdAt: x.created_at,
-      })),
-    );
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 200);
+    res.json(rows.map(serializeVideoComment));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Add a comment to a video. */
+/** POST add a comment to a video. */
 app.post('/api/videos/:id/comments', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const videoId = String(req.params.id);
-    const text = String(req.body?.text || '').trim();
-    if (!text) return res.status(400).json({ error: 'text required' });
-    const video = await findVideoById(videoId);
+    const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
+    const text = String(req.body?.text || '').trim().slice(0, 2000);
+    if (!text) return res.status(400).json({ error: 'Comment is empty' });
     const comment = {
       id: crypto.randomUUID(),
-      video_id: videoId,
-      text: text.slice(0, 2000),
+      video_id: String(video.id),
+      author: kliqUserSummary(req.user),
       author_id: req.user.id,
-      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
-      author_name: req.user.name || req.user.full_name || req.user.username,
-      author_avatar: req.user.avatar || null,
+      author_username: req.user.username || '',
+      text,
+      likes_count: 0,
       created_at: new Date().toISOString(),
     };
     const c = await mongo.getCollection('video_comments');
     if (c) await c.insertOne(comment);
     db.videoComments.push(comment);
-    res.status(201).json({
-      id: comment.id,
-      videoId,
-      text: comment.text,
-      author: {
-        id: String(comment.author_id),
-        username: comment.author_username,
-        displayName: comment.author_name,
-        avatarUrl: comment.author_avatar || undefined,
-      },
-      createdAt: comment.created_at,
-    });
+    res.status(201).json(serializeVideoComment(comment));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Channel info + its ready videos. */
+async function channelSubscriberCount(channelId) {
+  const c = await mongo.getCollection('channel_subs');
+  if (c) return c.countDocuments({ channel_id: channelId });
+  return db.channelSubs.filter((s) => s.channel_id === channelId).length;
+}
+
+async function viewerSubscribedToChannel(channelId, viewerId) {
+  if (!viewerId) return false;
+  const c = await mongo.getCollection('channel_subs');
+  if (c) return !!(await c.findOne({ channel_id: channelId, subscriber_id: viewerId }));
+  return db.channelSubs.some((s) => s.channel_id === channelId && s.subscriber_id === viewerId);
+}
+
+async function countPublicVideos(channelId) {
+  const c = await mongo.getCollection('videos');
+  if (c) return c.countDocuments({ author_id: channelId, visibility: 'public' });
+  return db.videos.filter((v) => String(v.author?.id || v.author_id) === String(channelId) && (v.visibility || 'public') === 'public').length;
+}
+
+async function sumChannelViews(channelId) {
+  const c = await mongo.getCollection('videos');
+  const rows = c
+    ? await c.find({ author_id: channelId }).toArray()
+    : db.videos.filter((v) => String(v.author?.id || v.author_id) === String(channelId));
+  return rows.reduce((s, v) => s + Number(v.views_count || 0), 0);
+}
+
+async function channelPayload(username, viewerId) {
+  const user = await findUserDocByUsername(username);
+  if (!user) return null;
+  const summary = kliqUserSummary(user);
+  const [subscribersCount, videosCount, totalViews, subscribed] = await Promise.all([
+    channelSubscriberCount(user.id),
+    countPublicVideos(user.id),
+    sumChannelViews(user.id),
+    viewerSubscribedToChannel(user.id, viewerId),
+  ]);
+  return {
+    ...summary,
+    bio: user.bio || undefined,
+    subscribersCount: Number(subscribersCount),
+    videosCount: Number(videosCount),
+    totalViews: Number(totalViews),
+    subscribed,
+  };
+}
+
+/** GET a channel (KliqChannel) by username. */
 app.get('/api/channels/:username', optionalAuthMiddleware, async (req, res) => {
   try {
-    const username = String(req.params.username || '').replace(/^@/, '').toLowerCase();
-    const user = await findUserDocByUsername(username);
-    const c = await mongo.getCollection('videos');
-    const rows = c
-      ? await c.find({ owner_username: username, status: 'ready' }).sort({ created_at: -1 }).toArray()
-      : db.videos.filter((v) => String(v.owner_username).toLowerCase() === username && v.status === 'ready');
-    res.json({
-      username,
-      displayName: user?.name || user?.full_name || username,
-      avatarUrl: user?.avatar || undefined,
-      subscriberCount: await channelSubscriberCount(username),
-      subscribed: await viewerSubscribed(username, req.userId || null),
-      videos: await Promise.all(rows.map((v) => serializeVideo(v, req.userId || null))),
-    });
+    const payload = await channelPayload(req.params.username, req.userId || null);
+    if (!payload) return res.status(404).json({ error: 'Channel not found' });
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Toggle subscribe to a channel. */
+/** POST toggle a channel subscription. */
 app.post('/api/channels/:username/subscribe', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const username = String(req.params.username || '').replace(/^@/, '').toLowerCase();
-    const userId = req.user.id;
+    const channel = await findUserDocByUsername(req.params.username);
+    if (!channel) return res.status(404).json({ error: 'Channel not found' });
+    if (String(channel.id) === String(req.user.id))
+      return res.status(400).json({ error: "You can't subscribe to yourself" });
     const c = await mongo.getCollection('channel_subs');
-    let subscribed;
     if (c) {
-      const existing = await c.findOne({ channel: username, user_id: userId });
-      if (existing) {
-        await c.deleteOne({ _id: existing._id });
-        subscribed = false;
-      } else {
-        await c.insertOne({ channel: username, user_id: userId, created_at: new Date().toISOString() });
-        subscribed = true;
-      }
+      const existing = await c.findOne({ channel_id: channel.id, subscriber_id: req.user.id });
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ channel_id: channel.id, subscriber_id: req.user.id, created_at: new Date().toISOString() });
     } else {
-      const idx = db.channelSubs.findIndex((s) => s.channel === username && s.user_id === userId);
-      if (idx !== -1) {
-        db.channelSubs.splice(idx, 1);
-        subscribed = false;
-      } else {
-        db.channelSubs.push({ channel: username, user_id: userId, created_at: new Date().toISOString() });
-        subscribed = true;
-      }
+      const idx = db.channelSubs.findIndex((s) => s.channel_id === channel.id && s.subscriber_id === req.user.id);
+      if (idx !== -1) db.channelSubs.splice(idx, 1);
+      else db.channelSubs.push({ channel_id: channel.id, subscriber_id: req.user.id, created_at: new Date().toISOString() });
     }
-    res.json({ subscribed, subscriberCount: await channelSubscriberCount(username) });
+    res.json(await channelPayload(req.params.username, req.user.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Mux webhook — flips a video to "ready" once transcoding finishes.
- * NOTE: before enabling Mux in production, harden this with raw-body signature
- * verification using MUX_WEBHOOK_SIGNING_SECRET (mirror the /api/gifts/stripe-webhook
- * express.raw pattern registered before express.json). Left open here because Mux is
- * not yet configured; it only mutates a video that matches a known mux_upload_id. */
-app.post('/api/videos/mux/webhook', async (req, res) => {
+/* ---------------- Dating — /api/dating ---------------- *
+ * Collections: dating_profiles, dating_prefs, dating_swipes, dating_matches,
+ * dating_messages. No demo/mock user data — the deck is built from real
+ * profiles users create via PUT /api/dating/profile.
+ */
+const DEFAULT_DATING_PREFS = { minAge: 18, maxAge: 80, maxDistanceMiles: 50, showMe: 'everyone' };
+
+async function getDatingProfileDoc(userId) {
+  const c = await mongo.getCollection('dating_profiles');
+  if (c) return c.findOne({ user_id: userId });
+  return db.datingProfiles.find((p) => p.user_id === userId) || null;
+}
+
+async function getDatingPrefsDoc(userId) {
+  const c = await mongo.getCollection('dating_prefs');
+  if (c) return c.findOne({ user_id: userId });
+  return db.datingPrefs.find((p) => p.user_id === userId) || null;
+}
+
+function serializeDatingPrefs(doc) {
+  if (!doc) return { ...DEFAULT_DATING_PREFS };
+  return {
+    minAge: Number(doc.min_age ?? DEFAULT_DATING_PREFS.minAge),
+    maxAge: Number(doc.max_age ?? DEFAULT_DATING_PREFS.maxAge),
+    maxDistanceMiles: Number(doc.max_distance_miles ?? DEFAULT_DATING_PREFS.maxDistanceMiles),
+    showMe: ['everyone', 'women', 'men'].includes(doc.show_me) ? doc.show_me : 'everyone',
+  };
+}
+
+async function serializeDatingProfile(profile, myInterests) {
+  const user = await findUserDocById(profile.user_id);
+  const interests = Array.isArray(profile.interests) ? profile.interests : [];
+  let compatibilityPct;
+  if (Array.isArray(myInterests) && myInterests.length) {
+    const shared = interests.filter((i) => myInterests.includes(i)).length;
+    compatibilityPct = Math.round((100 * shared) / myInterests.length);
+  }
+  const out = {
+    user: kliqUserSummary(user) || { id: String(profile.user_id), username: '', displayName: '', verified: false },
+    age: Number(profile.age || 0),
+    location: profile.location || '',
+    bio: profile.bio || '',
+    photos: Array.isArray(profile.photos) ? profile.photos : [],
+    interests,
+    distanceMiles: Number(profile.distance_miles || 0),
+    lookingFor: profile.looking_for || 'Long-term',
+    verified: !!(user && user.verified),
+  };
+  if (compatibilityPct != null) out.compatibilityPct = compatibilityPct;
+  return out;
+}
+
+async function listAllDatingProfiles() {
+  const c = await mongo.getCollection('dating_profiles');
+  if (c) return c.find({ is_active: { $ne: false } }).toArray();
+  return db.datingProfiles.filter((p) => p.is_active !== false);
+}
+
+async function listMySwipeTargetIds(userId) {
+  const c = await mongo.getCollection('dating_swipes');
+  const rows = c ? await c.find({ swiper_id: userId }).toArray() : db.datingSwipes.filter((s) => s.swiper_id === userId);
+  return new Set(rows.map((r) => String(r.target_id)));
+}
+
+function matchPairKey(a, b) {
+  return String(a) < String(b) ? { low: String(a), high: String(b) } : { low: String(b), high: String(a) };
+}
+
+async function findMatchByPair(a, b) {
+  const { low, high } = matchPairKey(a, b);
+  const c = await mongo.getCollection('dating_matches');
+  if (c) return c.findOne({ user_low: low, user_high: high });
+  return db.datingMatches.find((m) => m.user_low === low && m.user_high === high) || null;
+}
+
+/** GET swipe deck (candidates filtered by prefs, excluding swiped/matched). */
+app.get('/api/dating/deck', authMiddleware, async (req, res) => {
   try {
-    const evt = req.body || {};
-    const data = evt.data || {};
-    if (evt.type === 'video.asset.ready') {
-      const uploadId = data.upload_id;
-      const playbackId = Array.isArray(data.playback_ids) && data.playback_ids[0] ? data.playback_ids[0].id : null;
-      const c = await mongo.getCollection('videos');
-      let video = null;
-      if (uploadId) {
-        video = c ? await c.findOne({ mux_upload_id: uploadId }) : db.videos.find((v) => v.mux_upload_id === uploadId);
-      }
-      if (video) {
-        await updateVideo(video.id, {
-          status: 'ready',
-          mux_asset_id: data.id || null,
-          playback_id: playbackId,
-          duration: Math.round(Number(data.duration || 0)),
-        });
+    const me = req.user.id;
+    const prefs = serializeDatingPrefs(await getDatingPrefsDoc(me));
+    const myProfile = await getDatingProfileDoc(me);
+    const myInterests = Array.isArray(myProfile?.interests) ? myProfile.interests : [];
+    const swiped = await listMySwipeTargetIds(me);
+    const all = await listAllDatingProfiles();
+    const candidates = [];
+    for (const p of all) {
+      if (String(p.user_id) === String(me)) continue;
+      if (swiped.has(String(p.user_id))) continue;
+      if (Number(p.age || 0) < prefs.minAge || Number(p.age || 0) > prefs.maxAge) continue;
+      if (await findMatchByPair(me, p.user_id)) continue;
+      candidates.push(await serializeDatingProfile(p, myInterests));
+    }
+    candidates.sort((a, b) => (b.compatibilityPct || 0) - (a.compatibilityPct || 0));
+    res.json(candidates.slice(0, 25));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET my dating profile, or null if not created yet. */
+app.get('/api/dating/profile', authMiddleware, async (req, res) => {
+  try {
+    const profile = await getDatingProfileDoc(req.user.id);
+    if (!profile) return res.json(null);
+    res.json(await serializeDatingProfile(profile, null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** PUT create/update my dating profile (+ optional prefs). */
+app.put('/api/dating/profile', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { age, location, bio, interests, lookingFor, prefs } = req.body || {};
+    if (!Number.isInteger(age) || age < 18) return res.status(400).json({ error: 'age must be 18+' });
+    if (!location || !bio) return res.status(400).json({ error: 'location and bio are required' });
+
+    const profileDoc = {
+      user_id: req.user.id,
+      age,
+      location: String(location).slice(0, 120),
+      bio: String(bio).slice(0, 300),
+      interests: Array.isArray(interests) ? interests.slice(0, 6) : [],
+      photos: Array.isArray(req.body?.photos) ? req.body.photos.slice(0, 6) : [],
+      looking_for: String(lookingFor || 'Long-term').slice(0, 40),
+      is_active: true,
+      distance_miles: 0,
+      updated_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('dating_profiles');
+    if (c) {
+      await c.updateOne(
+        { user_id: req.user.id },
+        { $set: profileDoc, $setOnInsert: { created_at: new Date().toISOString() } },
+        { upsert: true },
+      );
+    } else {
+      const existing = db.datingProfiles.find((p) => p.user_id === req.user.id);
+      if (existing) Object.assign(existing, profileDoc);
+      else db.datingProfiles.push({ ...profileDoc, created_at: new Date().toISOString() });
+    }
+
+    if (prefs) {
+      const prefsDoc = {
+        user_id: req.user.id,
+        min_age: prefs.minAge | 0,
+        max_age: prefs.maxAge | 0,
+        max_distance_miles: prefs.maxDistanceMiles | 0,
+        show_me: ['everyone', 'women', 'men'].includes(prefs.showMe) ? prefs.showMe : 'everyone',
+        updated_at: new Date().toISOString(),
+      };
+      const pc = await mongo.getCollection('dating_prefs');
+      if (pc) await pc.updateOne({ user_id: req.user.id }, { $set: prefsDoc }, { upsert: true });
+      else {
+        const existing = db.datingPrefs.find((p) => p.user_id === req.user.id);
+        if (existing) Object.assign(existing, prefsDoc);
+        else db.datingPrefs.push(prefsDoc);
       }
     }
-    res.json({ received: true });
+
+    const fresh = await getDatingProfileDoc(req.user.id);
+    res.json(await serializeDatingProfile(fresh, null));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET my discovery preferences. */
+app.get('/api/dating/prefs', authMiddleware, async (req, res) => {
+  try {
+    res.json(serializeDatingPrefs(await getDatingPrefsDoc(req.user.id)));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** PUT update my discovery preferences. */
+app.put('/api/dating/prefs', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const prefs = req.body || {};
+    const prefsDoc = {
+      user_id: req.user.id,
+      min_age: Number.isInteger(prefs.minAge) ? prefs.minAge : DEFAULT_DATING_PREFS.minAge,
+      max_age: Number.isInteger(prefs.maxAge) ? prefs.maxAge : DEFAULT_DATING_PREFS.maxAge,
+      max_distance_miles: Number.isInteger(prefs.maxDistanceMiles) ? prefs.maxDistanceMiles : DEFAULT_DATING_PREFS.maxDistanceMiles,
+      show_me: ['everyone', 'women', 'men'].includes(prefs.showMe) ? prefs.showMe : 'everyone',
+      updated_at: new Date().toISOString(),
+    };
+    const pc = await mongo.getCollection('dating_prefs');
+    if (pc) await pc.updateOne({ user_id: req.user.id }, { $set: prefsDoc }, { upsert: true });
+    else {
+      const existing = db.datingPrefs.find((p) => p.user_id === req.user.id);
+      if (existing) Object.assign(existing, prefsDoc);
+      else db.datingPrefs.push(prefsDoc);
+    }
+    res.json(serializeDatingPrefs(prefsDoc));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST swipe on a candidate. Body: { userId, direction }. Returns match on mutual like. */
+app.post('/api/dating/swipe', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const { userId, direction } = req.body || {};
+    if (!userId || !['like', 'pass'].includes(direction)) {
+      return res.status(400).json({ error: 'userId and direction (like|pass) required' });
+    }
+    const me = req.user.id;
+    const targetId = String(userId);
+    const swipe = { swiper_id: me, target_id: targetId, direction, created_at: new Date().toISOString() };
+    const c = await mongo.getCollection('dating_swipes');
+    if (c) await c.updateOne({ swiper_id: me, target_id: targetId }, { $set: swipe }, { upsert: true });
+    else {
+      const existing = db.datingSwipes.find((s) => s.swiper_id === me && s.target_id === targetId);
+      if (existing) Object.assign(existing, swipe);
+      else db.datingSwipes.push(swipe);
+    }
+
+    if (direction !== 'like') return res.json({ direction });
+
+    // Mutual like → create (or reuse) a match.
+    let mutual;
+    if (c) mutual = await c.findOne({ swiper_id: targetId, target_id: me, direction: 'like' });
+    else mutual = db.datingSwipes.find((s) => s.swiper_id === targetId && s.target_id === me && s.direction === 'like');
+    if (!mutual) return res.json({ direction });
+
+    let match = await findMatchByPair(me, targetId);
+    if (!match) {
+      const { low, high } = matchPairKey(me, targetId);
+      match = { id: crypto.randomUUID(), user_low: low, user_high: high, created_at: new Date().toISOString() };
+      const mc = await mongo.getCollection('dating_matches');
+      if (mc) await mc.insertOne(match);
+      db.datingMatches.push(match);
+    }
+    const other = await findUserDocById(targetId);
+    const otherProfile = await getDatingProfileDoc(targetId);
+    const photoUrl = Array.isArray(otherProfile?.photos) ? otherProfile.photos[0] : undefined;
+    const matchOut = {
+      id: String(match.id),
+      user: kliqUserSummary(other) || { id: targetId, username: '', displayName: '', verified: false },
+      matchedAt: toIsoString(match.created_at),
+      unreadCount: 0,
+    };
+    if (photoUrl) matchOut.photoUrl = photoUrl;
+    res.json({ direction, match: matchOut });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+async function listDatingMessages(matchId) {
+  const c = await mongo.getCollection('dating_messages');
+  if (c) return c.find({ match_id: matchId }).sort({ created_at: 1 }).limit(200).toArray();
+  return db.datingMessages
+    .filter((m) => m.match_id === matchId)
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+    .slice(0, 200);
+}
+
+async function findMatchForUser(matchId, userId) {
+  const c = await mongo.getCollection('dating_matches');
+  const match = c
+    ? await c.findOne({ id: String(matchId) })
+    : db.datingMatches.find((m) => String(m.id) === String(matchId));
+  if (!match) return null;
+  if (String(match.user_low) !== String(userId) && String(match.user_high) !== String(userId)) return null;
+  return match;
+}
+
+/** GET my matches, newest activity first. */
+app.get('/api/dating/matches', authMiddleware, async (req, res) => {
+  try {
+    const me = req.user.id;
+    const c = await mongo.getCollection('dating_matches');
+    const matches = c
+      ? await c.find({ $or: [{ user_low: String(me) }, { user_high: String(me) }] }).toArray()
+      : db.datingMatches.filter((m) => String(m.user_low) === String(me) || String(m.user_high) === String(me));
+    const out = [];
+    for (const m of matches) {
+      const otherId = String(m.user_low) === String(me) ? m.user_high : m.user_low;
+      const other = await findUserDocById(otherId);
+      const otherProfile = await getDatingProfileDoc(otherId);
+      const photoUrl = Array.isArray(otherProfile?.photos) ? otherProfile.photos[0] : undefined;
+      const msgs = await listDatingMessages(String(m.id));
+      const last = msgs[msgs.length - 1];
+      const unreadCount = msgs.filter((x) => String(x.sender_id) !== String(me) && !x.read_at).length;
+      const item = {
+        id: String(m.id),
+        user: kliqUserSummary(other) || { id: String(otherId), username: '', displayName: '', verified: false },
+        matchedAt: toIsoString(m.created_at),
+        unreadCount,
+      };
+      if (photoUrl) item.photoUrl = photoUrl;
+      if (last) {
+        item.lastMessage = last.text;
+        item.lastMessageAt = toIsoString(last.created_at);
+      }
+      out.push(item);
+    }
+    out.sort((a, b) => String(b.lastMessageAt || b.matchedAt).localeCompare(String(a.lastMessageAt || a.matchedAt)));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function serializeMatchMessage(row, meId) {
+  return {
+    id: String(row.id),
+    matchId: String(row.match_id),
+    author: row.author || { id: String(row.sender_id), username: '', displayName: '', verified: false },
+    text: row.text,
+    createdAt: toIsoString(row.created_at),
+    mine: String(row.sender_id) === String(meId),
+  };
+}
+
+/** GET messages in a match (marks incoming as read). */
+app.get('/api/dating/matches/:id/messages', authMiddleware, async (req, res) => {
+  try {
+    const match = await findMatchForUser(req.params.id, req.user.id);
+    if (!match) return res.status(404).json({ error: 'match not found' });
+    const matchId = String(match.id);
+    const c = await mongo.getCollection('dating_messages');
+    if (c) {
+      await c.updateMany(
+        { match_id: matchId, sender_id: { $ne: String(req.user.id) }, read_at: { $in: [null, undefined] } },
+        { $set: { read_at: new Date().toISOString() } },
+      );
+    } else {
+      for (const m of db.datingMessages)
+        if (m.match_id === matchId && String(m.sender_id) !== String(req.user.id) && !m.read_at)
+          m.read_at = new Date().toISOString();
+    }
+    const rows = await listDatingMessages(matchId);
+    res.json(rows.map((r) => serializeMatchMessage(r, req.user.id)));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST send a message in a match. */
+app.post('/api/dating/matches/:id/messages', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const match = await findMatchForUser(req.params.id, req.user.id);
+    if (!match) return res.status(404).json({ error: 'match not found' });
+    const text = String(req.body?.text || '').trim();
+    if (!text || text.length > 2000) return res.status(400).json({ error: 'text required (1-2000 chars)' });
+    const message = {
+      id: crypto.randomUUID(),
+      match_id: String(match.id),
+      sender_id: req.user.id,
+      author: kliqUserSummary(req.user),
+      text,
+      read_at: null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('dating_messages');
+    if (c) await c.insertOne(message);
+    db.datingMessages.push(message);
+    res.status(201).json(serializeMatchMessage(message, req.user.id));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- Radio — /api/radio ---------------- *
+ * Stations are identified by SLUG. Directory starts empty — no demo/mock data.
+ * Collections: radio_stations, radio_follows, radio_listeners, radio_tracks.
+ */
+async function findStationBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const c = await mongo.getCollection('radio_stations');
+  if (c) return c.findOne({ slug: s });
+  return db.radioStations.find((x) => String(x.slug).toLowerCase() === s) || null;
+}
+
+async function stationLiveListeners(stationId) {
+  const cutoff = Date.now() - 60_000;
+  const c = await mongo.getCollection('radio_listeners');
+  if (c) {
+    const rows = await c.find({ station_id: stationId }).toArray();
+    return rows.filter((r) => new Date(r.heard_at).getTime() > cutoff).length;
+  }
+  return db.radioListeners.filter((r) => r.station_id === stationId && new Date(r.heard_at).getTime() > cutoff).length;
+}
+
+async function viewerFollowsStation(stationId, viewerId) {
+  if (!viewerId) return false;
+  const c = await mongo.getCollection('radio_follows');
+  if (c) return !!(await c.findOne({ station_id: stationId, user_id: viewerId }));
+  return db.radioFollows.some((f) => f.station_id === stationId && f.user_id === viewerId);
+}
+
+async function stationCurrentTrack(stationId) {
+  const c = await mongo.getCollection('radio_tracks');
+  const rows = c
+    ? await c.find({ station_id: stationId }).sort({ position: 1 }).limit(1).toArray()
+    : db.radioTracks.filter((t) => t.station_id === stationId).sort((a, b) => Number(a.position || 0) - Number(b.position || 0)).slice(0, 1);
+  const t = rows[0];
+  if (!t) return undefined;
+  const track = {
+    id: String(t.id),
+    title: t.title,
+    artist: t.artist,
+    durationSeconds: Number(t.duration_seconds || 0),
+    audioUrl: t.audio_url,
+  };
+  if (t.artwork_url) track.artworkUrl = t.artwork_url;
+  return track;
+}
+
+async function serializeStation(station, viewerId, withTrack) {
+  const [liveListeners, following, host] = await Promise.all([
+    stationLiveListeners(station.id),
+    viewerFollowsStation(station.id, viewerId),
+    station.host_user_id ? findUserDocById(station.host_user_id) : Promise.resolve(null),
+  ]);
+  const out = {
+    id: String(station.id),
+    slug: station.slug,
+    name: station.name,
+    description: station.description || '',
+    genre: station.genre || 'General',
+    coverUrl: station.cover_url || '',
+    listeners: Number(liveListeners),
+    isLive: !!station.is_live,
+    following,
+  };
+  if (station.stream_url) out.streamUrl = station.stream_url;
+  if (host) out.host = kliqUserSummary(host);
+  if (withTrack) {
+    const track = await stationCurrentTrack(station.id);
+    if (track) out.currentTrack = track;
+  }
+  return out;
+}
+
+/** GET station directory. Query: genre. */
+app.get('/api/radio/stations', authMiddleware, async (req, res) => {
+  try {
+    const genre = String(req.query.genre || '').trim();
+    const c = await mongo.getCollection('radio_stations');
+    let rows = c ? await c.find({}).toArray() : [...db.radioStations];
+    if (genre && genre.toLowerCase() !== 'all')
+      rows = rows.filter((s) => String(s.genre || '').toLowerCase() === genre.toLowerCase());
+    const out = [];
+    for (const s of rows) out.push(await serializeStation(s, req.user.id, false));
+    out.sort((a, b) => Number(b.isLive) - Number(a.isLive) || b.listeners - a.listeners || a.name.localeCompare(b.name));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET a single station + current track. */
+app.get('/api/radio/stations/:slug', authMiddleware, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    res.json(await serializeStation(station, req.user.id, true));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST toggle following a station. */
+app.post('/api/radio/stations/:slug/follow', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    const c = await mongo.getCollection('radio_follows');
+    if (c) {
+      const existing = await c.findOne({ station_id: station.id, user_id: req.user.id });
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ station_id: station.id, user_id: req.user.id, created_at: new Date().toISOString() });
+    } else {
+      const idx = db.radioFollows.findIndex((f) => f.station_id === station.id && f.user_id === req.user.id);
+      if (idx !== -1) db.radioFollows.splice(idx, 1);
+      else db.radioFollows.push({ station_id: station.id, user_id: req.user.id, created_at: new Date().toISOString() });
+    }
+    res.json(await serializeStation(station, req.user.id, false));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST listener heartbeat (call ~every 30s while playing). Returns live listener count. */
+app.post('/api/radio/stations/:slug/listen', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const station = await findStationBySlug(req.params.slug);
+    if (!station) return res.status(404).json({ error: 'Station not found' });
+    const heard = { station_id: station.id, user_id: req.user.id, heard_at: new Date().toISOString() };
+    const c = await mongo.getCollection('radio_listeners');
+    if (c) await c.updateOne({ station_id: station.id, user_id: req.user.id }, { $set: heard }, { upsert: true });
+    else {
+      const existing = db.radioListeners.find((r) => r.station_id === station.id && r.user_id === req.user.id);
+      if (existing) existing.heard_at = heard.heard_at;
+      else db.radioListeners.push(heard);
+    }
+    res.json({ listeners: await stationLiveListeners(station.id) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* ---------------- Games hub — /api/games ---------------- *
+ * Catalog is real product config (seeded on boot). Scores/challenges are real
+ * records. Collections: game_catalog, game_scores, game_challenges.
+ * NOTE: registered before the chess registerGamesRoutes() router; the chess
+ * router owns /api/games/catalog, /api/games/sessions, etc. — no overlap.
+ */
+function defaultGameCatalog() {
+  return [
+    { id: 'g1', slug: 'pulse', title: 'Pulse', description: "Tap the beat. Miss three and you're out.", coverUrl: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=800&auto=format&fit=crop', category: 'Rhythm' },
+    { id: 'g2', slug: 'neon-runner', title: 'Neon Runner', description: 'Endless runner through the Kliq city grid.', coverUrl: 'https://images.unsplash.com/photo-1511512578047-dfb367046420?w=800&auto=format&fit=crop', category: 'Arcade' },
+    { id: 'g3', slug: 'wordforge', title: 'Wordforge', description: 'Daily word battles against your followers.', coverUrl: 'https://images.unsplash.com/photo-1611996575749-79a3a250f948?w=800&auto=format&fit=crop', category: 'Puzzle' },
+    { id: 'g4', slug: 'stack', title: 'Stack', description: 'Precision tower stacking. One pixel off and it falls.', coverUrl: 'https://images.unsplash.com/photo-1552820728-8b83bb6b773f?w=800&auto=format&fit=crop', category: 'Arcade' },
+    { id: 'g5', slug: 'chess-blitz', title: 'Chess Blitz', description: 'Fast 5-minute chess against the Kliq community.', coverUrl: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?w=800&auto=format&fit=crop', category: 'Strategy' },
+    { id: 'g6', slug: 'poker-nights', title: 'Poker Nights', description: "Texas Hold'em tables with your crew.", coverUrl: 'https://images.unsplash.com/photo-1541278107931-e006523892df?w=800&auto=format&fit=crop', category: 'Card' },
+  ];
+}
+
+async function listGameCatalog() {
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.find({}).toArray();
+  return db.gameCatalog;
+}
+
+async function findGameBySlug(slug) {
+  const s = String(slug || '').toLowerCase();
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.findOne({ slug: s });
+  return db.gameCatalog.find((g) => String(g.slug).toLowerCase() === s) || null;
+}
+
+async function findGameById(id) {
+  const c = await mongo.getCollection('game_catalog');
+  if (c) return c.findOne({ id: String(id) });
+  return db.gameCatalog.find((g) => String(g.id) === String(id)) || null;
+}
+
+async function gamePlayersCount(gameId) {
+  const c = await mongo.getCollection('game_scores');
+  if (c) return c.countDocuments({ game_id: gameId });
+  return db.gameScores.filter((s) => s.game_id === gameId).length;
+}
+
+async function myBestScore(gameId, userId) {
+  const c = await mongo.getCollection('game_scores');
+  const row = c
+    ? await c.findOne({ game_id: gameId, user_id: userId })
+    : db.gameScores.find((s) => s.game_id === gameId && s.user_id === userId);
+  return row ? Number(row.best_score) : undefined;
+}
+
+async function serializeGame(game, viewerId) {
+  const out = {
+    id: String(game.id),
+    slug: game.slug,
+    title: game.title,
+    description: game.description || '',
+    coverUrl: game.coverUrl || game.cover_url || '',
+    category: game.category || 'Arcade',
+    playersCount: Number(await gamePlayersCount(game.id)),
+  };
+  if (viewerId) {
+    const best = await myBestScore(game.id, viewerId);
+    if (best != null) out.myBestScore = best;
+  }
+  return out;
+}
+
+/** GET the game hub. Query: category. */
+app.get('/api/games', authMiddleware, async (req, res) => {
+  try {
+    const category = String(req.query.category || '').trim();
+    let games = await listGameCatalog();
+    if (category && category.toLowerCase() !== 'all')
+      games = games.filter((g) => String(g.category || '').toLowerCase() === category.toLowerCase());
+    const out = [];
+    for (const g of games) out.push(await serializeGame(g, req.user.id));
+    out.sort((a, b) => b.playersCount - a.playersCount || a.title.localeCompare(b.title));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** GET a game leaderboard (top scores). */
+app.get('/api/games/:slug/leaderboard', authMiddleware, async (req, res) => {
+  try {
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const c = await mongo.getCollection('game_scores');
+    const rows = c
+      ? await c.find({ game_id: game.id }).sort({ best_score: -1 }).limit(50).toArray()
+      : db.gameScores.filter((s) => s.game_id === game.id).sort((a, b) => Number(b.best_score) - Number(a.best_score)).slice(0, 50);
+    const out = [];
+    let rank = 1;
+    for (const r of rows) {
+      const u = await findUserDocById(r.user_id);
+      out.push({
+        rank: rank++,
+        user: kliqUserSummary(u) || { id: String(r.user_id), username: '', displayName: '', verified: false },
+        score: Number(r.best_score),
+        me: String(r.user_id) === String(req.user.id),
+      });
+    }
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST submit a finished run. Keeps the best score. Body: { score }. */
+app.post('/api/games/:slug/scores', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const score = Number(req.body?.score);
+    if (!Number.isFinite(score) || score < 0)
+      return res.status(400).json({ error: 'score must be a non-negative number' });
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const floored = Math.floor(score);
+    const c = await mongo.getCollection('game_scores');
+    let best;
+    if (c) {
+      const existing = await c.findOne({ game_id: game.id, user_id: req.user.id });
+      if (existing) {
+        best = Math.max(Number(existing.best_score), floored);
+        await c.updateOne({ _id: existing._id }, { $set: { best_score: best, updated_at: new Date().toISOString() }, $inc: { plays: 1 } });
+      } else {
+        best = floored;
+        await c.insertOne({ game_id: game.id, user_id: req.user.id, best_score: floored, plays: 1, updated_at: new Date().toISOString() });
+      }
+    } else {
+      const existing = db.gameScores.find((s) => s.game_id === game.id && s.user_id === req.user.id);
+      if (existing) {
+        best = Math.max(Number(existing.best_score), floored);
+        existing.best_score = best;
+        existing.plays = Number(existing.plays || 0) + 1;
+      } else {
+        best = floored;
+        db.gameScores.push({ game_id: game.id, user_id: req.user.id, best_score: floored, plays: 1, updated_at: new Date().toISOString() });
+      }
+    }
+    res.json({ best: Number(best) });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+async function serializeChallenge(row) {
+  const game = await findGameById(row.game_id);
+  const [fromU, toU] = await Promise.all([findUserDocById(row.from_user), findUserDocById(row.to_user)]);
+  const out = {
+    id: String(row.id),
+    game: game ? await serializeGame(game, null) : null,
+    from: kliqUserSummary(fromU) || { id: String(row.from_user), username: '', displayName: '', verified: false },
+    to: kliqUserSummary(toU) || { id: String(row.to_user), username: '', displayName: '', verified: false },
+    status: row.status,
+    createdAt: toIsoString(row.created_at),
+  };
+  if (row.from_score != null) out.fromScore = Number(row.from_score);
+  if (row.to_score != null) out.toScore = Number(row.to_score);
+  return out;
+}
+
+/** GET challenges involving me. */
+app.get('/api/games/challenges', authMiddleware, async (req, res) => {
+  try {
+    const me = req.user.id;
+    const c = await mongo.getCollection('game_challenges');
+    const rows = c
+      ? await c.find({ $or: [{ from_user: me }, { to_user: me }] }).sort({ created_at: -1 }).limit(50).toArray()
+      : db.gameChallenges
+          .filter((x) => x.from_user === me || x.to_user === me)
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 50);
+    const out = [];
+    for (const r of rows) out.push(await serializeChallenge(r));
+    res.json(out);
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST challenge a friend to a game. Body: { username }. */
+app.post('/api/games/:slug/challenges', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const username = String(req.body?.username || '').replace(/^@/, '').trim();
+    if (!username) return res.status(400).json({ error: 'username is required' });
+    const game = await findGameBySlug(req.params.slug);
+    if (!game) return res.status(404).json({ error: 'Game not found' });
+    const target = await findUserDocByUsername(username);
+    if (!target) return res.status(404).json({ error: 'User not found' });
+    if (String(target.id) === String(req.user.id))
+      return res.status(400).json({ error: 'You cannot challenge yourself' });
+    const myBest = await myBestScore(game.id, req.user.id);
+    const challenge = {
+      id: crypto.randomUUID(),
+      game_id: game.id,
+      from_user: req.user.id,
+      to_user: target.id,
+      status: 'pending',
+      from_score: myBest != null ? myBest : null,
+      to_score: null,
+      created_at: new Date().toISOString(),
+    };
+    const c = await mongo.getCollection('game_challenges');
+    if (c) await c.insertOne(challenge);
+    db.gameChallenges.push(challenge);
+    res.status(201).json(await serializeChallenge(challenge));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST accept/decline an incoming challenge. Body: { accept }. */
+app.post('/api/games/challenges/:id/respond', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const accept = !!req.body?.accept;
+    const status = accept ? 'accepted' : 'declined';
+    const id = String(req.params.id);
+    const c = await mongo.getCollection('game_challenges');
+    let challenge;
+    if (c) {
+      const existing = await c.findOne({ id });
+      if (!existing || String(existing.to_user) !== String(req.user.id) || existing.status !== 'pending')
+        return res.status(404).json({ error: 'Challenge not found or already answered' });
+      await c.updateOne({ id }, { $set: { status } });
+      challenge = { ...existing, status };
+    } else {
+      const existing = db.gameChallenges.find((x) => String(x.id) === id);
+      if (!existing || String(existing.to_user) !== String(req.user.id) || existing.status !== 'pending')
+        return res.status(404).json({ error: 'Challenge not found or already answered' });
+      existing.status = status;
+      challenge = existing;
+    }
+    res.json(await serializeChallenge(challenge));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
@@ -3714,6 +4832,24 @@ async function seedUsersIfEmpty() {
   }
 }
 
+/** Seed the Games hub catalog (real product config) when empty. */
+async function seedGameCatalogIfEmpty() {
+  try {
+    const catalog = defaultGameCatalog();
+    const col = await mongo.getCollection('game_catalog');
+    if (col) {
+      const count = await col.countDocuments().catch(() => 0);
+      if (count === 0) await col.insertMany(catalog).catch(() => {});
+      db.gameCatalog = await col.find({}).toArray();
+    } else if (db.gameCatalog.length === 0) {
+      db.gameCatalog = catalog;
+    }
+    console.log(`🎮 Games hub catalog: ${db.gameCatalog.length} games`);
+  } catch (err) {
+    console.error('Game catalog seed failed:', err.message);
+  }
+}
+
 (async () => {
   // Bind HTTP first so Railway healthchecks pass while Mongo/Redis/realtime warm up.
   const listenHost = process.env.LISTEN_HOST || '0.0.0.0';
@@ -3793,6 +4929,7 @@ async function seedUsersIfEmpty() {
 
   await seedUsersIfEmpty();
   await seedCommunitiesIfEmpty();
+  await seedGameCatalogIfEmpty();
   if (!isProduction || process.env.ALLOW_SEED_USERS === 'true') {
     seedChessDataIfFilesExist();
   }
