@@ -404,6 +404,12 @@ const db = {
   adCampaigns: [],
   jobTemplates: [],
   jobPostingDrafts: [],
+  // KliqTube (long-form video)
+  videos: [],
+  videoLikes: [],
+  videoComments: [],
+  videoViews: [],
+  channelSubs: [],
 };
 
 /** Profile photo at signup: must be a reachable http(s) URL (client uploads image first). */
@@ -3054,31 +3060,104 @@ app.post('/api/creator/payouts', authMiddleware, writeLimit, async (req, res) =>
   }
 });
 
-/** ---- KliqTube: real video platform (metadata in Mongo, media on Mux) ----
- * Browse / watch / like / comment / subscribe run on real records now. Uploads go
- * browser -> Mux directly; the Mux webhook flips a video to "ready". The Mux calls
- * are gated behind MUX_TOKEN_ID / MUX_TOKEN_SECRET (+ MUX_WEBHOOK_SIGNING_SECRET),
- * so nothing is faked — uploads are unavailable until those keys are set.
+/** ---- KliqTube Mux webhook (media host callback) ----
+ * Flips a video to "ready" and stores the HLS/MP4/poster URLs + duration once
+ * Mux finishes transcoding. Matched by passthrough (video id) or upload_id.
+ * The KliqTube routes + Mux helpers live in the PHASE 1 block below.
+ * NOTE: before enabling Mux in production, harden with raw-body signature
+ * verification using MUX_WEBHOOK_SECRET (mirror the /api/gifts/stripe-webhook
+ * express.raw pattern registered before express.json).
+ */
+app.post('/api/videos/mux/webhook', async (req, res) => {
+  try {
+    const evt = req.body || {};
+    const data = evt.data || {};
+    const findByUploadId = async (uploadId) => {
+      if (!uploadId) return null;
+      const c = await mongo.getCollection('videos');
+      if (c) return c.findOne({ upload_id: uploadId });
+      return db.videos.find((v) => v.upload_id === uploadId) || null;
+    };
+    if (evt.type === 'video.asset.ready') {
+      const playbackId = Array.isArray(data.playback_ids) && data.playback_ids[0] ? data.playback_ids[0].id : null;
+      let video = data.passthrough ? await findVideoById(data.passthrough) : null;
+      if (!video) video = await findByUploadId(data.upload_id);
+      if (video) {
+        await updateVideo(video.id, {
+          status: 'ready',
+          asset_id: data.id || null,
+          hls_url: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : null,
+          mp4_url:
+            playbackId && data.mp4_support === 'standard'
+              ? `https://stream.mux.com/${playbackId}/high.mp4`
+              : null,
+          poster_url: playbackId ? `https://image.mux.com/${playbackId}/thumbnail.jpg?width=1080` : null,
+          duration_seconds: Math.round(Number(data.duration || 0)),
+        });
+      }
+    } else if (evt.type === 'video.asset.errored' || evt.type === 'video.upload.errored') {
+      const video = await findByUploadId(data.upload_id || data.id);
+      if (video) await updateVideo(video.id, { status: 'failed' });
+    }
+    res.json({ received: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/* =====================================================================
+ * PHASE 1 — KliqApp feature ports (Mongo-backed, in-memory fallback).
+ * Routes match src/kliqapp/api.ts EXACTLY and return the shapes in
+ * src/kliqapp/types.ts. Registered BEFORE the /api/:entity wildcards and
+ * before registerGamesRoutes (chess) so they win the match.
+ * ===================================================================== */
+
+/** Serialize any user doc into the KliqUser shape the UI expects. */
+function kliqUserSummary(u) {
+  if (!u) return null;
+  const displayName = u.displayName || u.name || u.full_name || u.username || '';
+  const avatarUrl = u.avatar || u.avatarUrl || undefined;
+  const out = {
+    id: u.id != null ? String(u.id) : '',
+    username: u.username || '',
+    displayName,
+    verified: !!u.verified,
+  };
+  if (avatarUrl) out.avatarUrl = avatarUrl;
+  return out;
+}
+
+/** Coerce any stored timestamp to an ISO string. */
+function toIsoString(v) {
+  if (!v) return new Date().toISOString();
+  try {
+    return new Date(v).toISOString();
+  } catch {
+    return new Date().toISOString();
+  }
+}
+
+/* ---------------- KliqTube — /api/videos, /api/channels ---------------- *
+ * Metadata lives in Mongo (videos/video_likes/video_comments/video_views/
+ * channel_subs); media + transcoding go to Mux. Mux is gated behind
+ * MUX_TOKEN_ID / MUX_TOKEN_SECRET: when unset, POST /api/videos/upload-url
+ * still creates the row but returns an empty uploadUrl (uploads can't reach a
+ * host until Mux is configured), and finalize marks the row ready in dev.
  */
 const MUX_TOKEN_ID = process.env.MUX_TOKEN_ID;
 const MUX_TOKEN_SECRET = process.env.MUX_TOKEN_SECRET;
-const MUX_WEBHOOK_SECRET = process.env.MUX_WEBHOOK_SIGNING_SECRET;
+const MUX_WEBHOOK_SECRET = process.env.MUX_WEBHOOK_SIGNING_SECRET || process.env.MUX_WEBHOOK_SECRET;
 const muxConfigured = () => Boolean(MUX_TOKEN_ID && MUX_TOKEN_SECRET);
 
-/** Create a Mux direct-upload (browser uploads the file straight to Mux). */
-async function createMuxDirectUpload(reqOrigin) {
+async function muxRequest(pathname, options = {}) {
   const auth = Buffer.from(`${MUX_TOKEN_ID}:${MUX_TOKEN_SECRET}`).toString('base64');
-  const res = await fetch('https://api.mux.com/video/v1/uploads', {
-    method: 'POST',
-    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      cors_origin: reqOrigin || '*',
-      new_asset_settings: { playback_policy: ['public'], encoding_tier: 'baseline' },
-    }),
+  const resp = await fetch(`https://api.mux.com${pathname}`, {
+    ...options,
+    headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/json', ...(options.headers || {}) },
   });
-  if (!res.ok) throw new Error(`Mux upload create failed: ${res.status}`);
-  const json = await res.json();
-  return { uploadId: json.data.id, uploadUrl: json.data.url };
+  const body = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(`Mux ${resp.status}: ${JSON.stringify(body)}`);
+  return body.data;
 }
 
 async function findVideoById(id) {
@@ -3099,8 +3178,8 @@ async function videoEngagement(videoId, viewerId) {
     mongo.getCollection('video_likes'),
     mongo.getCollection('video_comments'),
   ]);
-  let likesCount = 0;
-  let commentsCount = 0;
+  let likesCount;
+  let commentsCount;
   let likedByMe = false;
   if (likesCol) {
     likesCount = await likesCol.countDocuments({ video_id: videoId });
@@ -3111,320 +3190,354 @@ async function videoEngagement(videoId, viewerId) {
   }
   if (commentsCol) commentsCount = await commentsCol.countDocuments({ video_id: videoId });
   else commentsCount = db.videoComments.filter((c) => c.video_id === videoId).length;
-  return { likesCount, commentsCount, likedByMe };
-}
-
-async function channelSubscriberCount(username) {
-  const c = await mongo.getCollection('channel_subs');
-  if (c) return c.countDocuments({ channel: username });
-  return db.channelSubs.filter((s) => s.channel === username).length;
-}
-
-async function viewerSubscribed(username, viewerId) {
-  if (!viewerId) return false;
-  const c = await mongo.getCollection('channel_subs');
-  if (c) return !!(await c.findOne({ channel: username, user_id: viewerId }));
-  return db.channelSubs.some((s) => s.channel === username && s.user_id === viewerId);
+  return { likesCount: Number(likesCount || 0), commentsCount: Number(commentsCount || 0), likedByMe };
 }
 
 async function serializeVideo(v, viewerId) {
   const eng = await videoEngagement(String(v.id), viewerId);
-  const playbackId = v.playback_id || null;
-  const channelUser = v.owner_username || '';
-  return {
+  const out = {
     id: String(v.id),
+    author: v.author || kliqUserSummary({ id: v.author_id, username: v.author_username }),
     title: v.title || '',
     description: v.description || '',
-    status: v.status || 'uploading',
-    playbackId,
-    hlsUrl: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : null,
-    thumbnailUrl: playbackId
-      ? `https://image.mux.com/${playbackId}/thumbnail.jpg?width=640&height=360&fit_mode=smartcrop`
-      : v.thumbnail_url || null,
-    durationSec: Number(v.duration || 0),
-    views: Number(v.views || 0),
-    createdAt: v.created_at,
-    channel: {
-      username: channelUser,
-      displayName: v.owner_name || channelUser,
-      avatarUrl: v.owner_avatar || undefined,
-      subscriberCount: await channelSubscriberCount(channelUser),
-      subscribed: await viewerSubscribed(channelUser, viewerId),
-    },
+    durationSeconds: Number(v.duration_seconds || 0),
+    viewsCount: Number(v.views_count || 0),
     likesCount: eng.likesCount,
     commentsCount: eng.commentsCount,
+    createdAt: toIsoString(v.created_at),
     likedByMe: eng.likedByMe,
+    status: v.status || 'processing',
+    visibility: v.visibility || 'public',
   };
+  if (v.hls_url) out.hlsUrl = v.hls_url;
+  if (v.mp4_url) out.mp4Url = v.mp4_url;
+  if (v.poster_url) out.posterUrl = v.poster_url;
+  return out;
 }
 
-/** Browse ready videos (newest first). */
+/** GET video catalogue. Query: q (search), channel (username). */
 app.get('/api/videos', optionalAuthMiddleware, async (req, res) => {
   try {
-    const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 24));
     const viewerId = req.userId || null;
+    const search = String(req.query.q || '').trim().toLowerCase();
+    const channel = String(req.query.channel || '').trim().toLowerCase();
     const c = await mongo.getCollection('videos');
-    const rows = c
-      ? await c.find({ status: 'ready' }).sort({ created_at: -1 }).limit(limit).toArray()
-      : db.videos
-          .filter((v) => v.status === 'ready')
-          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-          .slice(0, limit);
-    const out = await Promise.all(rows.map((v) => serializeVideo(v, viewerId)));
+    let rows = c ? await c.find({}).sort({ created_at: -1 }).limit(200).toArray() : [...db.videos];
+    if (!c) rows.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    rows = rows.filter((v) => {
+      if (channel) {
+        const un = String(v.author?.username || v.author_username || '').toLowerCase();
+        if (un !== channel) return false;
+        if ((v.visibility || 'public') === 'private') return false;
+      } else if ((v.status || 'processing') !== 'ready' || (v.visibility || 'public') !== 'public') {
+        return false;
+      }
+      if (search) {
+        const hay = `${v.title || ''} ${v.description || ''}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+    const out = [];
+    for (const v of rows.slice(0, 60)) out.push(await serializeVideo(v, viewerId));
     res.json(out);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Create a video + a Mux direct-upload URL (gated behind Mux keys). */
-app.post('/api/videos', authMiddleware, writeLimit, async (req, res) => {
+/** GET a single video. */
+app.get('/api/videos/:id', optionalAuthMiddleware, async (req, res) => {
   try {
-    const title = String(req.body?.title || '').trim();
-    if (!title) return res.status(400).json({ error: 'title required' });
+    const video = await findVideoById(req.params.id);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    const viewerId = req.userId || null;
+    const authorId = String(video.author?.id || video.author_id || '');
+    if ((video.visibility || 'public') === 'private' && authorId !== String(viewerId || ''))
+      return res.status(403).json({ error: 'Private video' });
+    res.json(await serializeVideo(video, viewerId));
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+/** POST step 1 of upload — create the row + a signed direct-upload URL (Mux). */
+app.post('/api/videos/upload-url', authMiddleware, writeLimit, async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const description = String(req.body?.description || '').slice(0, 5000);
+    const visibility = ['public', 'unlisted', 'private'].includes(req.body?.visibility)
+      ? req.body.visibility
+      : 'public';
+    if (!title) return res.status(400).json({ error: 'Title is required' });
+
     const video = {
       id: crypto.randomUUID(),
-      owner_id: req.user.id,
-      owner_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
-      owner_name: req.user.name || req.user.full_name || req.user.username,
-      owner_avatar: req.user.avatar || null,
-      title: title.slice(0, 140),
-      description: String(req.body?.description || '').slice(0, 5000),
-      status: 'uploading',
-      mux_upload_id: null,
-      mux_asset_id: null,
-      playback_id: null,
-      duration: 0,
-      views: 0,
+      author: kliqUserSummary(req.user),
+      author_id: req.user.id,
+      author_username: req.user.username || '',
+      title,
+      description,
+      visibility,
+      status: 'processing',
+      upload_id: null,
+      asset_id: null,
+      hls_url: null,
+      mp4_url: null,
+      poster_url: null,
+      duration_seconds: 0,
+      views_count: 0,
       created_at: new Date().toISOString(),
     };
 
-    let uploadUrl = null;
+    let uploadUrl = '';
+    let uploadId = '';
     if (muxConfigured()) {
       try {
-        const origin = req.headers.origin || '*';
-        const { uploadId, uploadUrl: url } = await createMuxDirectUpload(origin);
-        video.mux_upload_id = uploadId;
-        uploadUrl = url;
+        const upload = await muxRequest('/video/v1/uploads', {
+          method: 'POST',
+          body: JSON.stringify({
+            cors_origin: req.headers.origin || process.env.APP_ORIGIN || '*',
+            new_asset_settings: {
+              playback_policy: [visibility === 'private' ? 'signed' : 'public'],
+              mp4_support: 'standard',
+              passthrough: String(video.id),
+            },
+          }),
+        });
+        uploadId = upload.id;
+        uploadUrl = upload.url;
+        video.upload_id = upload.id;
       } catch (muxErr) {
         return res.status(502).json({ error: `Video host error: ${muxErr.message}` });
       }
-    } else {
-      // Mux not configured: record a local upload id so the webhook flow is still wired.
-      video.mux_upload_id = `local-${crypto.randomUUID()}`;
     }
+    // Mux unset: uploadUrl stays '' — the row exists so the two-step flow is wired,
+    // but the browser has no host to PUT to until MUX_TOKEN_ID/SECRET are set.
 
     const c = await mongo.getCollection('videos');
     if (c) await c.insertOne(video);
     db.videos.push(video);
 
-    res.status(201).json({
-      video: await serializeVideo(video, req.user.id),
-      uploadId: video.mux_upload_id,
-      uploadUrl,
-      muxConfigured: muxConfigured(),
-    });
+    res.json({ videoId: String(video.id), uploadId, uploadUrl });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Watch a single video (increments view count). */
-app.get('/api/videos/:id', optionalAuthMiddleware, async (req, res) => {
+/** POST step 2 of upload — finalize after the browser finished uploading. */
+app.post('/api/videos/:id/finalize', authMiddleware, writeLimit, async (req, res) => {
   try {
     const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
-    const newViews = Number(video.views || 0) + 1;
-    await updateVideo(video.id, { views: newViews });
-    video.views = newViews;
-    res.json(await serializeVideo(video, req.userId || null));
+    const authorId = String(video.author?.id || video.author_id || '');
+    if (authorId !== String(req.user.id)) return res.status(403).json({ error: 'Not your video' });
+
+    if (muxConfigured() && video.upload_id) {
+      // Poll once; the Mux webhook flips status to "ready" when transcoding completes.
+      const upload = await muxRequest(`/video/v1/uploads/${video.upload_id}`).catch(() => null);
+      if (upload && upload.asset_id) await updateVideo(video.id, { asset_id: upload.asset_id });
+    } else if (!muxConfigured() && video.status === 'processing') {
+      // Dev fallback: with no host/webhook, mark the row ready so the flow completes.
+      await updateVideo(video.id, { status: 'ready' });
+    }
+
+    const fresh = await findVideoById(req.params.id);
+    res.json(await serializeVideo(fresh, req.user.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Toggle like on a video. */
+/** POST toggle a like on a video. Returns the updated KliqVideo. */
 app.post('/api/videos/:id/like', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const videoId = String(req.params.id);
-    const video = await findVideoById(videoId);
+    const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
+    const videoId = String(video.id);
     const userId = req.user.id;
     const c = await mongo.getCollection('video_likes');
-    let liked;
     if (c) {
       const existing = await c.findOne({ video_id: videoId, user_id: userId });
-      if (existing) {
-        await c.deleteOne({ _id: existing._id });
-        liked = false;
-      } else {
-        await c.insertOne({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
-        liked = true;
-      }
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
     } else {
       const idx = db.videoLikes.findIndex((l) => l.video_id === videoId && l.user_id === userId);
-      if (idx !== -1) {
-        db.videoLikes.splice(idx, 1);
-        liked = false;
-      } else {
-        db.videoLikes.push({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
-        liked = true;
-      }
+      if (idx !== -1) db.videoLikes.splice(idx, 1);
+      else db.videoLikes.push({ video_id: videoId, user_id: userId, created_at: new Date().toISOString() });
     }
-    const eng = await videoEngagement(videoId, userId);
-    res.json({ liked, likedByMe: liked, likesCount: eng.likesCount });
+    res.json(await serializeVideo(video, userId));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** List comments for a video. */
-app.get('/api/videos/:id/comments', async (req, res) => {
+/** POST record a unique view (per user, or per ip+ua for guests). */
+app.post('/api/videos/:id/view', optionalAuthMiddleware, async (req, res) => {
+  try {
+    const video = await findVideoById(req.params.id);
+    if (!video) return res.status(404).json({ error: 'Video not found' });
+    const videoId = String(video.id);
+    const viewerKey = req.userId
+      ? `u:${req.userId}`
+      : crypto.createHash('sha256').update(`${req.ip}|${req.headers['user-agent'] || ''}`).digest('hex');
+    const c = await mongo.getCollection('video_views');
+    let counted = false;
+    if (c) {
+      const existing = await c.findOne({ video_id: videoId, viewer_key: viewerKey });
+      if (!existing) {
+        await c.insertOne({
+          video_id: videoId,
+          user_id: req.userId || null,
+          viewer_key: viewerKey,
+          created_at: new Date().toISOString(),
+        });
+        counted = true;
+      }
+    } else {
+      const existing = db.videoViews.find((v) => v.video_id === videoId && v.viewer_key === viewerKey);
+      if (!existing) {
+        db.videoViews.push({ video_id: videoId, user_id: req.userId || null, viewer_key: viewerKey, created_at: new Date().toISOString() });
+        counted = true;
+      }
+    }
+    if (counted) await updateVideo(videoId, { views_count: Number(video.views_count || 0) + 1 });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+function serializeVideoComment(row) {
+  return {
+    id: String(row.id),
+    videoId: String(row.video_id),
+    author: row.author || kliqUserSummary({ id: row.author_id, username: row.author_username }),
+    text: row.text,
+    createdAt: toIsoString(row.created_at),
+    likesCount: Number(row.likes_count || 0),
+  };
+}
+
+/** GET comments for a video (newest first). */
+app.get('/api/videos/:id/comments', optionalAuthMiddleware, async (req, res) => {
   try {
     const videoId = String(req.params.id);
     const c = await mongo.getCollection('video_comments');
     const rows = c
-      ? await c.find({ video_id: videoId }).sort({ created_at: 1 }).limit(200).toArray()
+      ? await c.find({ video_id: videoId }).sort({ created_at: -1 }).limit(200).toArray()
       : db.videoComments
           .filter((x) => x.video_id === videoId)
-          .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
-    res.json(
-      rows.map((x) => ({
-        id: String(x.id),
-        videoId: x.video_id,
-        text: x.text,
-        author: {
-          id: x.author_id != null ? String(x.author_id) : '',
-          username: x.author_username || '',
-          displayName: x.author_name || x.author_username || '',
-          avatarUrl: x.author_avatar || undefined,
-        },
-        createdAt: x.created_at,
-      })),
-    );
+          .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+          .slice(0, 200);
+    res.json(rows.map(serializeVideoComment));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Add a comment to a video. */
+/** POST add a comment to a video. */
 app.post('/api/videos/:id/comments', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const videoId = String(req.params.id);
-    const text = String(req.body?.text || '').trim();
-    if (!text) return res.status(400).json({ error: 'text required' });
-    const video = await findVideoById(videoId);
+    const video = await findVideoById(req.params.id);
     if (!video) return res.status(404).json({ error: 'Video not found' });
+    const text = String(req.body?.text || '').trim().slice(0, 2000);
+    if (!text) return res.status(400).json({ error: 'Comment is empty' });
     const comment = {
       id: crypto.randomUUID(),
-      video_id: videoId,
-      text: text.slice(0, 2000),
+      video_id: String(video.id),
+      author: kliqUserSummary(req.user),
       author_id: req.user.id,
-      author_username: req.user.username || (req.user.email || '').split('@')[0] || 'user',
-      author_name: req.user.name || req.user.full_name || req.user.username,
-      author_avatar: req.user.avatar || null,
+      author_username: req.user.username || '',
+      text,
+      likes_count: 0,
       created_at: new Date().toISOString(),
     };
     const c = await mongo.getCollection('video_comments');
     if (c) await c.insertOne(comment);
     db.videoComments.push(comment);
-    res.status(201).json({
-      id: comment.id,
-      videoId,
-      text: comment.text,
-      author: {
-        id: String(comment.author_id),
-        username: comment.author_username,
-        displayName: comment.author_name,
-        avatarUrl: comment.author_avatar || undefined,
-      },
-      createdAt: comment.created_at,
-    });
+    res.status(201).json(serializeVideoComment(comment));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Channel info + its ready videos. */
+async function channelSubscriberCount(channelId) {
+  const c = await mongo.getCollection('channel_subs');
+  if (c) return c.countDocuments({ channel_id: channelId });
+  return db.channelSubs.filter((s) => s.channel_id === channelId).length;
+}
+
+async function viewerSubscribedToChannel(channelId, viewerId) {
+  if (!viewerId) return false;
+  const c = await mongo.getCollection('channel_subs');
+  if (c) return !!(await c.findOne({ channel_id: channelId, subscriber_id: viewerId }));
+  return db.channelSubs.some((s) => s.channel_id === channelId && s.subscriber_id === viewerId);
+}
+
+async function countPublicVideos(channelId) {
+  const c = await mongo.getCollection('videos');
+  if (c) return c.countDocuments({ author_id: channelId, visibility: 'public' });
+  return db.videos.filter((v) => String(v.author?.id || v.author_id) === String(channelId) && (v.visibility || 'public') === 'public').length;
+}
+
+async function sumChannelViews(channelId) {
+  const c = await mongo.getCollection('videos');
+  const rows = c
+    ? await c.find({ author_id: channelId }).toArray()
+    : db.videos.filter((v) => String(v.author?.id || v.author_id) === String(channelId));
+  return rows.reduce((s, v) => s + Number(v.views_count || 0), 0);
+}
+
+async function channelPayload(username, viewerId) {
+  const user = await findUserDocByUsername(username);
+  if (!user) return null;
+  const summary = kliqUserSummary(user);
+  const [subscribersCount, videosCount, totalViews, subscribed] = await Promise.all([
+    channelSubscriberCount(user.id),
+    countPublicVideos(user.id),
+    sumChannelViews(user.id),
+    viewerSubscribedToChannel(user.id, viewerId),
+  ]);
+  return {
+    ...summary,
+    bio: user.bio || undefined,
+    subscribersCount: Number(subscribersCount),
+    videosCount: Number(videosCount),
+    totalViews: Number(totalViews),
+    subscribed,
+  };
+}
+
+/** GET a channel (KliqChannel) by username. */
 app.get('/api/channels/:username', optionalAuthMiddleware, async (req, res) => {
   try {
-    const username = String(req.params.username || '').replace(/^@/, '').toLowerCase();
-    const user = await findUserDocByUsername(username);
-    const c = await mongo.getCollection('videos');
-    const rows = c
-      ? await c.find({ owner_username: username, status: 'ready' }).sort({ created_at: -1 }).toArray()
-      : db.videos.filter((v) => String(v.owner_username).toLowerCase() === username && v.status === 'ready');
-    res.json({
-      username,
-      displayName: user?.name || user?.full_name || username,
-      avatarUrl: user?.avatar || undefined,
-      subscriberCount: await channelSubscriberCount(username),
-      subscribed: await viewerSubscribed(username, req.userId || null),
-      videos: await Promise.all(rows.map((v) => serializeVideo(v, req.userId || null))),
-    });
+    const payload = await channelPayload(req.params.username, req.userId || null);
+    if (!payload) return res.status(404).json({ error: 'Channel not found' });
+    res.json(payload);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
-/** Toggle subscribe to a channel. */
+/** POST toggle a channel subscription. */
 app.post('/api/channels/:username/subscribe', authMiddleware, writeLimit, async (req, res) => {
   try {
-    const username = String(req.params.username || '').replace(/^@/, '').toLowerCase();
-    const userId = req.user.id;
+    const channel = await findUserDocByUsername(req.params.username);
+    if (!channel) return res.status(404).json({ error: 'Channel not found' });
+    if (String(channel.id) === String(req.user.id))
+      return res.status(400).json({ error: "You can't subscribe to yourself" });
     const c = await mongo.getCollection('channel_subs');
-    let subscribed;
     if (c) {
-      const existing = await c.findOne({ channel: username, user_id: userId });
-      if (existing) {
-        await c.deleteOne({ _id: existing._id });
-        subscribed = false;
-      } else {
-        await c.insertOne({ channel: username, user_id: userId, created_at: new Date().toISOString() });
-        subscribed = true;
-      }
+      const existing = await c.findOne({ channel_id: channel.id, subscriber_id: req.user.id });
+      if (existing) await c.deleteOne({ _id: existing._id });
+      else await c.insertOne({ channel_id: channel.id, subscriber_id: req.user.id, created_at: new Date().toISOString() });
     } else {
-      const idx = db.channelSubs.findIndex((s) => s.channel === username && s.user_id === userId);
-      if (idx !== -1) {
-        db.channelSubs.splice(idx, 1);
-        subscribed = false;
-      } else {
-        db.channelSubs.push({ channel: username, user_id: userId, created_at: new Date().toISOString() });
-        subscribed = true;
-      }
+      const idx = db.channelSubs.findIndex((s) => s.channel_id === channel.id && s.subscriber_id === req.user.id);
+      if (idx !== -1) db.channelSubs.splice(idx, 1);
+      else db.channelSubs.push({ channel_id: channel.id, subscriber_id: req.user.id, created_at: new Date().toISOString() });
     }
-    res.json({ subscribed, subscriberCount: await channelSubscriberCount(username) });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
-
-/** Mux webhook — flips a video to "ready" once transcoding finishes.
- * NOTE: before enabling Mux in production, harden this with raw-body signature
- * verification using MUX_WEBHOOK_SIGNING_SECRET (mirror the /api/gifts/stripe-webhook
- * express.raw pattern registered before express.json). Left open here because Mux is
- * not yet configured; it only mutates a video that matches a known mux_upload_id. */
-app.post('/api/videos/mux/webhook', async (req, res) => {
-  try {
-    const evt = req.body || {};
-    const data = evt.data || {};
-    if (evt.type === 'video.asset.ready') {
-      const uploadId = data.upload_id;
-      const playbackId = Array.isArray(data.playback_ids) && data.playback_ids[0] ? data.playback_ids[0].id : null;
-      const c = await mongo.getCollection('videos');
-      let video = null;
-      if (uploadId) {
-        video = c ? await c.findOne({ mux_upload_id: uploadId }) : db.videos.find((v) => v.mux_upload_id === uploadId);
-      }
-      if (video) {
-        await updateVideo(video.id, {
-          status: 'ready',
-          mux_asset_id: data.id || null,
-          playback_id: playbackId,
-          duration: Math.round(Number(data.duration || 0)),
-        });
-      }
-    }
-    res.json({ received: true });
+    res.json(await channelPayload(req.params.username, req.user.id));
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
