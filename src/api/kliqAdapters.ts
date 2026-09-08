@@ -24,6 +24,8 @@ import type {
   KliqProfile,
   KliqStory,
   KliqUser,
+  KliqVideo,
+  KliqVideoComment,
   NewPostInput,
 } from "@/types/kliq";
 
@@ -170,6 +172,47 @@ export function adaptStory(raw: Dict | null | undefined): KliqStory {
   const caption = asString(s.caption) || undefined;
   if (caption) story.caption = caption;
   return story;
+}
+
+/** Map a backend video record to a `KliqVideo` (backend already returns camelCase). */
+export function adaptVideo(raw: Dict | null | undefined): KliqVideo {
+  const v = (raw ?? {}) as Dict;
+  const ch = (v.channel ?? {}) as Dict;
+  const status = asString(v.status) as KliqVideo["status"];
+  return {
+    id: asString(v.id ?? v._id),
+    title: asString(v.title),
+    description: asString(v.description),
+    status: status === "ready" || status === "errored" ? status : "uploading",
+    playbackId: (asString(v.playbackId ?? v.playback_id) || null) as string | null,
+    hlsUrl: (asString(v.hlsUrl) || null) as string | null,
+    thumbnailUrl: (asString(v.thumbnailUrl ?? v.thumbnail_url) || null) as string | null,
+    durationSec: asNumber(v.durationSec, v.duration),
+    views: asNumber(v.views),
+    createdAt: asString(v.createdAt ?? v.created_at),
+    channel: {
+      username: asString(ch.username),
+      displayName: asString(ch.displayName || ch.username),
+      avatarUrl: asString(ch.avatarUrl ?? ch.avatar) || undefined,
+      subscriberCount: asNumber(ch.subscriberCount, ch.subscriber_count),
+      subscribed: asBool(ch.subscribed),
+    },
+    likesCount: asNumber(v.likesCount, v.likes_count),
+    commentsCount: asNumber(v.commentsCount, v.comments_count),
+    likedByMe: asBool(v.likedByMe, v.liked_by_me),
+  };
+}
+
+/** Map a backend video comment to a `KliqVideoComment`. */
+export function adaptVideoComment(raw: Dict | null | undefined): KliqVideoComment {
+  const c = (raw ?? {}) as Dict;
+  return {
+    id: asString(c.id ?? c._id),
+    videoId: asString(c.videoId ?? c.video_id),
+    text: asString(c.text ?? c.content),
+    author: adaptUser((c.author ?? {}) as Dict),
+    createdAt: asString(c.createdAt ?? c.created_at),
+  };
 }
 
 /** Map a backend community record to a `KliqCommunity`. */

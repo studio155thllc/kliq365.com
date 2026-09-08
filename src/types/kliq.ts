@@ -25,6 +25,39 @@ export interface KliqProfile extends KliqUser {
   isFollowing: boolean;
 }
 
+export interface KliqVideoChannel {
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  subscriberCount: number;
+  subscribed: boolean;
+}
+
+export interface KliqVideo {
+  id: string;
+  title: string;
+  description: string;
+  status: "uploading" | "ready" | "errored";
+  playbackId: string | null;
+  hlsUrl: string | null;
+  thumbnailUrl: string | null;
+  durationSec: number;
+  views: number;
+  createdAt: string;
+  channel: KliqVideoChannel;
+  likesCount: number;
+  commentsCount: number;
+  likedByMe: boolean;
+}
+
+export interface KliqVideoComment {
+  id: string;
+  videoId: string;
+  text: string;
+  author: KliqUser;
+  createdAt: string;
+}
+
 export interface KliqCommunity {
   id: string;
   slug: string;
