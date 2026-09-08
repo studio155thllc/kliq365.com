@@ -10,13 +10,21 @@
  */
 import { kliqApi as base } from "@/api/kliqApi";
 import type {
+  KliqChallengeInbox,
   KliqComment,
   KliqCommunity,
   KliqFeedPage,
+  KliqGame,
+  KliqGameChallenge,
+  KliqLeaderboard,
   KliqPost,
   KliqProfile,
+  KliqRadioStation,
+  KliqScoreResult,
   KliqStory,
   KliqUser,
+  NewRadioStationInput,
+  RadioFollowResult,
 } from "./types";
 
 export const kliqApi = {
@@ -46,6 +54,31 @@ export const kliqApi = {
   markStoryViewed: async (storyId: string): Promise<void> => {
     await base.viewStory(storyId);
   },
+
+  // KliqRadio
+  getRadioStations: (genre?: string): Promise<KliqRadioStation[]> =>
+    base.getRadioStations(genre),
+  createRadioStation: (input: NewRadioStationInput): Promise<KliqRadioStation> =>
+    base.createRadioStation(input),
+  getRadioStation: (id: string): Promise<KliqRadioStation> => base.getRadioStation(id),
+  toggleRadioFollow: (id: string): Promise<RadioFollowResult> => base.toggleRadioFollow(id),
+  radioHeartbeat: (id: string, anonId?: string): Promise<number> =>
+    base.radioHeartbeat(id, anonId),
+
+  // Games hub
+  getGames: (category?: string): Promise<KliqGame[]> => base.getGames(category),
+  getGame: (slug: string): Promise<KliqGame> => base.getGame(slug),
+  getGameLeaderboard: (slug: string): Promise<KliqLeaderboard> =>
+    base.getGameLeaderboard(slug),
+  submitGameScore: (slug: string, score: number): Promise<KliqScoreResult> =>
+    base.submitGameScore(slug, score),
+  sendGameChallenge: (slug: string, toUsername: string): Promise<KliqGameChallenge> =>
+    base.sendGameChallenge(slug, toUsername),
+  getGameChallenges: (): Promise<KliqChallengeInbox> => base.getGameChallenges(),
+  acceptGameChallenge: (id: string): Promise<KliqGameChallenge> =>
+    base.acceptGameChallenge(id),
+  declineGameChallenge: (id: string): Promise<KliqGameChallenge> =>
+    base.declineGameChallenge(id),
 };
 
 export default kliqApi;

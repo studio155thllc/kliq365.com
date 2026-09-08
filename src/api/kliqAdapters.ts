@@ -20,8 +20,13 @@
 import type {
   KliqComment,
   KliqCommunity,
+  KliqGame,
+  KliqGameChallenge,
+  KliqLeaderboard,
+  KliqLeaderboardEntry,
   KliqPost,
   KliqProfile,
+  KliqRadioStation,
   KliqStory,
   KliqUser,
   NewPostInput,
@@ -201,6 +206,80 @@ export function adaptComment(raw: Dict | null | undefined): KliqComment {
     text: asString(c.text ?? c.content),
     createdAt: asString(c.createdAt ?? c.created_at),
     likesCount: asNumber(c.likesCount, c.likes_count, c.likes),
+  };
+}
+
+/** Map a backend radio-station record to a `KliqRadioStation`. */
+export function adaptRadioStation(raw: Dict | null | undefined): KliqRadioStation {
+  const s = (raw ?? {}) as Dict;
+  return {
+    id: asString(s.id ?? s._id),
+    name: asString(s.name),
+    genre: asString(s.genre) || "General",
+    description: asString(s.description),
+    coverUrl: asString(s.coverUrl ?? s.cover_url),
+    streamUrl: asString(s.streamUrl ?? s.stream_url),
+    owner: adaptUser((s.owner ?? {}) as Dict),
+    followersCount: asNumber(s.followersCount, s.followers_count),
+    listeners: asNumber(s.listeners),
+    following: asBool(s.following),
+    createdAt: asString(s.createdAt ?? s.created_at),
+  };
+}
+
+/** Map a backend game-hub record to a `KliqGame`. */
+export function adaptGame(raw: Dict | null | undefined): KliqGame {
+  const g = (raw ?? {}) as Dict;
+  return {
+    id: asString(g.id ?? g._id),
+    slug: asString(g.slug),
+    title: asString(g.title ?? g.name),
+    category: asString(g.category) || "General",
+    coverUrl: asString(g.coverUrl ?? g.cover_url),
+  };
+}
+
+/** Map a backend leaderboard row to a `KliqLeaderboardEntry`. */
+export function adaptLeaderboardEntry(raw: Dict | null | undefined): KliqLeaderboardEntry {
+  const e = (raw ?? {}) as Dict;
+  const entry: KliqLeaderboardEntry = {
+    rank: asNumber(e.rank),
+    userId: asString(e.userId ?? e.user_id),
+    username: asString(e.username),
+    displayName: asString(e.displayName ?? e.display_name ?? e.username),
+    score: asNumber(e.score, e.best_score),
+    isMe: asBool(e.isMe, e.is_me),
+  };
+  const avatarUrl = asString(e.avatarUrl ?? e.avatar) || undefined;
+  if (avatarUrl) entry.avatarUrl = avatarUrl;
+  return entry;
+}
+
+/** Map a backend leaderboard payload (`{ entries, me }`) to a `KliqLeaderboard`. */
+export function adaptLeaderboard(raw: Dict | null | undefined): KliqLeaderboard {
+  const l = (raw ?? {}) as Dict;
+  const entries = Array.isArray(l.entries) ? l.entries : [];
+  return {
+    entries: entries.map((e) => adaptLeaderboardEntry(e as Dict)),
+    me: l.me ? adaptLeaderboardEntry(l.me as Dict) : null,
+  };
+}
+
+/** Map a backend challenge record to a `KliqGameChallenge`. */
+export function adaptGameChallenge(raw: Dict | null | undefined): KliqGameChallenge {
+  const c = (raw ?? {}) as Dict;
+  const statusRaw = asString(c.status) || "pending";
+  const status: KliqGameChallenge["status"] =
+    statusRaw === "accepted" || statusRaw === "declined" ? statusRaw : "pending";
+  return {
+    id: asString(c.id ?? c._id),
+    slug: asString(c.slug),
+    gameTitle: asString(c.gameTitle ?? c.game_title),
+    status,
+    from: adaptUser((c.from ?? {}) as Dict),
+    to: adaptUser((c.to ?? {}) as Dict),
+    createdAt: asString(c.createdAt ?? c.created_at),
+    updatedAt: asString(c.updatedAt ?? c.updated_at ?? c.created_at),
   };
 }
 

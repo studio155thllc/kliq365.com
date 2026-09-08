@@ -20,22 +20,34 @@ import {
 import {
   adaptComment,
   adaptCommunity,
+  adaptGame,
+  adaptGameChallenge,
+  adaptLeaderboard,
   adaptPost,
   adaptProfile,
+  adaptRadioStation,
   adaptStory,
   adaptUser,
   toCreatePostPayload,
 } from "@/api/kliqAdapters";
 import type {
+  KliqChallengeInbox,
   KliqComment,
   KliqCommunity,
   KliqFeedPage,
+  KliqGame,
+  KliqGameChallenge,
+  KliqLeaderboard,
   KliqPost,
   KliqProfile,
+  KliqRadioStation,
+  KliqScoreResult,
   KliqStory,
   KliqUser,
   NewPostInput,
+  NewRadioStationInput,
   NewStoryInput,
+  RadioFollowResult,
 } from "@/types/kliq";
 
 type Dict = Record<string, unknown>;
@@ -246,6 +258,130 @@ export async function addComment(
   return adaptComment(created as Dict);
 }
 
+/** KliqRadio: station directory, optionally filtered by genre, mapped to `KliqRadioStation[]`. */
+export async function getRadioStations(genre?: string): Promise<KliqRadioStation[]> {
+  const qs = genre && genre !== "All" ? `?genre=${encodeURIComponent(genre)}` : "";
+  const data = await apiFetch(`/radio/stations${qs}`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { stations?: unknown[] }).stations ?? []);
+  return list.map((s) => adaptRadioStation(s as Dict));
+}
+
+/** KliqRadio: create a creator-owned station. */
+export async function createRadioStation(
+  input: NewRadioStationInput,
+): Promise<KliqRadioStation> {
+  const data = await apiFetch(`/radio/stations`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  return adaptRadioStation(data as Dict);
+}
+
+/** KliqRadio: station detail. */
+export async function getRadioStation(id: string): Promise<KliqRadioStation> {
+  const data = await apiFetch(`/radio/stations/${encodeURIComponent(id)}`);
+  return adaptRadioStation(data as Dict);
+}
+
+/** KliqRadio: toggle follow a station. */
+export async function toggleRadioFollow(id: string): Promise<RadioFollowResult> {
+  const data = (await apiFetch(`/radio/stations/${encodeURIComponent(id)}/follow`, {
+    method: "POST",
+  })) as { following?: boolean; followersCount?: number };
+  return {
+    following: Boolean(data.following),
+    followersCount: Number(data.followersCount ?? 0),
+  };
+}
+
+/** KliqRadio: record a listener heartbeat. Returns the live listener count. */
+export async function radioHeartbeat(id: string, anonId?: string): Promise<number> {
+  const data = (await apiFetch(`/radio/stations/${encodeURIComponent(id)}/heartbeat`, {
+    method: "POST",
+    body: JSON.stringify(anonId ? { anonId } : {}),
+  })) as { listeners?: number };
+  return Number(data.listeners ?? 0);
+}
+
+/** Games: hub catalog, optionally filtered by category, mapped to `KliqGame[]`. */
+export async function getGames(category?: string): Promise<KliqGame[]> {
+  const qs = category && category !== "All" ? `?category=${encodeURIComponent(category)}` : "";
+  const data = await apiFetch(`/games${qs}`);
+  const list: unknown[] = Array.isArray(data)
+    ? data
+    : ((data as { games?: unknown[] }).games ?? []);
+  return list.map((g) => adaptGame(g as Dict));
+}
+
+/** Games: detail for a single game by slug. */
+export async function getGame(slug: string): Promise<KliqGame> {
+  const data = await apiFetch(`/games/${encodeURIComponent(slug)}`);
+  return adaptGame(data as Dict);
+}
+
+/** Games: leaderboard for a game (top rows + the viewer's own row). */
+export async function getGameLeaderboard(slug: string): Promise<KliqLeaderboard> {
+  const data = await apiFetch(`/games/${encodeURIComponent(slug)}/leaderboard`);
+  return adaptLeaderboard(data as Dict);
+}
+
+/** Games: submit a score; returns the viewer's personal best and current rank. */
+export async function submitGameScore(
+  slug: string,
+  score: number,
+): Promise<KliqScoreResult> {
+  const data = (await apiFetch(`/games/${encodeURIComponent(slug)}/scores`, {
+    method: "POST",
+    body: JSON.stringify({ score }),
+  })) as { personalBest?: number; rank?: number };
+  return {
+    personalBest: Number(data.personalBest ?? 0),
+    rank: Number(data.rank ?? 0),
+  };
+}
+
+/** Games: send a friend challenge for a game. */
+export async function sendGameChallenge(
+  slug: string,
+  toUsername: string,
+): Promise<KliqGameChallenge> {
+  const data = await apiFetch(`/games/${encodeURIComponent(slug)}/challenges`, {
+    method: "POST",
+    body: JSON.stringify({ toUsername }),
+  });
+  return adaptGameChallenge(data as Dict);
+}
+
+/** Games: the viewer's incoming + outgoing challenges. */
+export async function getGameChallenges(): Promise<KliqChallengeInbox> {
+  const data = (await apiFetch(`/games/challenges`)) as {
+    incoming?: unknown[];
+    outgoing?: unknown[];
+  };
+  return {
+    incoming: (data.incoming ?? []).map((c) => adaptGameChallenge(c as Dict)),
+    outgoing: (data.outgoing ?? []).map((c) => adaptGameChallenge(c as Dict)),
+  };
+}
+
+/** Games: accept an incoming challenge. */
+export async function acceptGameChallenge(id: string): Promise<KliqGameChallenge> {
+  const data = await apiFetch(`/games/challenges/${encodeURIComponent(id)}/accept`, {
+    method: "POST",
+  });
+  return adaptGameChallenge(data as Dict);
+}
+
+/** Games: decline an incoming challenge. */
+export async function declineGameChallenge(id: string): Promise<KliqGameChallenge> {
+  const data = await apiFetch(`/games/challenges/${encodeURIComponent(id)}/decline`, {
+    method: "POST",
+  });
+  return adaptGameChallenge(data as Dict);
+}
+
 /** Follow a user by username. */
 export function followUser(username: string): Promise<unknown> {
   return client.social.follow(username);
@@ -273,6 +409,19 @@ export const kliqApi = {
   followUser,
   unfollowUser,
   toggleFollow,
+  getRadioStations,
+  createRadioStation,
+  getRadioStation,
+  toggleRadioFollow,
+  radioHeartbeat,
+  getGames,
+  getGame,
+  getGameLeaderboard,
+  submitGameScore,
+  sendGameChallenge,
+  getGameChallenges,
+  acceptGameChallenge,
+  declineGameChallenge,
 };
 
 export default kliqApi;

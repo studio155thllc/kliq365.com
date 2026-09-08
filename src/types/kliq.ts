@@ -89,3 +89,84 @@ export interface KliqFeedPage {
   posts: KliqPost[];
   nextCursor: string | null;
 }
+
+/** A creator-owned KliqRadio station (see `GET /api/radio/stations`). */
+export interface KliqRadioStation {
+  id: string;
+  name: string;
+  genre: string;
+  description: string;
+  coverUrl: string;
+  streamUrl: string;
+  owner: KliqUser;
+  followersCount: number;
+  /** Live distinct listeners within the heartbeat freshness window. */
+  listeners: number;
+  following: boolean;
+  createdAt: string;
+}
+
+/** Payload for creating a station (`POST /api/radio/stations`). */
+export interface NewRadioStationInput {
+  name: string;
+  genre: string;
+  description?: string;
+  coverUrl?: string;
+  streamUrl: string;
+}
+
+/** Result of toggling a station follow (`POST /api/radio/stations/:id/follow`). */
+export interface RadioFollowResult {
+  following: boolean;
+  followersCount: number;
+}
+
+/** A game in the hub catalog (`GET /api/games`). */
+export interface KliqGame {
+  id: string;
+  slug: string;
+  title: string;
+  category: string;
+  coverUrl: string;
+}
+
+/** A single leaderboard row (`GET /api/games/:slug/leaderboard`). */
+export interface KliqLeaderboardEntry {
+  rank: number;
+  userId: string;
+  username: string;
+  displayName: string;
+  avatarUrl?: string;
+  score: number;
+  isMe: boolean;
+}
+
+/** A leaderboard: the top rows plus the viewer's own row (even if outside the top). */
+export interface KliqLeaderboard {
+  entries: KliqLeaderboardEntry[];
+  me: KliqLeaderboardEntry | null;
+}
+
+/** Result of submitting a score (`POST /api/games/:slug/scores`). */
+export interface KliqScoreResult {
+  personalBest: number;
+  rank: number;
+}
+
+/** A friend challenge for a game (see the games challenge endpoints). */
+export interface KliqGameChallenge {
+  id: string;
+  slug: string;
+  gameTitle: string;
+  status: "pending" | "accepted" | "declined";
+  from: KliqUser;
+  to: KliqUser;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** The viewer's incoming + outgoing challenges (`GET /api/games/challenges`). */
+export interface KliqChallengeInbox {
+  incoming: KliqGameChallenge[];
+  outgoing: KliqGameChallenge[];
+}
