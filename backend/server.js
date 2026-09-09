@@ -226,6 +226,31 @@ app.get('/api/health', async (req, res) => {
   return res.json(body);
 });
 
+/**
+ * Deterministic initials avatar (SVG). Public, no storage, no external service —
+ * used as the default profile photo so onboarding never depends on durable blob
+ * storage being configured. Must stay before the `/api/:entity` wildcards.
+ */
+app.get('/api/avatar', (req, res) => {
+  const raw = String(req.query.name || req.query.u || 'K').trim() || 'K';
+  const parts = raw.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(Boolean);
+  const initials = ((parts[0]?.[0] || raw[0] || 'K') + (parts[1]?.[0] || '')).toUpperCase().slice(0, 2);
+  let h = 0;
+  for (let i = 0; i < raw.length; i += 1) h = (h * 31 + raw.charCodeAt(i)) >>> 0;
+  const hue = h % 360;
+  const c1 = `hsl(${hue}, 68%, 45%)`;
+  const c2 = `hsl(${(hue + 42) % 360}, 68%, 55%)`;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="${initials}">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>` +
+    `<rect width="256" height="256" rx="36" fill="url(#g)"/>` +
+    `<text x="50%" y="50%" dy="0.35em" text-anchor="middle" font-family="system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif" font-size="112" font-weight="700" fill="#ffffff">${initials}</text>` +
+    `</svg>`;
+  res.set('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=31536000, immutable');
+  res.send(svg);
+});
+
 /** Per-instance counters for ops (RSS, cache hits, posts created). */
 app.get('/api/metrics', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -603,12 +628,17 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
       return res.status(400).json({ message: passwordCheck.message });
     }
 
-    if (!isValidProfilePhotoUrl(avatar)) {
-      return res.status(400).json({
-        message: 'A profile photo is required. Upload a JPEG, PNG, WebP, or GIF before continuing.',
-      });
-    }
-    const avatarUrl = avatar.trim();
+    // A profile photo is optional at signup. When one isn't provided — or when
+    // durable upload storage (Blob) isn't configured so the client couldn't host
+    // one — assign a generated initials avatar so every new user still gets a
+    // real, server-backed account instead of being blocked.
+    const publicBase =
+      String(process.env.APP_ORIGIN || process.env.APP_URL || process.env.FRONTEND_URL || '')
+        .trim()
+        .replace(/\/$/, '') || `${req.protocol}://${req.get('host')}`;
+    const avatarUrl = isValidProfilePhotoUrl(avatar)
+      ? avatar.trim()
+      : `${publicBase}/api/avatar?name=${encodeURIComponent(String(name || username || 'K'))}`;
 
     const normUsername = String(username || email?.split('@')[0] || '')
       .trim()
