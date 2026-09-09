@@ -67,13 +67,7 @@ export async function uploadRegistrationPhoto(file) {
   if (file.size > PROFILE_PHOTO_MAX_BYTES) {
     throw new Error(`Image must be under ${PROFILE_PHOTO_MAX_MB} MB`);
   }
-  try {
-    return await uploadFile(file);
-  } catch (e) {
-    const msg = (e?.message || '').toLowerCase();
-    if (msg.includes('only jpeg') || msg.includes('400') || msg.includes('413') || msg.includes('entity too large')) {
-      throw e;
-    }
-    return readFileAsDataUrl(file);
-  }
+  // A real hosted https URL is mandatory — never fall back to an embedded data
+  // URL (which would create a fake/unhosted avatar and a browser-only account).
+  return uploadFile(file);
 }
