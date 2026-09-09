@@ -34,6 +34,7 @@
     "mobile": "vite --config vite.mobile.config.js",
     "deploy": "npm run build && vercel --prod",
     "backend": "node backend/server.js",
+  "migrate": "node backend/scripts/migrate.js",
     "test:backend": "node scripts/test-backend.js",
     "test:mongo": "node scripts/test-mongo.cjs",
     "test:integrations": "node scripts/test-integrations.cjs",
