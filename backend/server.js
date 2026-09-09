@@ -51,6 +51,7 @@ const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
+const stripePayments = require('./lib/stripePayments');
 const { initSentry } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
@@ -118,7 +119,7 @@ app.use(
   })
 );
 
-/** Stripe webhook needs raw body — must run before express.json() */
+/** Stripe webhooks need the raw body — must run before express.json() */
 app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
   try {
     const sig = req.headers['stripe-signature'];
@@ -127,6 +128,28 @@ app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }),
   } catch (err) {
     console.error('[stripe-webhook]', err.message);
     res.status(err.status || 400).json({ message: err.message });
+  }
+});
+
+// Paid event tickets — issues the ticket only after Stripe confirms payment.
+app.post('/api/events/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const out = await stripePayments.handleTicketWebhook(req.body, req.headers['stripe-signature']);
+    res.json(out);
+  } catch (err) {
+    console.error('[tickets-webhook]', err.message);
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+// Stripe Identity — flips the account to verified once the check passes.
+app.post('/api/identity/stripe/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const out = await stripePayments.handleIdentityWebhook(req.body, req.headers['stripe-signature']);
+    res.json(out);
+  } catch (err) {
+    console.error('[identity-webhook]', err.message);
+    res.status(err.status || 400).json({ error: err.message });
   }
 });
 
