@@ -747,6 +747,18 @@ function registerKliqV6Routes(app, deps) {
     let rsvped = false;
     if (viewerId) rsvped = !!(await rsvps.findOne({ event_id: String(e.id), user_id: String(viewerId) }));
     const host = e.host_id ? await findUserDocById(e.host_id) : null;
+    const capacity = Number(e.capacity || 0);
+    let ticketTypes = (e.ticket_types || e.ticketTypes || []).map((t) => ({
+      id: String(t.id),
+      name: t.name,
+      priceCents: Number(t.priceCents ?? t.price_cents ?? 0),
+      remaining: Number(t.remaining ?? 0),
+    }));
+    // Every event has at least one ticket type so the UI never renders an empty
+    // price (Math.min of []) and the ticket/RSVP flow always has a target.
+    if (ticketTypes.length === 0) {
+      ticketTypes = [{ id: 'ga', name: 'General Admission', priceCents: 0, remaining: capacity || 100 }];
+    }
     return {
       id: String(e.id),
       slug: e.slug || String(e.id),
@@ -761,17 +773,72 @@ function registerKliqV6Routes(app, deps) {
       category: e.category || 'General',
       currency: e.currency || 'USD',
       attendeesCount: Number(e.attendees_count || e.attendeesCount || 0) + attendeeExtra,
-      capacity: Number(e.capacity || 0),
+      capacity,
       host: host ? toKliqUser(host) : toKliqUser({ id: e.host_id, username: e.host_username }),
       rsvped,
-      ticketTypes: (e.ticket_types || e.ticketTypes || []).map((t) => ({
-        id: String(t.id),
-        name: t.name,
-        priceCents: Number(t.priceCents ?? t.price_cents ?? 0),
-        remaining: Number(t.remaining ?? 0),
-      })),
+      ticketTypes,
     };
   }
+
+  const slugify = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'event';
+
+  // Create an event (host = current user). Typed create so the catalogue can be
+  // populated and every created event's detail/RSVP/ticket routes resolve.
+  app.post('/api/events', authMiddleware, writeLimit, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const title = String(b.title || '').trim();
+      if (!title) return res.status(400).json({ message: 'Event title is required' });
+      const events = await coll('events');
+      let slug = slugify(b.slug || title);
+      if (await events.findOne({ slug })) slug = `${slug}-${Math.random().toString(36).slice(2, 6)}`;
+      const rawTypes = Array.isArray(b.ticketTypes || b.ticket_types) ? (b.ticketTypes || b.ticket_types) : [];
+      const ticket_types = rawTypes
+        .map((t, i) => ({
+          id: String(t.id || `tt_${i}_${Math.random().toString(36).slice(2, 6)}`),
+          name: String(t.name || 'General Admission'),
+          priceCents: Math.max(0, Number(t.priceCents ?? t.price_cents ?? 0)),
+          remaining: Math.max(0, Number(t.remaining ?? t.capacity ?? 100)),
+        }))
+        .filter((t) => t.name);
+      if (ticket_types.length === 0) {
+        ticket_types.push({
+          id: 'ga',
+          name: 'General Admission',
+          priceCents: 0,
+          remaining: Math.max(0, Number(b.capacity || 0)) || 100,
+        });
+      }
+      const doc = {
+        id: genId('ev'),
+        slug,
+        title,
+        description: String(b.description || ''),
+        cover_url: String(b.coverUrl || b.cover_url || ''),
+        starts_at: b.startsAt || b.starts_at || new Date(Date.now() + 7 * 86_400_000).toISOString(),
+        ends_at: b.endsAt || b.ends_at || undefined,
+        venue: String(b.venue || (b.isOnline ? 'Online' : '')),
+        city: String(b.city || ''),
+        is_online: !!(b.isOnline ?? b.is_online),
+        category: String(b.category || 'Community'),
+        currency: String(b.currency || 'USD'),
+        capacity: Math.max(0, Number(b.capacity || 0)),
+        host_id: String(req.user.id),
+        host_username: req.user.username,
+        ticket_types,
+        created_at: nowIso(),
+      };
+      await events.insertOne(doc);
+      res.status(201).json(await serializeEvent(doc, req.user.id));
+    } catch (err) {
+      res.status(500).json({ message: err.message });
+    }
+  });
 
   app.get('/api/events', optionalAuthMiddleware, async (req, res) => {
     try {
@@ -842,7 +909,12 @@ function registerKliqV6Routes(app, deps) {
       if (!e) return res.status(404).json({ message: 'Event not found' });
       const ticketTypeId = String(req.body?.ticketTypeId || '');
       const quantity = Math.max(1, Number(req.body?.quantity || 1));
-      const types = e.ticket_types || e.ticketTypes || [];
+      // Default a free General Admission when the event has no stored types,
+      // matching what serializeEvent shows so the id the client sees resolves.
+      let types = e.ticket_types || e.ticketTypes || [];
+      if (types.length === 0) {
+        types = [{ id: 'ga', name: 'General Admission', priceCents: 0, remaining: Number(e.capacity) || 100 }];
+      }
       const type = types.find((t) => String(t.id) === ticketTypeId);
       if (!type) return res.status(404).json({ message: 'Ticket type not found' });
       const price = Number(type.priceCents ?? type.price_cents ?? 0);

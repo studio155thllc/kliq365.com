@@ -1086,6 +1086,58 @@ export const kliqApi = {
     return e;
   },
 
+  /** Host a new event. POST /api/events */
+  async createEvent(input: {
+    title: string;
+    description?: string;
+    city?: string;
+    venue?: string;
+    isOnline?: boolean;
+    category?: string;
+    startsAt?: string;
+    capacity?: number;
+    ticketTypes?: { name: string; priceCents: number; remaining?: number }[];
+  }): Promise<KliqEvent> {
+    if (API_URL)
+      return http<KliqEvent>("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+    await delay(200);
+    const slug =
+      input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "event";
+    const ticketTypes =
+      input.ticketTypes && input.ticketTypes.length
+        ? input.ticketTypes.map((t, i) => ({
+            id: `tt_${i}`,
+            name: t.name,
+            priceCents: t.priceCents,
+            remaining: t.remaining ?? 100,
+          }))
+        : [{ id: "ga", name: "General Admission", priceCents: 0, remaining: input.capacity ?? 100 }];
+    const ev: KliqEvent = {
+      id: `ev_${Date.now()}`,
+      slug,
+      title: input.title,
+      description: input.description ?? "",
+      coverUrl: "",
+      startsAt: input.startsAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      venue: input.venue ?? (input.isOnline ? "Online" : ""),
+      city: input.city ?? "",
+      isOnline: !!input.isOnline,
+      category: input.category ?? "Community",
+      currency: "USD",
+      attendeesCount: 0,
+      capacity: input.capacity ?? 0,
+      host: me,
+      rsvped: false,
+      ticketTypes,
+    };
+    demoStore.events = [ev, ...demoStore.events];
+    return ev;
+  },
+
   /** POST /api/events/:slug/rsvp */
   async toggleRsvp(slug: string): Promise<KliqEvent> {
     if (API_URL) return http<KliqEvent>(`/api/events/${slug}/rsvp`, { method: "POST" });
