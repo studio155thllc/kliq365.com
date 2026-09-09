@@ -242,8 +242,32 @@
       "destination": "/api/k365-proxy?path=trust/:path*"
     },
     {
+      "source": "/api/trust",
+      "destination": "/api/k365-proxy?path=trust"
+    },
+    {
+      "source": "/api/identity/:path*",
+      "destination": "/api/k365-proxy?path=identity/:path*"
+    },
+    {
+      "source": "/api/questions/:path*",
+      "destination": "/api/k365-proxy?path=questions/:path*"
+    },
+    {
+      "source": "/api/questions",
+      "destination": "/api/k365-proxy?path=questions"
+    },
+    {
       "source": "/api/achievements/:path*",
       "destination": "/api/k365-proxy?path=achievements/:path*"
+    },
+    {
+      "source": "/api/achievements",
+      "destination": "/api/k365-proxy?path=achievements"
+    },
+    {
+      "source": "/api/effects",
+      "destination": "/api/k365-proxy?path=effects"
     },
     {
       "source": "/api/announcements/:path*",

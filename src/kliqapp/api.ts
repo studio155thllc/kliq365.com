@@ -164,7 +164,12 @@ function delay(ms = 200) {
 
 export const kliqApi = {
   async getFeed(): Promise<KliqPost[]> {
-    if (API_URL) return http<KliqPost[]>("/api/feed");
+    if (API_URL) {
+      // The backend paginated feed returns { posts, items, nextCursor };
+      // tolerate a bare array too.
+      const res = await http<KliqPost[] | { posts?: KliqPost[]; items?: KliqPost[] }>("/api/feed");
+      return Array.isArray(res) ? res : (res.posts ?? res.items ?? []);
+    }
     await delay();
     return demoStore.posts;
   },
@@ -220,18 +225,27 @@ export const kliqApi = {
   },
 
   async getComments(postId: string): Promise<KliqComment[]> {
-    if (API_URL) return http<KliqComment[]>(`/api/posts/${postId}/comments`);
+    if (API_URL) {
+      const res = await http<KliqComment[] | { comments?: KliqComment[]; items?: KliqComment[] }>(
+        `/api/posts/${postId}/comments`,
+      );
+      return Array.isArray(res) ? res : (res.comments ?? res.items ?? []);
+    }
     await delay(120);
     return demoStore.comments.filter((c) => c.postId === postId);
   },
 
   async addComment(postId: string, text: string): Promise<KliqComment> {
     if (API_URL) {
-      return http<KliqComment>(`/api/posts/${postId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
+      const res = await http<KliqComment | { comment?: KliqComment }>(
+        `/api/posts/${postId}/comments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        },
+      );
+      return (res as { comment?: KliqComment }).comment ?? (res as KliqComment);
     }
     await delay(120);
     const comment: KliqComment = {
@@ -1072,6 +1086,58 @@ export const kliqApi = {
     return e;
   },
 
+  /** Host a new event. POST /api/events */
+  async createEvent(input: {
+    title: string;
+    description?: string;
+    city?: string;
+    venue?: string;
+    isOnline?: boolean;
+    category?: string;
+    startsAt?: string;
+    capacity?: number;
+    ticketTypes?: { name: string; priceCents: number; remaining?: number }[];
+  }): Promise<KliqEvent> {
+    if (API_URL)
+      return http<KliqEvent>("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+    await delay(200);
+    const slug =
+      input.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "event";
+    const ticketTypes =
+      input.ticketTypes && input.ticketTypes.length
+        ? input.ticketTypes.map((t, i) => ({
+            id: `tt_${i}`,
+            name: t.name,
+            priceCents: t.priceCents,
+            remaining: t.remaining ?? 100,
+          }))
+        : [{ id: "ga", name: "General Admission", priceCents: 0, remaining: input.capacity ?? 100 }];
+    const ev: KliqEvent = {
+      id: `ev_${Date.now()}`,
+      slug,
+      title: input.title,
+      description: input.description ?? "",
+      coverUrl: "",
+      startsAt: input.startsAt ?? new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      venue: input.venue ?? (input.isOnline ? "Online" : ""),
+      city: input.city ?? "",
+      isOnline: !!input.isOnline,
+      category: input.category ?? "Community",
+      currency: "USD",
+      attendeesCount: 0,
+      capacity: input.capacity ?? 0,
+      host: me,
+      rsvped: false,
+      ticketTypes,
+    };
+    demoStore.events = [ev, ...demoStore.events];
+    return ev;
+  },
+
   /** POST /api/events/:slug/rsvp */
   async toggleRsvp(slug: string): Promise<KliqEvent> {
     if (API_URL) return http<KliqEvent>(`/api/events/${slug}/rsvp`, { method: "POST" });
@@ -1109,6 +1175,26 @@ export const kliqApi = {
     };
     demoStore.tickets = [ticket, ...demoStore.tickets];
     return ticket;
+  },
+
+  /**
+   * POST /api/events/:slug/checkout { ticketTypeId, quantity }
+   * Paid tickets: returns a Stripe Checkout URL. The ticket is issued by the
+   * Stripe webhook once the payment clears (server/routes/ticket-checkout.js).
+   */
+  async startTicketCheckout(
+    slug: string,
+    ticketTypeId: string,
+    quantity = 1,
+  ): Promise<{ checkoutUrl: string }> {
+    if (API_URL)
+      return http<{ checkoutUrl: string }>(`/api/events/${slug}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketTypeId, quantity }),
+      });
+    await delay(200);
+    return { checkoutUrl: "" };
   },
 
   /** GET /api/events/tickets/mine */
@@ -1266,6 +1352,17 @@ export const kliqApi = {
     await delay(220);
     demoStore.trust = { ...demoStore.trust, pendingReview: true };
     return demoStore.trust;
+  },
+
+  /**
+   * POST /api/identity/session
+   * Starts a Stripe Identity document + selfie check and returns the hosted
+   * URL. The webhook flips the account to ID-verified when it passes.
+   */
+  async startIdentityCheck(): Promise<{ url: string }> {
+    if (API_URL) return http<{ url: string }>("/api/identity/session", { method: "POST" });
+    await delay(200);
+    return { url: "" };
   },
 
   /* ---------------- Advanced search — /api/search ---------------- */

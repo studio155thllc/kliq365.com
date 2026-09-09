@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarDays, MapPin, Ticket, Users, Wifi } from "lucide-react";
+import { ArrowLeft, CalendarDays, MapPin, Plus, Ticket, Users, Wifi } from "lucide-react";
 import { toast } from "sonner";
 import type { KliqEvent } from "../types";
 import { kliqApi } from "../api";
@@ -26,6 +26,16 @@ export function Events() {
   const queryClient = useQueryClient();
   const [category, setCategory] = useState("All");
   const [open, setOpen] = useState<KliqEvent | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    title: "",
+    description: "",
+    city: "",
+    startsAt: "",
+    isOnline: false,
+    priceCents: 0,
+  });
 
   const listKey = ["kliq365", "events", category];
   const { data: events, isPending } = useQuery({
@@ -50,8 +60,48 @@ export function Events() {
     }
   };
 
-  const buy = async (event: KliqEvent, ticketTypeId: string) => {
+  const submitEvent = async () => {
+    if (!form.title.trim() || submitting) return;
+    setSubmitting(true);
     try {
+      await kliqApi.createEvent({
+        title: form.title.trim(),
+        description: form.description.trim(),
+        city: form.city.trim(),
+        isOnline: form.isOnline,
+        startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
+        ticketTypes: [
+          {
+            name: form.priceCents > 0 ? "General" : "General Admission",
+            priceCents: Math.max(0, Math.round(form.priceCents)),
+            remaining: 100,
+          },
+        ],
+      });
+      await queryClient.invalidateQueries({ queryKey: ["kliq365", "events"] });
+      setForm({ title: "", description: "", city: "", startsAt: "", isOnline: false, priceCents: 0 });
+      setCreating(false);
+      toast.success("Event published");
+    } catch {
+      toast.error("Couldn't publish the event.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const buy = async (event: KliqEvent, ticketTypeId: string) => {
+    const type = event.ticketTypes.find((t) => t.id === ticketTypeId);
+    try {
+      // Paid ticket -> Stripe Checkout. The ticket lands after payment clears.
+      if (type && type.priceCents > 0) {
+        const { checkoutUrl } = await kliqApi.startTicketCheckout(event.slug, ticketTypeId, 1);
+        if (checkoutUrl) {
+          window.location.href = checkoutUrl;
+          return;
+        }
+        toast.success("Checkout is only live once the server is connected.");
+        return;
+      }
       const ticket = await kliqApi.buyTicket(event.slug, ticketTypeId, 1);
       await queryClient.invalidateQueries({ queryKey: ["kliq365", "tickets"] });
       toast.success(`Ticket confirmed — ${ticket.code}`);
@@ -150,12 +200,85 @@ export function Events() {
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-4">
-      <div>
-        <h1 className="font-display text-xl font-bold text-foreground">Events</h1>
-        <p className="text-sm text-muted-foreground">
-          Meetups, workshops and live sessions — RSVP or grab a ticket.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-xl font-bold text-foreground">Events</h1>
+          <p className="text-sm text-muted-foreground">
+            Meetups, workshops and live sessions — RSVP or grab a ticket.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setCreating((v) => !v)}
+          className="flex shrink-0 items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground"
+        >
+          <Plus className="h-4 w-4" /> Host an event
+        </button>
       </div>
+
+      {creating && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <h2 className="font-display text-sm font-semibold text-foreground">Host an event</h2>
+          <input
+            value={form.title}
+            onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+            placeholder="Event title"
+            className="w-full rounded-xl border border-input bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <textarea
+            value={form.description}
+            onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+            placeholder="What's it about?"
+            rows={2}
+            className="w-full rounded-xl border border-input bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              value={form.city}
+              onChange={(e) => setForm((f) => ({ ...f, city: e.target.value }))}
+              placeholder="City"
+              className="w-full rounded-xl border border-input bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+            <input
+              type="datetime-local"
+              value={form.startsAt}
+              onChange={(e) => setForm((f) => ({ ...f, startsAt: e.target.value }))}
+              className="w-full rounded-xl border border-input bg-muted px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input
+                type="checkbox"
+                checked={form.isOnline}
+                onChange={(e) => setForm((f) => ({ ...f, isOnline: e.target.checked }))}
+              />
+              Online event
+            </label>
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              Ticket price ($)
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={form.priceCents ? form.priceCents / 100 : 0}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, priceCents: Math.max(0, Number(e.target.value) * 100) }))
+                }
+                className="w-24 rounded-xl border border-input bg-muted px-3 py-1.5 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={submitEvent}
+              disabled={!form.title.trim() || submitting}
+              className="ml-auto rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+            >
+              {submitting ? "Publishing…" : "Publish event"}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {CATEGORIES.map((c) => (

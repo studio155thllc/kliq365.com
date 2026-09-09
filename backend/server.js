@@ -48,6 +48,7 @@ const messagesStore = require('./lib/messagesStore');
 const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
+const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
 const { initSentry } = require('./lib/sentry');
@@ -395,6 +396,7 @@ const db = {
   events: [],
   jobs: [],
   listings: [],
+  announcements: [],
   streams: [],
   follows: [],
   reactions: [],
@@ -1746,6 +1748,9 @@ async function enrichPosts(posts, viewerId) {
       return {
         ...p,
         author: postAuthorObject(p),
+        // camelCase aliases for the modern (KliqPost) UI contract; snake_case kept for back-compat.
+        text: p.text != null ? p.text : (p.content || ''),
+        createdAt: p.createdAt || p.created_at || new Date().toISOString(),
         mediaUrl,
         mediaType,
         likesCount: eng.likesCount,
@@ -1839,7 +1844,8 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
       db.posts.unshift(post);
       metricsInc('posts_created');
       await invalidateFeedCache();
-      res.json(post);
+      const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+      res.json(enriched);
       await notifyFollowersOfNewPost(post);
       return;
     }
@@ -1847,7 +1853,8 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
     db.posts.unshift(post);
     metricsInc('posts_created');
     await invalidateFeedCache();
-    res.json(post);
+    const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+    res.json(enriched);
     await notifyFollowersOfNewPost(post);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -2319,7 +2326,11 @@ app.post('/api/posts/:id/like', authMiddleware, writeLimit, async (req, res) => 
       }
     }
 
+    // Return the full enriched post (KliqPost) so modern clients can replace
+    // their post object, while keeping the legacy flags for existing callers.
+    const [enrichedPost] = await enrichPosts([serializePost(post)], userId);
     return res.json({
+      ...enrichedPost,
       ok: true,
       liked,
       likedByMe: liked,
@@ -4549,6 +4560,25 @@ app.post('/api/games/challenges/:id/respond', authMiddleware, writeLimit, async 
 });
 
 registerGamesRoutes(app, authMiddleware);
+
+/**
+ * Kliq365 v6 API surface (reels, conversations, notifications, explore, live,
+ * listings, analytics, AI moderate/assistant, events, jobs, polls, Q&A, trust,
+ * search, achievements, effects, announcements). Registered here so its typed
+ * routes win over the generic `/api/:entity` CRUD fallback below.
+ */
+registerKliqV6Routes(app, {
+  mongo,
+  db,
+  authMiddleware,
+  optionalAuthMiddleware,
+  writeLimit,
+  findUserDocById,
+  findUserDocByUsername,
+  loadFeedPage,
+  buildUserProfile,
+  messagesStore,
+});
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
   const { entity } = req.params;
