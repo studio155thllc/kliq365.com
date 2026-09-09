@@ -51,7 +51,18 @@ export function Events() {
   };
 
   const buy = async (event: KliqEvent, ticketTypeId: string) => {
+    const type = event.ticketTypes.find((t) => t.id === ticketTypeId);
     try {
+      // Paid ticket -> Stripe Checkout. The ticket lands after payment clears.
+      if (type && type.priceCents > 0) {
+        const { checkoutUrl } = await kliqApi.startTicketCheckout(event.slug, ticketTypeId, 1);
+        if (checkoutUrl) {
+          window.location.href = checkoutUrl;
+          return;
+        }
+        toast.success("Checkout is only live once the server is connected.");
+        return;
+      }
       const ticket = await kliqApi.buyTicket(event.slug, ticketTypeId, 1);
       await queryClient.invalidateQueries({ queryKey: ["kliq365", "tickets"] });
       toast.success(`Ticket confirmed — ${ticket.code}`);

@@ -31,6 +31,19 @@ export function Verification() {
     }
   };
 
+  const startIdCheck = async () => {
+    try {
+      const { url } = await kliqApi.startIdentityCheck();
+      if (url) {
+        window.location.href = url;
+        return;
+      }
+      toast.success("ID checks go live once the server is connected.");
+    } catch {
+      toast.error("Couldn't start the ID check.");
+    }
+  };
+
   if (isPending || !trust) return <div className="h-64 animate-pulse rounded-2xl bg-card" />;
 
   const level = LEVELS[trust.level]!;
@@ -77,6 +90,17 @@ export function Verification() {
             </div>
           </div>
         ))}
+        <button
+          type="button"
+          onClick={startIdCheck}
+          className="mt-2 w-full rounded-full border border-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted"
+        >
+          Check my ID now
+        </button>
+        <p className="text-xs text-muted-foreground">
+          Photo ID and a selfie are handled by our identity partner — the images never touch
+          Kliq365.
+        </p>
       </section>
 
       <section className="space-y-3 rounded-2xl border border-border bg-card p-4">

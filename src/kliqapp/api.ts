@@ -1111,6 +1111,26 @@ export const kliqApi = {
     return ticket;
   },
 
+  /**
+   * POST /api/events/:slug/checkout { ticketTypeId, quantity }
+   * Paid tickets: returns a Stripe Checkout URL. The ticket is issued by the
+   * Stripe webhook once the payment clears (server/routes/ticket-checkout.js).
+   */
+  async startTicketCheckout(
+    slug: string,
+    ticketTypeId: string,
+    quantity = 1,
+  ): Promise<{ checkoutUrl: string }> {
+    if (API_URL)
+      return http<{ checkoutUrl: string }>(`/api/events/${slug}/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketTypeId, quantity }),
+      });
+    await delay(200);
+    return { checkoutUrl: "" };
+  },
+
   /** GET /api/events/tickets/mine */
   async getMyTickets(): Promise<KliqTicket[]> {
     if (API_URL) return http<KliqTicket[]>("/api/events/tickets/mine");
@@ -1266,6 +1286,17 @@ export const kliqApi = {
     await delay(220);
     demoStore.trust = { ...demoStore.trust, pendingReview: true };
     return demoStore.trust;
+  },
+
+  /**
+   * POST /api/identity/session
+   * Starts a Stripe Identity document + selfie check and returns the hosted
+   * URL. The webhook flips the account to ID-verified when it passes.
+   */
+  async startIdentityCheck(): Promise<{ url: string }> {
+    if (API_URL) return http<{ url: string }>("/api/identity/session", { method: "POST" });
+    await delay(200);
+    return { url: "" };
   },
 
   /* ---------------- Advanced search — /api/search ---------------- */
