@@ -404,9 +404,17 @@ const MobileApp = () => {
               // Only use profile link for "Add Story" (own, no story); stories with content open the viewer
               const profileUrl = !story.hasStory && story.isOwn ? '/profile' : null;
               return (
-              <motion.div
+              <motion.button
                 key={story.id}
-                className="flex flex-col items-center gap-1.5 flex-shrink-0"
+                type="button"
+                className="flex flex-col items-center gap-1.5 flex-shrink-0 border-0 bg-transparent p-0 text-left"
+                aria-label={
+                  story.isOwn && !story.hasStory
+                    ? 'Add a story'
+                    : story.isLive
+                      ? `Watch ${story.username}'s live story`
+                      : `View ${story.username}'s story`
+                }
                 onClick={() => {
                   if (story.isLive && story.username) {
                     navigate(`/live/room/${encodeURIComponent(story.username)}`);
@@ -436,7 +444,7 @@ const MobileApp = () => {
                   </div>
                 </div>
                 <span className="text-[11px] font-medium w-16 text-center truncate" style={{ color: story.isOwn ? theme.textMuted : theme.text }}>{story.isOwn ? 'Add Story' : story.username}</span>
-              </motion.div>
+              </motion.button>
             ); })}
           </div>
         </div>
@@ -535,7 +543,13 @@ const MobileApp = () => {
                       </div>
                     )}
                   </div>
-                  <button><MoreHorizontal className="w-5 h-5" style={{ color: theme.textSecondary }} /></button>
+                  <button
+                    type="button"
+                    aria-label={`More options for ${post.user?.username || 'post'}`}
+                    className="rounded-lg p-1"
+                  >
+                    <MoreHorizontal className="w-5 h-5" style={{ color: theme.textSecondary }} aria-hidden />
+                  </button>
                 </div>
                 <div className="aspect-square relative bg-black/40">
                   {getPostMediaUrl(post) ? (
@@ -556,19 +570,29 @@ const MobileApp = () => {
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-4">
                       <motion.button
+                        type="button"
+                        aria-label={isLiked ? 'Unlike post' : 'Like post'}
+                        aria-pressed={isLiked}
                         onClick={() => toggleLike(post.id)}
                         whileTap={{ scale: 0.8 }}
                       >
-                        <Heart className={`w-7 h-7 ${isLiked ? 'scale-110' : ''}`} style={{ color: isLiked ? '#ef4444' : theme.text }} fill={isLiked ? '#ef4444' : 'none'} />
+                        <Heart className={`w-7 h-7 ${isLiked ? 'scale-110' : ''}`} style={{ color: isLiked ? '#ef4444' : theme.text }} fill={isLiked ? '#ef4444' : 'none'} aria-hidden />
                       </motion.button>
-                      <button><MessageCircle className="w-7 h-7" style={{ color: theme.text }} /></button>
-                      <button><Send className="w-6 h-6" style={{ color: theme.text }} /></button>
+                      <button type="button" aria-label="Comment on post">
+                        <MessageCircle className="w-7 h-7" style={{ color: theme.text }} aria-hidden />
+                      </button>
+                      <button type="button" aria-label="Share post">
+                        <Send className="w-6 h-6" style={{ color: theme.text }} aria-hidden />
+                      </button>
                     </div>
                     <motion.button
+                      type="button"
+                      aria-label={isSaved ? 'Remove post from saved' : 'Save post'}
+                      aria-pressed={isSaved}
                       onClick={() => toggleSave(post.id)}
                       whileTap={{ scale: 0.8 }}
                     >
-                      <Bookmark className="w-7 h-7" style={{ color: isSaved ? '#6366f1' : theme.text }} fill={isSaved ? '#6366f1' : 'none'} />
+                      <Bookmark className="w-7 h-7" style={{ color: isSaved ? '#6366f1' : theme.text }} fill={isSaved ? '#6366f1' : 'none'} aria-hidden />
                     </motion.button>
                   </div>
                   <p className="font-semibold text-sm mb-1" style={{ color: theme.text }}>{(isLiked ? post.likes + 1 : post.likes).toLocaleString()} likes</p>
@@ -634,7 +658,9 @@ const MobileApp = () => {
           <StatusBar light />
           <div className="px-4 py-2 flex items-center justify-between">
             <span className="text-white text-lg font-bold">Reels</span>
-            <button className="p-2"><Camera className="w-6 h-6 text-white" /></button>
+            <button type="button" className="p-2" aria-label="Create a reel">
+              <Camera className="w-6 h-6 text-white" aria-hidden />
+            </button>
           </div>
         </div>
         <div className="absolute right-3 bottom-32 flex flex-col items-center gap-5">
@@ -665,8 +691,8 @@ const MobileApp = () => {
               <Bookmark className={`w-7 h-7 ${reelSaved ? 'text-indigo-400 fill-indigo-400' : 'text-white'}`} />
             </div>
           </motion.button>
-          <button className="flex flex-col items-center">
-            <div className="p-2 rounded-full bg-white/10 backdrop-blur-md"><MoreHorizontal className="w-7 h-7 text-white" /></div>
+          <button type="button" className="flex flex-col items-center" aria-label="More reel options">
+            <div className="p-2 rounded-full bg-white/10 backdrop-blur-md"><MoreHorizontal className="w-7 h-7 text-white" aria-hidden /></div>
           </button>
           <div className="w-9 h-9 rounded-lg border-2 border-white flex items-center justify-center mt-2" style={{ background: 'linear-gradient(135deg, #6366f1, #ec4899)' }}>
             <Music className="w-5 h-5 text-white" />
@@ -674,10 +700,13 @@ const MobileApp = () => {
         </div>
         <div className="absolute bottom-3 left-3 right-16 px-4">
           <button
+            type="button"
+            aria-label={isMuted ? 'Unmute reel' : 'Mute reel'}
+            aria-pressed={isMuted}
             onClick={() => setIsMuted(!isMuted)}
             className="p-2 bg-black/50 backdrop-blur-md rounded-full mb-2"
           >
-            {isMuted ? <VolumeX className="w-4 h-4 text-white" /> : <Volume2 className="w-4 h-4 text-white" />}
+            {isMuted ? <VolumeX className="w-4 h-4 text-white" aria-hidden /> : <Volume2 className="w-4 h-4 text-white" aria-hidden />}
           </button>
           <div className="flex items-center gap-3 mb-3">
             {reel.user?.username ? (
@@ -1688,8 +1717,8 @@ const MobileApp = () => {
             >
               <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: theme.border }}>
                 <span className="text-lg font-bold" style={{ color: theme.text }}>New post</span>
-                <motion.button onClick={() => { setShowCreatePost(false); setCreatePostContent(''); }} className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }} whileTap={{ scale: 0.9 }}>
-                  <X className="w-5 h-5" style={{ color: theme.text }} />
+                <motion.button type="button" aria-label="Close new post" onClick={() => { setShowCreatePost(false); setCreatePostContent(''); }} className="p-2 rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }} whileTap={{ scale: 0.9 }}>
+                  <X className="w-5 h-5" style={{ color: theme.text }} aria-hidden />
                 </motion.button>
               </div>
               <div className="p-4">
@@ -1821,12 +1850,14 @@ const MobileApp = () => {
                 )}
               </div>
               <motion.button
+                type="button"
+                aria-label="Close story viewer"
                 onClick={() => { setShowStoryViewer(false); setActiveStory(null); }}
                 className="p-2 rounded-full"
                 style={{ background: 'rgba(255,255,255,0.2)' }}
                 whileTap={{ scale: 0.9 }}
               >
-                <X className="w-6 h-6 text-white" />
+                <X className="w-6 h-6 text-white" aria-hidden />
               </motion.button>
             </div>
             <div
