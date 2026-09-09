@@ -71,9 +71,16 @@ export async function uploadRegistrationPhoto(file) {
     return await uploadFile(file);
   } catch (e) {
     const msg = (e?.message || '').toLowerCase();
+    // Genuine problems with the file itself should surface to the user.
     if (msg.includes('only jpeg') || msg.includes('400') || msg.includes('413') || msg.includes('entity too large')) {
       throw e;
     }
-    return readFileAsDataUrl(file);
+    // Upload storage unavailable (e.g. Blob not configured): return null so the
+    // caller registers against the API and the server assigns a default avatar,
+    // instead of creating a browser-only account from an embedded data URL.
+    return null;
   }
 }
+
+// Kept for callers that still want an inline preview data URL.
+export { readFileAsDataUrl };

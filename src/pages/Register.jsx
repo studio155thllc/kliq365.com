@@ -134,54 +134,20 @@ export default function Register({ onRegisterSuccess }) {
       setError(passwordStrength.message || 'Please choose a stronger password.');
       return;
     }
-    if (!photoFile) {
-      setError('Please upload a profile photo.');
-      return;
-    }
-
     setLoading(true);
     try {
-      let avatar;
-      try {
-        avatar = await uploadRegistrationPhoto(photoFile);
-      } catch (uploadErr) {
-        setError(uploadErr?.message || 'Could not process your photo. Try another image.');
-        return;
-      }
-
-      const dataUrlSignup = typeof avatar === 'string' && avatar.startsWith('data:image/');
-
-      if (dataUrlSignup) {
-        const newUser = {
-          id: `user_${Date.now()}_${cleanUsername}`,
-          username: cleanUsername,
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          avatar,
-          role: 'user',
-          verified: false,
-          followers: 0,
-          following: 0,
-          posts: 0,
-          bio: '',
-          location: '',
-          website: '',
-          coverPhoto: '',
-        };
-        useSyncStore.getState().replaceUser(newUser);
-        useSyncStore.setState({
-          followingUsernames: [],
-          profileShowcase: createDefaultProfileShowcase(newUser.email),
-        });
+      // A profile photo is optional at signup: upload it when durable storage is
+      // available, otherwise register on the server anyway and let it assign a
+      // generated default avatar. We never fall back to a browser-only "ghost"
+      // account — every new user gets a real, server-backed account.
+      let avatar = null;
+      if (photoFile) {
         try {
-          await putUser({ ...newUser, migratedAt: new Date().toISOString() });
-          useSyncStore.getState().addRealUser?.(newUser);
-        } catch (putErr) {
-          console.warn('[Register] putUser (offline) failed:', putErr?.message ?? putErr);
+          avatar = await uploadRegistrationPhoto(photoFile);
+        } catch (uploadErr) {
+          setError(uploadErr?.message || 'Could not process your photo. Try another image.');
+          return;
         }
-        onRegisterSuccess?.();
-        navigate(returnTo, { replace: true });
-        return;
       }
 
       try {
@@ -190,7 +156,7 @@ export default function Register({ onRegisterSuccess }) {
           password,
           name: name.trim(),
           username: cleanUsername,
-          avatar,
+          avatar: avatar || undefined,
         });
         apiClient.auth.setToken(token, { remember: true });
         const syncUser = mapApiUserToSync(user);
@@ -234,7 +200,7 @@ export default function Register({ onRegisterSuccess }) {
         username: cleanUsername,
         name: name.trim(),
         email: email.trim().toLowerCase(),
-        avatar,
+        avatar: avatar || PLACEHOLDER_AVATAR,
         role: 'user',
         verified: false,
         followers: 0,
@@ -310,7 +276,7 @@ export default function Register({ onRegisterSuccess }) {
           <form onSubmit={handleSubmit} className="space-y-4" aria-labelledby="register-form-heading">
             <div>
               <span className="block text-sm font-medium text-gray-600 dark:text-[#9ca3af] mb-2">
-                Profile photo <span className="text-red-500">*</span>
+                Profile photo <span className="text-gray-400 font-normal">(optional)</span>
               </span>
               <div className="flex items-center gap-4">
                 <div className="relative w-24 h-24 rounded-full overflow-hidden bg-gray-200 dark:bg-white/10 shrink-0 border border-gray-300 dark:border-white/10 flex items-center justify-center">
@@ -337,7 +303,7 @@ export default function Register({ onRegisterSuccess }) {
                     {photoFile ? 'Change photo' : 'Choose photo'}
                   </button>
                   <p className="text-xs text-gray-500 dark:text-[#6b7280] mt-2">
-                    Required for new accounts. JPEG, PNG, WebP, or GIF · max {PROFILE_PHOTO_MAX_MB} MB
+                    Optional — we'll create one from your initials if you skip it. JPEG, PNG, WebP, or GIF · max {PROFILE_PHOTO_MAX_MB} MB
                   </p>
                 </div>
               </div>
