@@ -1844,7 +1844,8 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
       db.posts.unshift(post);
       metricsInc('posts_created');
       await invalidateFeedCache();
-      res.json(post);
+      const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+      res.json(enriched);
       await notifyFollowersOfNewPost(post);
       return;
     }
@@ -1852,7 +1853,8 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
     db.posts.unshift(post);
     metricsInc('posts_created');
     await invalidateFeedCache();
-    res.json(post);
+    const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+    res.json(enriched);
     await notifyFollowersOfNewPost(post);
   } catch (err) {
     res.status(500).json({ message: err.message });
@@ -2324,7 +2326,11 @@ app.post('/api/posts/:id/like', authMiddleware, writeLimit, async (req, res) => 
       }
     }
 
+    // Return the full enriched post (KliqPost) so modern clients can replace
+    // their post object, while keeping the legacy flags for existing callers.
+    const [enrichedPost] = await enrichPosts([serializePost(post)], userId);
     return res.json({
+      ...enrichedPost,
       ok: true,
       liked,
       likedByMe: liked,

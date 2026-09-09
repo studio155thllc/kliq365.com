@@ -164,7 +164,12 @@ function delay(ms = 200) {
 
 export const kliqApi = {
   async getFeed(): Promise<KliqPost[]> {
-    if (API_URL) return http<KliqPost[]>("/api/feed");
+    if (API_URL) {
+      // The backend paginated feed returns { posts, items, nextCursor };
+      // tolerate a bare array too.
+      const res = await http<KliqPost[] | { posts?: KliqPost[]; items?: KliqPost[] }>("/api/feed");
+      return Array.isArray(res) ? res : (res.posts ?? res.items ?? []);
+    }
     await delay();
     return demoStore.posts;
   },
@@ -220,18 +225,27 @@ export const kliqApi = {
   },
 
   async getComments(postId: string): Promise<KliqComment[]> {
-    if (API_URL) return http<KliqComment[]>(`/api/posts/${postId}/comments`);
+    if (API_URL) {
+      const res = await http<KliqComment[] | { comments?: KliqComment[]; items?: KliqComment[] }>(
+        `/api/posts/${postId}/comments`,
+      );
+      return Array.isArray(res) ? res : (res.comments ?? res.items ?? []);
+    }
     await delay(120);
     return demoStore.comments.filter((c) => c.postId === postId);
   },
 
   async addComment(postId: string, text: string): Promise<KliqComment> {
     if (API_URL) {
-      return http<KliqComment>(`/api/posts/${postId}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
+      const res = await http<KliqComment | { comment?: KliqComment }>(
+        `/api/posts/${postId}/comments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        },
+      );
+      return (res as { comment?: KliqComment }).comment ?? (res as KliqComment);
     }
     await delay(120);
     const comment: KliqComment = {
