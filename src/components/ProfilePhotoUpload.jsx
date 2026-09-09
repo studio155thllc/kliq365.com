@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { Camera } from 'lucide-react';
 import { useSyncStore } from '@/store/syncStore';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
-import { uploadFile } from '@/utils/upload';
+import { uploadAvatar } from '@/lib/uploadAvatar';
 import { blobDisplayUrl } from '@/utils/blobDisplayUrl';
 import { apiClient } from '@/api/standaloneClient';
 
@@ -41,7 +41,7 @@ export function ProfilePhotoUpload({ avatar, size = 'md', showButton = true, cla
     setError(null);
     setUploading(true);
     try {
-      const url = await uploadFile(file);
+      const url = await uploadAvatar(file);
       if (isControlled) {
         onChange(url);
       } else {
