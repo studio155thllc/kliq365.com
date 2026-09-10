@@ -160,6 +160,8 @@ function applyUpdate(target, update) {
 
 /* ------------------------------------------------------------------ */
 
+const typesense = require('./typesense');
+
 function registerKliqV6Routes(app, deps) {
   const {
     mongo,
@@ -1267,16 +1269,33 @@ function registerKliqV6Routes(app, deps) {
       const hit = (...fields) => !q || fields.some((f) => String(f || '').toLowerCase().includes(q));
 
       const { posts } = await loadFeedPage(200, null, req.userId || null);
-      let postHits = posts.filter((p) => hit(p.text, p.author?.username) && fresh(p.createdAt || p.created_at));
-      postHits =
-        sort === 'recent'
-          ? postHits.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
-          : postHits.sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+      // Prefer Typesense (fast + typo-tolerant) for matching; fall back to a
+      // Mongo substring scan when it's not configured or unreachable.
+      const tsPostIds = await typesense.searchIds('posts', q, 'text,author_username', 100);
+      let postHits;
+      if (tsPostIds) {
+        const byId = new Map(posts.map((p) => [String(p.id), p]));
+        postHits = tsPostIds.map((id) => byId.get(String(id))).filter(Boolean).filter((p) => fresh(p.createdAt || p.created_at));
+      } else {
+        postHits = posts.filter((p) => hit(p.text, p.author?.username) && fresh(p.createdAt || p.created_at));
+      }
+      if (sort === 'recent') {
+        postHits = [...postHits].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+      } else if (!tsPostIds) {
+        // Typesense already returns by relevance; only re-rank the Mongo fallback.
+        postHits = [...postHits].sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+      }
 
       // People
       const usersCol = await coll('users');
-      const allUsers = await usersCol.find({}).toArray();
-      const peopleDocs = allUsers.filter((u) => hit(u.username, u.name, u.full_name, u.bio)).slice(0, 20);
+      const tsUserIds = await typesense.searchIds('users', q, 'username,name,bio', 20);
+      let peopleDocs;
+      if (tsUserIds) {
+        peopleDocs = (await Promise.all(tsUserIds.map((id) => findUserDocById(id)))).filter(Boolean);
+      } else {
+        const allUsers = await usersCol.find({}).toArray();
+        peopleDocs = allUsers.filter((u) => hit(u.username, u.name, u.full_name, u.bio)).slice(0, 20);
+      }
       const people = await Promise.all(peopleDocs.map((u) => buildUserProfile(u, req.userId || null)));
 
       // Videos
