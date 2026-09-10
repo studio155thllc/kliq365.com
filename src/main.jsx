@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import { HelmetProvider } from 'react-helmet-async';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { Analytics } from '@vercel/analytics/react';
@@ -191,7 +192,9 @@ root.render(
               <ThemeSync />
               <RemoteDataBridge />
               <IncomingCallsShell />
-              <App />
+              <MotionConfig reducedMotion="user">
+                <App />
+              </MotionConfig>
               <Toaster position="top-center" richColors />
               <InstallPrompt />
               <CookieConsentBanner />

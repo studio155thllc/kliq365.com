@@ -97,6 +97,28 @@ body {
   outline: none;
 }
 
+/* Keep keyboard navigation visible against both app themes. */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 3px solid #67e8f9;
+  outline-offset: 3px;
+}
+
+/* Respect users who prefer less motion, including animated feed transitions. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 @layer utilities {
   .glass-effect {
     background: rgba(255, 255, 255, 0.05);
