@@ -161,6 +161,7 @@ function applyUpdate(target, update) {
 /* ------------------------------------------------------------------ */
 
 const typesense = require('./typesense');
+const stripePayments = require('./stripePayments');
 
 function registerKliqV6Routes(app, deps) {
   const {
@@ -952,9 +953,29 @@ function registerKliqV6Routes(app, deps) {
   });
 
   app.post('/api/events/:slug/checkout', authMiddleware, writeLimit, async (req, res) => {
-    // Paid tickets require Stripe. Absent keys => clear not-configured response.
-    if (!process.env.STRIPE_SECRET_KEY) return notConfigured(res, 'Paid ticket checkout');
-    return notConfigured(res, 'Paid ticket checkout');
+    try {
+      const e = await findEventBySlug(req.params.slug);
+      if (!e) return res.status(404).json({ error: 'Event not found' });
+      const ticketTypeId = String(req.body?.ticketTypeId || '');
+      let types = e.ticket_types || e.ticketTypes || [];
+      if (types.length === 0) {
+        types = [{ id: 'ga', name: 'General Admission', priceCents: 0, remaining: Number(e.capacity) || 100 }];
+      }
+      const type = types.find((t) => String(t.id) === ticketTypeId);
+      if (!type) return res.status(404).json({ error: 'Ticket type not found' });
+      const price = Number(type.priceCents ?? type.price_cents ?? 0);
+      if (price <= 0) return res.status(400).json({ error: 'This ticket is free — use the tickets endpoint.' });
+      const out = await stripePayments.createTicketCheckout({
+        event: { id: e.id, slug: e.slug || String(e.id), title: e.title || 'Event' },
+        ticketType: { id: type.id, name: type.name, priceCents: price },
+        quantity: req.body?.quantity,
+        userId: req.user.id,
+        currency: e.currency || 'USD',
+      });
+      res.json(out);
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message });
+    }
   });
 
   /* ================================================================
@@ -1249,9 +1270,26 @@ function registerKliqV6Routes(app, deps) {
   });
 
   app.post('/api/identity/session', authMiddleware, writeLimit, async (req, res) => {
-    // Stripe Identity document + selfie check. No key => not configured.
-    if (!process.env.STRIPE_SECRET_KEY) return notConfigured(res, 'ID verification');
-    return notConfigured(res, 'ID verification');
+    try {
+      const out = await stripePayments.createIdentitySession({ userId: req.user.id });
+      res.json(out);
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/identity/status', authMiddleware, async (req, res) => {
+    try {
+      const verifications = await coll('verifications');
+      const rows = await verifications.find({ user_id: String(req.user.id) }).sort({ created_at: -1 }).toArray();
+      res.json({
+        idVerified: !!req.user.verified,
+        level: req.user.verified ? 'verified' : 'basic',
+        status: rows[0]?.status || 'none',
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   /* ================================================================
