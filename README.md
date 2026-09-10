@@ -206,16 +206,16 @@ Toggle between dark and light mode using the theme switcher in the header.
 
 ## 📄 License
 
-MIT License - Feel free to use and modify as needed.
+MIT License
 
 ## 🙏 Acknowledgments
 
 Built with inspiration from:
-- Instagram's clean design
-- TikTok's video-first approach
-- Facebook's social features
-- Snapchat's stories
-- Bigo Live's streaming capabilities
+- Igram's clean design
+- Tik video-first approach
+- Face's social features
+- Snap stories
+- B Live's streaming capabilities
 
 ---
 
