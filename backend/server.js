@@ -131,6 +131,10 @@ app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }),
   }
 });
 
+// Avatar uploads arrive as base64 JSON (a 5MB image ≈ ~7MB encoded), so give
+// this one route a larger JSON body limit than the global default. Registered
+// before the global parser; body-parser skips the second parse once req._body is set.
+app.use('/api/uploads/avatar', express.json({ limit: '10mb' }));
 app.use(express.json({ limit: process.env.JSON_BODY_LIMIT || '1mb' }));
 
 // Align with Vercel static headers — config/content-security-policy.txt (mitigates XSS; tighten connect-src if you use a fixed API host).
@@ -4627,6 +4631,69 @@ registerKliqV6Routes(app, {
   loadFeedPage,
   buildUserProfile,
   messagesStore,
+});
+
+/**
+ * Avatar upload (base64 JSON). Authenticated users only; validates type/size,
+ * scopes the object by user id, and stores it on Vercel Blob. Registered before
+ * the generic `/api/:entity` wildcard so it isn't shadowed. Degrades to a clean
+ * 503 when durable storage isn't configured.
+ */
+const AVATAR_ALLOWED_TYPES = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+};
+const AVATAR_MAX_SIZE_MB = 5;
+
+app.post('/api/uploads/avatar', authMiddleware, uploadLimit, async (req, res) => {
+  try {
+    const { base64 } = req.body || {};
+    if (!base64 || typeof base64 !== 'string' || !base64.startsWith('data:')) {
+      return res.status(400).json({ error: 'Invalid image data' });
+    }
+    const [meta, data] = base64.split(';base64,');
+    if (!meta || !data) {
+      return res.status(400).json({ error: 'Malformed base64 image' });
+    }
+    const contentType = meta.replace('data:', '').trim();
+    const ext = AVATAR_ALLOWED_TYPES[contentType];
+    if (!ext) {
+      return res.status(400).json({ error: 'Only JPEG, PNG, WebP, or GIF images allowed' });
+    }
+    const buffer = Buffer.from(data, 'base64');
+    const sizeMb = buffer.length / (1024 * 1024);
+    if (sizeMb > AVATAR_MAX_SIZE_MB) {
+      return res.status(413).json({ error: `Image must be under ${AVATAR_MAX_SIZE_MB}MB` });
+    }
+
+    const token = process.env.BLOB_READ_WRITE_TOKEN && String(process.env.BLOB_READ_WRITE_TOKEN).trim();
+    if (!token) {
+      return res.status(503).json({
+        error: 'Image uploads are not configured yet. Set BLOB_READ_WRITE_TOKEN on the API host.',
+      });
+    }
+    let put;
+    try {
+      ({ put } = require('@vercel/blob'));
+    } catch {
+      return res.status(503).json({ error: 'Upload storage is unavailable.' });
+    }
+
+    const userId = req.user?.id || 'anon';
+    const key = `avatars/${userId}/${Date.now()}.${ext}`;
+    const blob = await put(key, buffer, {
+      access: 'public',
+      contentType,
+      token,
+      allowOverwrite: false,
+    });
+    return res.json({ url: blob.url, pathname: blob.pathname });
+  } catch (err) {
+    console.error('Avatar upload error:', err?.message || err);
+    return res.status(500).json({ error: 'Upload failed. Please try again.' });
+  }
 });
 
 app.get('/api/:entity', authMiddleware, (req, res) => {
