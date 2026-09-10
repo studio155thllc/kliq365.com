@@ -5114,6 +5114,10 @@ async function seedGameCatalogIfEmpty() {
   }
   console.log(`👥 Users: ${db.users.length}`);
 
+  // Create Typesense collections up front (best-effort) so search can use them
+  // immediately, not only after the first post/user is written.
+  void typesenseSearch.ensureCollections();
+
   // Readiness report: which integrations are live vs. off (feature-gated).
   const integrations = {
     mongo: Boolean(process.env.MONGODB_URI),

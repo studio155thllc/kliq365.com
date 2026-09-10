@@ -1307,32 +1307,64 @@ function registerKliqV6Routes(app, deps) {
       const hit = (...fields) => !q || fields.some((f) => String(f || '').toLowerCase().includes(q));
 
       const { posts } = await loadFeedPage(200, null, req.userId || null);
-      // Prefer Typesense (fast + typo-tolerant) for matching; fall back to a
-      // Mongo substring scan when it's not configured or unreachable.
+      const byId = new Map(posts.map((p) => [String(p.id), p]));
+      // Mongo substring matches are the authoritative baseline (always complete).
+      let mongoHits = posts.filter((p) => hit(p.text, p.author?.username) && fresh(p.createdAt || p.created_at));
+      mongoHits =
+        sort === 'recent'
+          ? mongoHits.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
+          : mongoHits.sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+      // Typesense is ADDITIVE: it contributes typo-tolerant matches + preferred
+      // ranking, but never removes Mongo matches (Typesense may be sparse until
+      // existing content is reindexed). Union = Typesense-ranked first, then the
+      // rest of the Mongo matches.
       const tsPostIds = await typesense.searchIds('posts', q, 'text,author_username', 100);
       let postHits;
-      if (tsPostIds) {
-        const byId = new Map(posts.map((p) => [String(p.id), p]));
-        postHits = tsPostIds.map((id) => byId.get(String(id))).filter(Boolean).filter((p) => fresh(p.createdAt || p.created_at));
+      if (tsPostIds && tsPostIds.length && sort !== 'recent') {
+        const seen = new Set();
+        postHits = [];
+        for (const id of tsPostIds) {
+          const p = byId.get(String(id));
+          if (p && !seen.has(String(id)) && fresh(p.createdAt || p.created_at)) {
+            seen.add(String(id));
+            postHits.push(p);
+          }
+        }
+        for (const p of mongoHits) {
+          if (!seen.has(String(p.id))) {
+            seen.add(String(p.id));
+            postHits.push(p);
+          }
+        }
       } else {
-        postHits = posts.filter((p) => hit(p.text, p.author?.username) && fresh(p.createdAt || p.created_at));
-      }
-      if (sort === 'recent') {
-        postHits = [...postHits].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-      } else if (!tsPostIds) {
-        // Typesense already returns by relevance; only re-rank the Mongo fallback.
-        postHits = [...postHits].sort((a, b) => (b.likesCount || 0) - (a.likesCount || 0));
+        postHits = mongoHits;
       }
 
-      // People
+      // People — same additive union.
       const usersCol = await coll('users');
+      const allUsers = await usersCol.find({}).toArray();
+      const mongoPeople = allUsers.filter((u) => hit(u.username, u.name, u.full_name, u.bio)).slice(0, 20);
       const tsUserIds = await typesense.searchIds('users', q, 'username,name,bio', 20);
       let peopleDocs;
-      if (tsUserIds) {
-        peopleDocs = (await Promise.all(tsUserIds.map((id) => findUserDocById(id)))).filter(Boolean);
+      if (tsUserIds && tsUserIds.length) {
+        const seen = new Set();
+        peopleDocs = [];
+        for (const id of tsUserIds) {
+          const u = await findUserDocById(id);
+          if (u && !seen.has(String(u.id))) {
+            seen.add(String(u.id));
+            peopleDocs.push(u);
+          }
+        }
+        for (const u of mongoPeople) {
+          if (!seen.has(String(u.id))) {
+            seen.add(String(u.id));
+            peopleDocs.push(u);
+          }
+        }
+        peopleDocs = peopleDocs.slice(0, 20);
       } else {
-        const allUsers = await usersCol.find({}).toArray();
-        peopleDocs = allUsers.filter((u) => hit(u.username, u.name, u.full_name, u.bio)).slice(0, 20);
+        peopleDocs = mongoPeople;
       }
       const people = await Promise.all(peopleDocs.map((u) => buildUserProfile(u, req.userId || null)));
 
