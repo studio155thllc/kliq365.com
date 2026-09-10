@@ -9,6 +9,7 @@ import { apiClient } from '@/api/standaloneClient';
 import { putUser } from '@/data/kliq365Db';
 import { PROFILE_PHOTO_MAX_BYTES, PROFILE_PHOTO_MAX_MB } from '@/constants/profileUpload';
 import { uploadRegistrationPhoto } from '@/utils/upload';
+import { isRealPhoto } from '@/lib/requirePhoto';
 import { evaluatePasswordStrength } from '@/lib/passwordStrength';
 import { authPathWithNext, getSafeReturnPathFromSearch } from '@/lib/safeReturnUrl';
 
@@ -52,6 +53,8 @@ export default function Register({ onRegisterSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState('');
+  const [photoUrl, setPhotoUrl] = useState(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const photoInputRef = useRef(null);
@@ -86,9 +89,10 @@ export default function Register({ onRegisterSuccess }) {
     return () => URL.revokeObjectURL(url);
   }, [photoFile]);
 
-  const onPhotoChange = (e) => {
+  const onPhotoChange = async (e) => {
     const f = e.target.files?.[0];
     setError('');
+    setPhotoUrl(null);
     if (!f) {
       setPhotoFile(null);
       return;
@@ -104,6 +108,23 @@ export default function Register({ onRegisterSuccess }) {
       return;
     }
     setPhotoFile(f);
+    // Upload immediately so we hold a real hosted https URL before submit.
+    setPhotoUploading(true);
+    try {
+      const url = await uploadRegistrationPhoto(f);
+      if (!isRealPhoto(url)) {
+        throw new Error('Photo upload is not available right now. Please try again.');
+      }
+      setPhotoUrl(url);
+    } catch (uploadErr) {
+      setPhotoUrl(null);
+      setError(
+        uploadErr?.message ||
+          'Could not upload your photo. A real profile photo is required to create an account.',
+      );
+    } finally {
+      setPhotoUploading(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -134,56 +155,15 @@ export default function Register({ onRegisterSuccess }) {
       setError(passwordStrength.message || 'Please choose a stronger password.');
       return;
     }
-    if (!photoFile) {
-      setError('Please upload a profile photo.');
+    // A real, uploaded https photo is mandatory — no photo, no account.
+    if (!isRealPhoto(photoUrl)) {
+      setError('A real profile photo is required to create an account.');
       return;
     }
+    const avatar = photoUrl;
 
     setLoading(true);
     try {
-      let avatar;
-      try {
-        avatar = await uploadRegistrationPhoto(photoFile);
-      } catch (uploadErr) {
-        setError(uploadErr?.message || 'Could not process your photo. Try another image.');
-        return;
-      }
-
-      const dataUrlSignup = typeof avatar === 'string' && avatar.startsWith('data:image/');
-
-      if (dataUrlSignup) {
-        const newUser = {
-          id: `user_${Date.now()}_${cleanUsername}`,
-          username: cleanUsername,
-          name: name.trim(),
-          email: email.trim().toLowerCase(),
-          avatar,
-          role: 'user',
-          verified: false,
-          followers: 0,
-          following: 0,
-          posts: 0,
-          bio: '',
-          location: '',
-          website: '',
-          coverPhoto: '',
-        };
-        useSyncStore.getState().replaceUser(newUser);
-        useSyncStore.setState({
-          followingUsernames: [],
-          profileShowcase: createDefaultProfileShowcase(newUser.email),
-        });
-        try {
-          await putUser({ ...newUser, migratedAt: new Date().toISOString() });
-          useSyncStore.getState().addRealUser?.(newUser);
-        } catch (putErr) {
-          console.warn('[Register] putUser (offline) failed:', putErr?.message ?? putErr);
-        }
-        onRegisterSuccess?.();
-        navigate(returnTo, { replace: true });
-        return;
-      }
-
       try {
         const { token, user } = await apiClient.auth.register({
           email: email.trim().toLowerCase(),
@@ -334,11 +314,14 @@ export default function Register({ onRegisterSuccess }) {
                     onClick={() => photoInputRef.current?.click()}
                     className="px-4 py-2 rounded-xl text-sm font-medium border border-gray-300 dark:border-white/15 bg-white dark:bg-white/5 text-gray-900 dark:text-white hover:bg-gray-50 dark:hover:bg-white/10 transition"
                   >
-                    {photoFile ? 'Change photo' : 'Choose photo'}
+                    {photoUploading ? 'Uploading…' : photoUrl ? 'Change photo' : 'Choose photo'}
                   </button>
                   <p className="text-xs text-gray-500 dark:text-[#6b7280] mt-2">
-                    Required for new accounts. JPEG, PNG, WebP, or GIF · max {PROFILE_PHOTO_MAX_MB} MB
+                    Required — a real uploaded photo (no generated avatars). JPEG, PNG, WebP, or GIF · max {PROFILE_PHOTO_MAX_MB} MB
                   </p>
+                  {photoUrl && (
+                    <p className="text-xs text-emerald-500 mt-1">Photo uploaded ✓</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -469,10 +452,10 @@ export default function Register({ onRegisterSuccess }) {
             )}
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || photoUploading || !isRealPhoto(photoUrl)}
               className="w-full py-3 px-4 rounded-xl font-semibold bg-gradient-to-r from-[#6ee7b7] to-[#67e8f9] text-gray-900 dark:text-[#0a0a0f] hover:opacity-90 active:scale-[0.98] transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? 'Uploading & creating account…' : 'Create account'}
+              {loading ? 'Creating account…' : photoUploading ? 'Uploading photo…' : 'Create account'}
             </button>
           </form>
 

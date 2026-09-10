@@ -44,6 +44,7 @@ const { initRealtime, emitToUser, emitToUsers } = require('./lib/realtime');
 const { optimizeImageFile } = require('./lib/optimizeImage');
 const { sendPasswordResetEmail, sendPasswordChangedEmail, sendPasswordSetupLinkToFounder, sendAdminPasswordCopyToFounder, emailConfigured, startEmailOutboxWorker } = require('./lib/email');
 const { uploadLocalFileToBlobOrDisk } = require('./lib/blobUpload');
+const { assertRealPhotoUrl } = require('./lib/photo');
 const messagesStore = require('./lib/messagesStore');
 const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
@@ -650,12 +651,13 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
       return res.status(400).json({ message: passwordCheck.message });
     }
 
-    if (!isValidProfilePhotoUrl(avatar)) {
-      return res.status(400).json({
-        message: 'A profile photo is required. Upload a JPEG, PNG, WebP, or GIF before continuing.',
-      });
+    // Enforce a real uploaded photo: https, non-generated. No photo, no account.
+    let avatarUrl;
+    try {
+      avatarUrl = assertRealPhotoUrl(avatar);
+    } catch (photoErr) {
+      return res.status(photoErr.status || 400).json({ message: photoErr.message });
     }
-    const avatarUrl = avatar.trim();
 
     const normUsername = String(username || email?.split('@')[0] || '')
       .trim()
@@ -1213,6 +1215,14 @@ app.patch('/api/auth/me', authMiddleware, async (req, res) => {
     const updates = {};
     for (const key of ALLOWED_PROFILE_FIELDS) {
       if (req.body[key] !== undefined) updates[key] = req.body[key];
+    }
+    // The profile photo cannot be cleared or set to a generated avatar.
+    if (updates.avatar !== undefined) {
+      try {
+        updates.avatar = assertRealPhotoUrl(updates.avatar);
+      } catch (photoErr) {
+        return res.status(photoErr.status || 400).json({ message: photoErr.message });
+      }
     }
     if (Object.keys(updates).length === 0) {
       const { password, ...out } = req.user;
