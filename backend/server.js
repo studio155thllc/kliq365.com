@@ -36,7 +36,7 @@ const {
   USERS_LIST_CACHE_KEY,
   ping: redisPing,
 } = require('./lib/redis');
-const { inc: metricsInc, snapshot: metricsSnapshot, metricsMiddleware } = require('./lib/metrics');
+const { inc: metricsInc, snapshot: metricsSnapshot, prometheus: metricsPrometheus, metricsMiddleware } = require('./lib/metrics');
 const { runComplianceScan } = require('./lib/compliance/scanner');
 const callsAndPush = require('./lib/callsAndPush');
 const http = require('http');
@@ -49,6 +49,7 @@ const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
+const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
 const { initSentry } = require('./lib/sentry');
@@ -225,6 +226,19 @@ app.get('/api/health', async (req, res) => {
   }
   return res.json(body);
 });
+
+/**
+ * Prometheus scrape endpoint (text exposition). Prometheus on Railway scrapes
+ * the service directly at /metrics; Grafana then visualizes it. Also exposed
+ * under /api/metrics/prometheus for proxied setups. Public, no-store.
+ */
+function sendPrometheus(req, res) {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(metricsPrometheus());
+}
+app.get('/metrics', sendPrometheus);
+app.get('/api/metrics/prometheus', sendPrometheus);
 
 /** Per-instance counters for ops (RSS, cache hits, posts created). */
 app.get('/api/metrics', (req, res) => {
@@ -725,6 +739,9 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
     if (!db.users.find(u => u.email === user.email)) {
       db.users.push({ ...user });
     }
+
+    // Index for fast, typo-tolerant search (best-effort; no-op when Typesense is off).
+    void typesenseSearch.indexUser(user);
 
     const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: '30d' });
     const { password: _, ...out } = user;
@@ -1837,6 +1854,9 @@ app.post('/api/posts', authMiddleware, writeLimit, async (req, res) => {
       author_avatar: req.user.avatar || null,
       author_verified: !!req.user.verified,
     };
+
+    // Index for fast, typo-tolerant search (best-effort; no-op when Typesense is off).
+    void typesenseSearch.indexPost(post);
 
     const postsCol = await mongo.getCollection('posts');
     if (postsCol) {
