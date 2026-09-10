@@ -54,7 +54,7 @@ const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
 const stripePayments = require('./lib/stripePayments');
-const { initSentry } = require('./lib/sentry');
+const { initSentry, sentryEnabled, captureException: sentryCapture } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
 initSentry();
@@ -4645,6 +4645,19 @@ app.post('/api/games/challenges/:id/respond', authMiddleware, writeLimit, async 
   }
 });
 
+/**
+ * Admin-only smoke test for error tracking: sends a test exception to
+ * Sentry/GlitchTip so you can confirm capture in the dashboard. No-op-safe when
+ * unconfigured (reports enabled:false). Registered before the /api/:entity wildcard.
+ */
+app.post('/api/_debug/error-test', authMiddleware, requireAdmin, (req, res) => {
+  const captured = sentryCapture(new Error(`GlitchTip smoke test @ ${new Date().toISOString()}`), {
+    triggeredBy: req.user?.username || req.userId,
+    kind: 'manual-smoke-test',
+  });
+  res.json({ ok: true, errorTrackingEnabled: sentryEnabled(), captured });
+});
+
 registerGamesRoutes(app, authMiddleware);
 
 /**
@@ -4827,6 +4840,10 @@ app.use((err, req, res, next) => {
   const msg = err && typeof err.message === 'string' ? err.message : '';
   if (msg.includes('Only JPEG')) {
     return res.status(400).json({ message: msg });
+  }
+  // Report server errors to Sentry/GlitchTip (no-op when unconfigured).
+  if (!err || !err.status || err.status >= 500) {
+    sentryCapture(err, { path: req.originalUrl, method: req.method });
   }
   next(err);
 });
