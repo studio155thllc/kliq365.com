@@ -240,6 +240,35 @@ function sendPrometheus(req, res) {
 app.get('/metrics', sendPrometheus);
 app.get('/api/metrics/prometheus', sendPrometheus);
 
+/**
+ * Readiness probe: dependencies answer + a map of which integrations are live.
+ * 200 when the datastore is reachable (or running in the in-memory dev mode);
+ * 503 when Mongo is configured but unreachable. Handy for launch checks and
+ * load-balancer readiness gates. Must stay before the `/api/:entity` wildcards.
+ */
+app.get('/api/ready', async (req, res) => {
+  const mongoStatus = await mongo.ping();
+  const dbConfigured = !!(process.env.MONGODB_URI && String(process.env.MONGODB_URI).trim());
+  const dbUp = mongoStatus.ok || !mongoStatus.configured;
+  const body = {
+    ok: dbUp,
+    db: dbConfigured ? (mongoStatus.ok ? 'up' : 'down') : 'in-memory',
+    integrations: {
+      blob: Boolean(process.env.BLOB_READ_WRITE_TOKEN && String(process.env.BLOB_READ_WRITE_TOKEN).trim()),
+      email: emailConfigured(),
+      redis: Boolean(getRedis()),
+      typesense: typesenseSearch.enabled(),
+      glitchtip: Boolean(process.env.GLITCHTIP_DSN || process.env.SENTRY_DSN),
+      stripe: Boolean(process.env.STRIPE_SECRET_KEY),
+      mux: Boolean(process.env.MUX_TOKEN_ID && process.env.MUX_TOKEN_SECRET),
+      agora: Boolean(process.env.AGORA_APP_ID && process.env.AGORA_APP_CERTIFICATE),
+      openai: Boolean(process.env.OPENAI_API_KEY),
+    },
+  };
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(dbUp ? 200 : 503).json(body);
+});
+
 /** Per-instance counters for ops (RSS, cache hits, posts created). */
 app.get('/api/metrics', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -4984,6 +5013,46 @@ async function seedGameCatalogIfEmpty() {
     seedChessDataIfFilesExist();
   }
   console.log(`👥 Users: ${db.users.length}`);
+
+  // Readiness report: which integrations are live vs. off (feature-gated).
+  const integrations = {
+    mongo: Boolean(process.env.MONGODB_URI),
+    redis: Boolean(getRedis()),
+    blob: Boolean(process.env.BLOB_READ_WRITE_TOKEN),
+    email: emailConfigured(),
+    typesense: typesenseSearch.enabled(),
+    glitchtip: Boolean(process.env.GLITCHTIP_DSN || process.env.SENTRY_DSN),
+    stripe: Boolean(process.env.STRIPE_SECRET_KEY),
+    mux: Boolean(process.env.MUX_TOKEN_ID && process.env.MUX_TOKEN_SECRET),
+    agora: Boolean(process.env.AGORA_APP_ID && process.env.AGORA_APP_CERTIFICATE),
+    openai: Boolean(process.env.OPENAI_API_KEY),
+  };
+  console.log(
+    '[readiness] integrations: ' +
+      Object.entries(integrations)
+        .map(([k, v]) => `${k}=${v ? 'on' : 'off'}`)
+        .join('  '),
+  );
+
+  // Graceful shutdown so in-flight requests finish and connections close cleanly
+  // on Railway redeploys (prevents dropped requests / connection resets).
+  let shuttingDown = false;
+  const shutdown = (sig) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`\n${sig} received — shutting down gracefully…`);
+    httpServer.close(async () => {
+      try {
+        await mongo.getClient()?.close();
+      } catch (_) {
+        /* ignore */
+      }
+      process.exit(0);
+    });
+    // Don't hang forever if a connection is stuck.
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+  for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => shutdown(sig));
 })().catch((err) => {
   console.error('❌ Backend failed to start:', err);
   process.exit(1);

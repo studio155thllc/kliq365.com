@@ -26,6 +26,10 @@
       "destination": "/api/k365-proxy?path=health"
     },
     {
+      "source": "/api/ready",
+      "destination": "/api/k365-proxy?path=ready"
+    },
+    {
       "source": "/api/metrics",
       "destination": "/api/k365-proxy?path=metrics"
     },
