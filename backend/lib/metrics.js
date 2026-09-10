@@ -50,4 +50,28 @@ function metricsMiddleware(req, res, next) {
   next();
 }
 
-module.exports = { inc, snapshot, metricsMiddleware };
+/** Prometheus text exposition (v0.0.4) built from the in-process snapshot. */
+function prometheus() {
+  const s = snapshot();
+  const lines = [];
+  const g = (name, help, value) => {
+    lines.push(`# HELP ${name} ${help}`);
+    lines.push(`# TYPE ${name} gauge`);
+    lines.push(`${name} ${value}`);
+  };
+  const c = (name, help, value) => {
+    lines.push(`# HELP ${name} ${help}`);
+    lines.push(`# TYPE ${name} counter`);
+    lines.push(`${name} ${value}`);
+  };
+  g('kliq_uptime_seconds', 'Process uptime in seconds.', s.uptime_sec);
+  g('kliq_memory_rss_bytes', 'Resident set size in bytes.', s.memory.rss_mb * 1048576);
+  g('kliq_memory_heap_used_bytes', 'Heap used in bytes.', s.memory.heap_used_mb * 1048576);
+  g('kliq_memory_heap_total_bytes', 'Heap total in bytes.', s.memory.heap_total_mb * 1048576);
+  for (const [k, v] of Object.entries(s.counters)) {
+    c(`kliq_${k}`, `Counter: ${k}.`, v);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+module.exports = { inc, snapshot, prometheus, metricsMiddleware };
