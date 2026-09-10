@@ -12,11 +12,13 @@
  *      photo. Enforcement for new writes lives in the app (register + profile).
  *
  * Usage (on the API host, where MONGODB_URI is set):
- *   npm run migrate            # dry-run report
- *   npm run migrate -- --fix   # also clear non-compliant avatars
+ *   npm run migrate              # dry-run report
+ *   npm run migrate -- --fix     # also clear non-compliant avatars
+ *   npm run migrate -- --reindex # backfill existing posts + users into Typesense
  */
 const mongo = require('../db/mongo');
 const { isRealPhotoUrl } = require('../lib/photo');
+const typesense = require('../lib/typesense');
 
 /**
  * Pure audit: split users into compliant vs. needs-a-real-photo.
@@ -36,8 +38,39 @@ function auditUsers(users) {
   };
 }
 
+/** Backfill existing posts + users into Typesense so old content is searchable. */
+async function reindexTypesense() {
+  if (!typesense.enabled()) {
+    console.log('[migrate] --reindex: Typesense is not configured (set TYPESENSE_HOST + TYPESENSE_API_KEY). Skipping.');
+    return;
+  }
+  await typesense.ensureCollections();
+  const [postsCol, usersCol] = await Promise.all([
+    mongo.getCollection('posts'),
+    mongo.getCollection('users'),
+  ]);
+  let posts = 0;
+  let users = 0;
+  if (postsCol) {
+    const rows = await postsCol.find({}).toArray();
+    for (const p of rows) {
+      await typesense.indexPost(p);
+      posts += 1;
+    }
+  }
+  if (usersCol) {
+    const rows = await usersCol.find({}).toArray();
+    for (const u of rows) {
+      await typesense.indexUser(u);
+      users += 1;
+    }
+  }
+  console.log(`[migrate] --reindex: indexed ${posts} post(s) and ${users} user(s) into Typesense.`);
+}
+
 async function main() {
   const fix = process.argv.includes('--fix');
+  const reindex = process.argv.includes('--reindex');
 
   if (!process.env.MONGODB_URI || !String(process.env.MONGODB_URI).trim()) {
     console.error('[migrate] MONGODB_URI is not set — refusing to run against a non-existent database.');
@@ -78,6 +111,10 @@ async function main() {
     console.log('[migrate] dry-run only. Backfill real photos for these accounts, or re-run with --fix to clear them.');
   } else {
     console.log('[migrate] all accounts already carry a real uploaded photo. ✓');
+  }
+
+  if (reindex) {
+    await reindexTypesense();
   }
 
   try {
