@@ -18,6 +18,7 @@ import {
   formatMessageTime,
 } from '@/api/messagesApi';
 import InviteFriendsButton from '@/components/InviteFriendsButton';
+import { FriendButton, FriendRequestsInbox } from '@/components/friends/FriendControls';
 import PeopleYouMayKnow from '@/components/PeopleYouMayKnow';
 import { useRealtime } from '@/hooks/useRealtime';
 import { ProfilePhotoUpload } from './ProfilePhotoUpload';
@@ -1121,6 +1122,7 @@ const MobileApp = () => {
         <span className="text-lg font-bold" style={{ color: theme.text }}>Activity</span>
       </div>
       <div className="overflow-y-auto px-4 py-3 scrollbar-hide" style={{ height: 'calc(100% - 120px)' }}>
+        <FriendRequestsInbox />
         <p className="text-sm font-semibold mb-3" style={{ color: theme.text }}>Today</p>
         {notifications.length === 0 ? (
           <p className="text-center py-8 text-sm" style={{ color: theme.textMuted }}>No notifications yet.</p>
@@ -1622,6 +1624,11 @@ const MobileApp = () => {
             >
               {isFollowingViewUser ? 'Following' : 'Follow'}
             </motion.button>
+          )}
+          {viewUser.username && !isOwnProfileRoute && (
+            <div className="mt-3">
+              <FriendButton username={viewUser.username} />
+            </div>
           )}
           {viewUser.username && !isOwnProfileRoute && (
             <motion.button

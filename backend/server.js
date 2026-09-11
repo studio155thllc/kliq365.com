@@ -50,6 +50,7 @@ const studioAnalytics = require('./lib/studioAnalytics');
 const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
+const { registerFriendRoutes } = require('./lib/friendRoutes');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
@@ -493,6 +494,7 @@ const db = {
   announcements: [],
   streams: [],
   follows: [],
+  friendRequests: [],
   reactions: [],
   chessGames: [],
   chessInvites: [],
@@ -4663,6 +4665,17 @@ registerKliqV6Routes(app, {
   loadFeedPage,
   buildUserProfile,
   messagesStore,
+});
+
+/** Friend requests (send / accept / decline / list) — mutual, approval-based. */
+registerFriendRoutes(app, {
+  mongo,
+  db,
+  authMiddleware,
+  writeLimit,
+  findUserDocById,
+  findUserDocByUsername,
+  emitToUser,
 });
 
 /**
