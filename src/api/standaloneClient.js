@@ -120,6 +120,13 @@ const apiClient = {
     getFollowing: () => request('GET', '/auth/following'),
     follow: (username) => request('POST', '/follow', { username }),
     unfollow: (username) => request('DELETE', '/follow', { username }),
+    // Friend requests (mutual, approval-based).
+    sendFriendRequest: (username) => request('POST', '/friends/request', { username }),
+    getFriendRequests: () => request('GET', '/friends/requests'),
+    respondFriendRequest: (id, accept) => request('POST', `/friends/requests/${id}/respond`, { accept }),
+    getFriends: () => request('GET', '/friends'),
+    friendStatus: (username) => request('GET', `/friends/status/${encodeURIComponent(username)}`),
+    unfriend: (username) => request('DELETE', `/friends/${encodeURIComponent(username)}`),
   },
   entities,
   functions: {
