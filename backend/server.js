@@ -54,6 +54,7 @@ const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
 const stripePayments = require('./lib/stripePayments');
+const muxWebhook = require('./lib/muxWebhook');
 const { initSentry, sentryEnabled, captureException: sentryCapture } = require('./lib/sentry');
 const { installExpressErrorHandler } = require('./lib/rollbar');
 
@@ -152,6 +153,28 @@ app.post('/api/identity/stripe/webhook', express.raw({ type: 'application/json' 
   } catch (err) {
     console.error('[identity-webhook]', err.message);
     res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+// Mux video webhook — RAW body + Mux-Signature verification (asset ready/errored).
+// Point Mux at this on the Railway origin directly (not the Vercel proxy, which
+// would alter the raw body and break signature verification).
+app.post('/api/videos/mux/webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  try {
+    const sig = req.headers['mux-signature'];
+    if (muxWebhook.secret()) {
+      if (!muxWebhook.verifySignature(req.body, sig)) {
+        return res.status(400).json({ error: 'invalid signature' });
+      }
+    } else {
+      console.warn('[mux-webhook] MUX_WEBHOOK_SIGNING_SECRET not set — accepting unverified event');
+    }
+    const evt = JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString('utf8') : String(req.body || '{}'));
+    await muxWebhook.handleEvent(evt);
+    res.json({ received: true });
+  } catch (err) {
+    console.error('[mux-webhook]', err.message);
+    res.status(400).json({ error: err.message });
   }
 });
 
@@ -3176,46 +3199,9 @@ app.post('/api/creator/payouts', authMiddleware, writeLimit, async (req, res) =>
  * Flips a video to "ready" and stores the HLS/MP4/poster URLs + duration once
  * Mux finishes transcoding. Matched by passthrough (video id) or upload_id.
  * The KliqTube routes + Mux helpers live in the PHASE 1 block below.
- * NOTE: before enabling Mux in production, harden with raw-body signature
- * verification using MUX_WEBHOOK_SECRET (mirror the /api/gifts/stripe-webhook
- * express.raw pattern registered before express.json).
+ * The Mux webhook is registered earlier (raw body + Mux-Signature verification,
+ * before express.json) via lib/muxWebhook — see /api/videos/mux/webhook above.
  */
-app.post('/api/videos/mux/webhook', async (req, res) => {
-  try {
-    const evt = req.body || {};
-    const data = evt.data || {};
-    const findByUploadId = async (uploadId) => {
-      if (!uploadId) return null;
-      const c = await mongo.getCollection('videos');
-      if (c) return c.findOne({ upload_id: uploadId });
-      return db.videos.find((v) => v.upload_id === uploadId) || null;
-    };
-    if (evt.type === 'video.asset.ready') {
-      const playbackId = Array.isArray(data.playback_ids) && data.playback_ids[0] ? data.playback_ids[0].id : null;
-      let video = data.passthrough ? await findVideoById(data.passthrough) : null;
-      if (!video) video = await findByUploadId(data.upload_id);
-      if (video) {
-        await updateVideo(video.id, {
-          status: 'ready',
-          asset_id: data.id || null,
-          hls_url: playbackId ? `https://stream.mux.com/${playbackId}.m3u8` : null,
-          mp4_url:
-            playbackId && data.mp4_support === 'standard'
-              ? `https://stream.mux.com/${playbackId}/high.mp4`
-              : null,
-          poster_url: playbackId ? `https://image.mux.com/${playbackId}/thumbnail.jpg?width=1080` : null,
-          duration_seconds: Math.round(Number(data.duration || 0)),
-        });
-      }
-    } else if (evt.type === 'video.asset.errored' || evt.type === 'video.upload.errored') {
-      const video = await findByUploadId(data.upload_id || data.id);
-      if (video) await updateVideo(video.id, { status: 'failed' });
-    }
-    res.json({ received: true });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
-  }
-});
 
 /* =====================================================================
  * PHASE 1 — KliqApp feature ports (Mongo-backed, in-memory fallback).
