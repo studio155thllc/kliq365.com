@@ -1,7 +1,7 @@
 # Kliq365 native apps
 
 Same architecture on both platforms, both talking to the same Express/Postgres
-API as the web app. No cross-platform wrapper, no Lovable dependency.
+API as the web app. No cross-platform wrapper, no third-party UI dependency.
 
 ```
 native/

@@ -1780,7 +1780,7 @@ async function handleFeedRequest(req, res) {
 }
 
 app.get('/api/posts', handleFeedRequest);
-/** Alias used by the modern UI (Lovable). Identical personalized/global feed. */
+/** Alias used by the modern UI. Identical personalized/global feed. */
 app.get('/api/feed', handleFeedRequest);
 
 /** Media-type inference shared by posts + stories. */

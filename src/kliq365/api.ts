@@ -1,5 +1,5 @@
 /**
- * KLIQ365 API surface for the modern (Lovable-generated) UI module.
+ * KLIQ365 API surface for the modern UI module.
  *
  * This is the single integration seam: components import `{ kliqApi }` from
  * "../api". It delegates to the verified, backend-connected service in

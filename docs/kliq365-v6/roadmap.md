@@ -1,8 +1,8 @@
 # Kliq365 Roadmap
 
 ## Constraints
-- Keep this Lovable project private. Do not enable public remixing or public publishing without explicit approval.
-- No Lovable lock-in: all enhancements must be standalone, copy-pasteable into the Cursor repo (studio155thllc/kliq365.com), no Lovable backend dependencies, no watermarks. Deployments stay on Railway/Vercel/GoDaddy.
+- Keep this project private. Do not enable public remixing or public publishing without explicit approval.
+- No vendor lock-in: all enhancements must be standalone, copy-pasteable into the Cursor repo (studio155thllc/kliq365.com), no third-party backend dependencies, no watermarks. Deployments stay on Railway/Vercel/GoDaddy.
 
 ## Product Goal
 - Kliq365 is a social platform that should function like Instagram/TikTok/Facebook but better.
