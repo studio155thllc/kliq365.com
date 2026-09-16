@@ -1,5 +1,5 @@
 /**
- * Shared KLIQ domain models used by the modern (Lovable-generated) UI.
+ * Shared KLIQ domain models used by the modern UI.
  *
  * These are the camelCase, view-friendly shapes the React components consume.
  * The KLIQ365 Express backend returns snake_case / flattened records, so the

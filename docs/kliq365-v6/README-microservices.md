@@ -1,7 +1,7 @@
 # Kliq365 platform architecture
 
 A microservice architecture that runs as **one process or many** from the same
-codebase. No Kafka, no service mesh, no Lovable dependency — just Node, Express
+codebase. No Kafka, no service mesh, no third-party UI dependency — just Node, Express
 and Postgres (Redis optional).
 
 ## Services

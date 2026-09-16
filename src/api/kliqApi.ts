@@ -3,7 +3,7 @@
  *
  * This is a thin, strongly-typed layer over the existing JS API clients
  * (`standaloneClient`, `postsApi`). It returns the client-facing `Kliq*`
- * domain models so Lovable-generated components can consume the real
+ * domain models so modern components can consume the real
  * KLIQ365 backend without knowing its wire format.
  *
  * The underlying clients are plain JS, so they are imported and re-typed

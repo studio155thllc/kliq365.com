@@ -3,7 +3,7 @@
 /**
  * Kliq365 v6 API surface.
  *
- * Ports the endpoints the modern Lovable web app (`src/kliqapp/api.ts`) expects
+ * Ports the endpoints the modern KLIQ365 web app (`src/kliqapp/api.ts`) expects
  * onto the existing Mongo/in-memory Express backend. Everything here is real:
  * no seeded demo content. Lists start empty and fill with genuine user activity;
  * interactive features (polls, Q&A, verification, achievements, match/live chat)

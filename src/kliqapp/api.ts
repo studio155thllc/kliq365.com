@@ -1,7 +1,7 @@
 /**
  * Kliq365 API adapter.
  *
- * HOW THIS STAYS INDEPENDENT FROM LOVABLE:
+ * HOW THIS STAYS BACKEND-AGNOSTIC (no vendor lock-in):
  * This file is the ONLY place the feed talks to a backend. To use the
  * existing kliq365.com Express/Railway API, set `VITE_KLIQ_API_URL`
  * (e.g. https://api.kliq365.com) and the adapter switches from the local

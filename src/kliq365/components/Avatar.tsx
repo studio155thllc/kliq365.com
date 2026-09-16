@@ -3,7 +3,7 @@ import type { KliqUser } from "../types";
 /**
  * Circular user avatar. Renders the user's image when available, otherwise a
  * neutral initial. (Scaffold implementation — safe to replace with the
- * Lovable-generated Avatar.)
+ * modern Avatar.)
  */
 export function Avatar({
   user,
