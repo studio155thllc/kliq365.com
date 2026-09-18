@@ -7,9 +7,9 @@ module.exports = function configRoutes(router) {
   // GET /config
   router.get('/config', (req, res) => {
     const base =
-      String(process.env.PUBLIC_APP_URL || process.env.APP_ORIGIN || '').replace(/\/$/, '') ||
+      String(process.env.API_URL || process.env.PUBLIC_APP_URL || process.env.APP_ORIGIN || '').replace(/\/$/, '') ||
       `${req.protocol}://${req.get('host')}`;
-    const wsBase = base.replace(/^http/i, 'ws');
+    const wsBase = String(process.env.WS_URL || '').replace(/\/$/, '') || base.replace(/^http/i, 'ws');
     res.json({
       api_url: base,
       ws_url: wsBase,
