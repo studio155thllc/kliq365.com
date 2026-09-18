@@ -102,8 +102,8 @@ module.exports = function feedRoutes(router, ctx) {
     }
   });
 
-  // GET /posts/:id/comments
-  router.get('/posts/:id/comments', mobileAuth, async (req, res, next) => {
+  // GET /posts/:id/comments (alias: /posts/:id/comment)
+  const listComments = async (req, res, next) => {
     try {
       const postId = String(req.params.id);
       const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 100));
@@ -115,10 +115,10 @@ module.exports = function feedRoutes(router, ctx) {
     } catch (err) {
       return next(err);
     }
-  });
+  };
 
-  // POST /posts/:id/comments
-  router.post('/posts/:id/comments', mobileAuth, async (req, res, next) => {
+  // POST /posts/:id/comments (alias: /posts/:id/comment)
+  const addComment = async (req, res, next) => {
     try {
       const postId = String(req.params.id);
       const text = String(req.body?.text || req.body?.content || '').trim();
@@ -156,5 +156,9 @@ module.exports = function feedRoutes(router, ctx) {
     } catch (err) {
       return next(err);
     }
-  });
+  };
+
+  // Register both plural and singular ("/comment") so either client path works.
+  router.get(['/posts/:id/comments', '/posts/:id/comment'], mobileAuth, listComments);
+  router.post(['/posts/:id/comments', '/posts/:id/comment'], mobileAuth, addComment);
 };

@@ -32,8 +32,13 @@ function createRateLimit({ windowMs = 60_000, max = 300 } = {}) {
     res.set('X-RateLimit-Remaining', String(remaining));
     res.set('X-RateLimit-Reset', String(Math.ceil(b.resetAt / 1000)));
     if (b.count > max) {
-      res.set('Retry-After', String(Math.ceil((b.resetAt - now) / 1000)));
-      return res.status(429).json({ error: 'Too many requests', retry_after: Math.ceil((b.resetAt - now) / 1000) });
+      const retryAfter = Math.max(1, Math.ceil((b.resetAt - now) / 1000));
+      res.set('Retry-After', String(retryAfter));
+      // The app surfaces `error` directly in the UI, so keep it human-readable.
+      return res.status(429).json({
+        error: `Too many requests, try again in ${retryAfter}s`,
+        retry_after: retryAfter,
+      });
     }
     return next();
   };
