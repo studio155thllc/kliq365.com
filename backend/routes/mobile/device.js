@@ -17,6 +17,30 @@ module.exports = function deviceRoutes(router, ctx) {
     }
   });
 
+  // GET /device/list — this user's devices (push tokens stripped).
+  router.get('/device/list', mobileAuth, async (req, res, next) => {
+    try {
+      const devices = await coll('mobileDevices');
+      const rows = await devices.find({ user_id: String(req.user.id) }).toArray();
+      const safe = rows.map(({ fcm_token, apns_token, ...rest }) => rest);
+      return res.json({ devices: safe });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // PUT /device/:device_id — update device metadata / tokens (upsert).
+  router.put('/device/:device_id', mobileAuth, async (req, res, next) => {
+    try {
+      const body = { ...(req.body || {}), device_id: String(req.params.device_id) };
+      const doc = await upsertDevice(coll, req.user.id, body, req.headers);
+      if (!doc) return res.status(400).json({ error: 'device_id required' });
+      return res.json(doc);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   // DELETE /device/:device_id
   router.delete('/device/:device_id', mobileAuth, async (req, res, next) => {
     try {

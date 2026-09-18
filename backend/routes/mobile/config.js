@@ -18,9 +18,12 @@ module.exports = function configRoutes(router) {
         video_calls: Boolean(process.env.AGORA_APP_ID && process.env.AGORA_APP_CERTIFICATE),
         communities: true,
         marketplace: false,
+        search: true,
+        messaging: true,
         kliqtube: Boolean(process.env.MUX_TOKEN_ID && process.env.MUX_TOKEN_SECRET),
       },
       version_min: versionConfig(String(req.query.platform || req.headers['x-platform'] || 'ios')).min,
+      support_email: process.env.SUPPORT_EMAIL || 'support@kliq365.com',
     });
   });
 };

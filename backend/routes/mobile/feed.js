@@ -65,8 +65,20 @@ module.exports = function feedRoutes(router, ctx) {
     }
   });
 
-  // POST /posts/:id/like — toggle like, returns updated counts.
-  router.post('/posts/:id/like', mobileAuth, async (req, res, next) => {
+  // GET /posts/:id — single post.
+  router.get('/posts/:id', mobileAuth, async (req, res, next) => {
+    try {
+      const post = await findPostById(String(req.params.id));
+      if (!post) return res.status(404).json({ error: 'Post not found' });
+      const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+      return res.json(mobilePost(enriched));
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Idempotent like/unlike. `desired=true` ensures liked, `false` ensures unliked.
+  async function setLike(req, res, next, desired) {
     try {
       const postId = String(req.params.id);
       const post = await findPostById(postId);
@@ -74,20 +86,20 @@ module.exports = function feedRoutes(router, ctx) {
       const userId = req.user.id;
 
       const likesCol = await mongo.getCollection('likes');
-      let liked;
+      let changed = false;
       if (likesCol) {
         const existing = await likesCol.findOne({ post_id: postId, user_id: userId });
-        if (existing) { await likesCol.deleteOne({ _id: existing._id }); liked = false; }
-        else { await likesCol.insertOne({ post_id: postId, user_id: userId, created_at: nowIso() }); liked = true; }
+        if (desired && !existing) { await likesCol.insertOne({ post_id: postId, user_id: userId, created_at: nowIso() }); changed = true; }
+        else if (!desired && existing) { await likesCol.deleteOne({ _id: existing._id }); changed = true; }
       } else {
         const idx = db.likes.findIndex((l) => l.post_id === postId && l.user_id === userId);
-        if (idx !== -1) { db.likes.splice(idx, 1); liked = false; }
-        else { db.likes.push({ post_id: postId, user_id: userId, created_at: nowIso() }); liked = true; }
+        if (desired && idx === -1) { db.likes.push({ post_id: postId, user_id: userId, created_at: nowIso() }); changed = true; }
+        else if (!desired && idx !== -1) { db.likes.splice(idx, 1); changed = true; }
       }
       const eng = await getPostEngagement(postId, userId);
-      if (invalidateFeedCache) await invalidateFeedCache();
+      if (changed && invalidateFeedCache) await invalidateFeedCache();
 
-      if (liked && post.author_id && post.author_id !== userId && emitToUser) {
+      if (desired && changed && post.author_id && post.author_id !== userId && emitToUser) {
         try {
           emitToUser(post.author_id, 'notification:new', {
             id: crypto.randomUUID(), type: 'like', post_id: postId,
@@ -96,11 +108,15 @@ module.exports = function feedRoutes(router, ctx) {
           });
         } catch (_) { /* ignore */ }
       }
-      return res.json({ ok: true, liked, liked_by_me: liked, likes_count: eng.likesCount });
+      return res.json({ ok: true, liked: desired, liked_by_me: desired, likes_count: eng.likesCount });
     } catch (err) {
       return next(err);
     }
-  });
+  }
+
+  // POST /posts/:id/like (idempotent add) and /unlike (idempotent remove).
+  router.post('/posts/:id/like', mobileAuth, (req, res, next) => setLike(req, res, next, true));
+  router.post('/posts/:id/unlike', mobileAuth, (req, res, next) => setLike(req, res, next, false));
 
   // GET /posts/:id/comments (alias: /posts/:id/comment)
   const listComments = async (req, res, next) => {
@@ -152,7 +168,12 @@ module.exports = function feedRoutes(router, ctx) {
           });
         } catch (_) { /* ignore */ }
       }
-      return res.status(201).json({ comment: mobileComment(serializeComment(comment)) });
+      const eng = await getPostEngagement(postId, req.user.id);
+      return res.status(201).json({
+        comment_id: comment.id,
+        comment: mobileComment(serializeComment(comment)),
+        comments_count: eng.commentsCount,
+      });
     } catch (err) {
       return next(err);
     }
