@@ -51,6 +51,8 @@ const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const { registerFriendRoutes } = require('./lib/friendRoutes');
+const { registerMobileRoutes } = require('./src/routes/mobile');
+const { createCorsConfig } = require('./lib/corsConfig');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
@@ -100,28 +102,10 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Middleware — CORS allowlist (comma-separated CORS_ORIGINS, plus FRONTEND_URL)
-const corsOrigins = [
-  FRONTEND_URL,
-  'https://kliq365.com',
-  'https://www.kliq365.com',
-  ...(String(process.env.CORS_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)),
-].filter(Boolean);
-const corsOriginSet = new Set(corsOrigins.map((o) => String(o).replace(/\/$/, '')));
-app.use(
-  cors({
-    origin(origin, cb) {
-      if (!origin) return cb(null, true);
-      const o = origin.replace(/\/$/, '');
-      if (corsOriginSet.has(o) || process.env.NODE_ENV !== 'production') return cb(null, true);
-      return cb(null, false);
-    },
-    credentials: true,
-  })
-);
+// CORS — production allowlist + Vercel/Railway/Cursor preview patterns; mobile headers on preflight.
+const corsConfig = createCorsConfig();
+const corsOrigins = corsConfig.staticOrigins;
+app.use(cors(corsConfig.express));
 
 /** Stripe webhooks need the raw body — must run before express.json() */
 app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -477,6 +461,7 @@ const db = {
   communities: [],
   communityMembers: [],
   subscriptionTiers: [],
+  analyticsEvents: [],
   subscriptions: [],
   tips: [],
   payouts: [],
@@ -4678,6 +4663,37 @@ registerFriendRoutes(app, {
   emitToUser,
 });
 
+/** Mobile API (iOS + Android) — auth refresh, devices, feed, search, messages, calls, analytics. */
+registerMobileRoutes(app, {
+  mongo,
+  db,
+  jwt,
+  jwtSecret: JWT_SECRET,
+  authMiddleware,
+  authLimit,
+  writeLimit,
+  findUserDocByEmail,
+  findUserDocById,
+  findUserDocByUsername,
+  validatePasswordStrength,
+  invalidateUsersListCache,
+  loadFeedPage,
+  enrichPosts,
+  derivePostMedia,
+  inferMediaType,
+  serializePost,
+  serializeComment,
+  findPostById,
+  getPostEngagement,
+  invalidateFeedCache,
+  metricsInc,
+  messagesStore,
+  callsAndPush,
+  emitToUser,
+  buildUserProfile,
+  sentryCapture,
+});
+
 /**
  * Avatar upload (base64 JSON). Authenticated users only; validates type/size,
  * scopes the object by user id, and stores it on Vercel Blob. Registered before
@@ -5077,6 +5093,7 @@ async function seedGameCatalogIfEmpty() {
     await initRealtime(httpServer, {
       jwtSecret: JWT_SECRET,
       corsOrigins,
+      corsOptions: corsConfig.socketIo,
     });
   } catch (err) {
     console.warn('⚠️  Realtime init failed (API still serving):', err.message);

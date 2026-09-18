@@ -18,10 +18,27 @@ final class MessageRepositoryImpl: MessageRepository {
 
     func getMessages(page: Int) -> AnyPublisher<[Message], Error> {
         networkService.request(.getMessages(page: page, limit: 20))
-            .handleEvents(receiveOutput: { [weak self] (response: MessagesResponse) in
-                response.messages.forEach { self?.databaseManager.saveMessage($0) }
+            .handleEvents(receiveOutput: { [weak self] (response: MessageThreadsResponse) in
+                response.threads.forEach { thread in
+                    let message = Message(
+                        id: thread.id,
+                        content: thread.lastMessage,
+                        timestamp: Date(),
+                        senderId: thread.recipient.id
+                    )
+                    self?.databaseManager.saveMessage(message)
+                }
             })
-            .map { $0.messages }
+            .map { response in
+                response.threads.map { thread in
+                    Message(
+                        id: thread.id,
+                        content: thread.lastMessage,
+                        timestamp: Date(),
+                        senderId: thread.recipient.id
+                    )
+                }
+            }
             .mapError { $0 as Error }
             .eraseToAnyPublisher()
     }

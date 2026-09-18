@@ -15,9 +15,16 @@ class MessageRepositoryImpl(
 
     override suspend fun getMessages(page: Int): Result<List<Message>> {
         return try {
-            val response = apiService.getMessages(page, 20)
+            val response = apiService.getMessageThreads(page, 20)
             if (response.isSuccessful && response.body() != null) {
-                val messages = response.body()!!.messages
+                val messages = response.body()!!.threads.map { thread ->
+                    Message(
+                        id = thread.id,
+                        content = thread.lastMessage,
+                        timestamp = System.currentTimeMillis(),
+                        senderId = thread.recipient.id,
+                    )
+                }
                 messages.forEach { messageDao.insertMessage(it.toEntity()) }
                 Result.success(messages)
             } else {

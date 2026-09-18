@@ -7,7 +7,7 @@ protocol NetworkService {
 
 class NetworkManager: NetworkService {
     private let session: URLSession
-    private let baseURL: String = "https://api.kliq365.com/v1"
+    private let baseURL: String = "https://kliq365com-production.up.railway.app/api/mobile"
 
     init(session: URLSession = .shared) {
         self.session = session

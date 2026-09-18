@@ -11,7 +11,7 @@ enum Endpoint {
         case .login: return "/auth/login"
         case .getUserProfile(let userId): return "/users/\(userId)"
         case .updateProfile(let userId, _): return "/users/\(userId)"
-        case .getMessages: return "/messages"
+        case .getMessages: return "/messages/threads"
         }
     }
 
@@ -23,7 +23,12 @@ enum Endpoint {
     }
 
     var headers: [String: String] {
-        var headers = ["Content-Type": "application/json"]
+        var headers = [
+            "Content-Type": "application/json",
+            "X-Platform": "ios",
+            "X-App-Version": TokenManager.shared.appVersion,
+            "X-Device-ID": TokenManager.shared.deviceId,
+        ]
         if let token = TokenManager.shared.accessToken {
             headers["Authorization"] = "Bearer \(token)"
         }

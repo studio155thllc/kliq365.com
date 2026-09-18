@@ -5,7 +5,9 @@ This folder contains the **KLIQ365 Mobile App Development Framework** implemente
 - **KLIQ365-iOS** — Swift 5.9+ / SwiftUI, iOS 15.0+, MVVM + Clean Architecture
 - **kliq365-android** — Kotlin 1.9+ / Jetpack Compose, API 26+, MVVM + Clean Architecture
 
-Both apps target `https://api.kliq365.com/v1` and share the same architecture (networking, local DB, repository, ViewModels, messaging UI).
+Both apps target `https://kliq365com-production.up.railway.app/api/mobile` and share the same architecture (networking, local DB, repository, ViewModels, messaging UI).
+
+Full API reference: **[docs/MOBILE_API.md](../docs/MOBILE_API.md)**
 
 ## Quick start
 
@@ -35,10 +37,23 @@ Full architecture, patterns, and code samples: **[docs/KLIQ365_MOBILE_APP_FRAMEW
 | Push        | NotificationManager    | (Add Firebase FCM)         |
 | Analytics   | AnalyticsManager        | AnalyticsManager           |
 
+## Ready vs not yet built
+
+| Area | Client layer | UI / packages |
+|------|----------------|---------------|
+| **Auth** (login, refresh, logout) | `ApiService`, `TokenManager`, DTOs | No Login/Register screens yet |
+| **Feed / posts** | `GET/POST posts` wired | No Home/Feed screen |
+| **Messages inbox** | `MessagesScreen` + repository | Thread detail + compose not built |
+| **Socket.IO realtime** | `WebSocketManager` stub (wrong URL/protocol) | Add `socket_io_client` (Android) / `socket.io-client-swift` (iOS); JWT in handshake |
+| **Agora calls** | `/calls/token` on backend | Add `agora_rtc_engine` + mic/camera permissions |
+| **Push** | `/device/register` on backend | Add `firebase_messaging` (Android), APNs + `NotificationManager` (iOS) |
+| **Analytics** | `AnalyticsManager` stubs | Wire to `/analytics/track` + `/analytics/crash` |
+
+Browser previews calling Railway need CORS (native apps do not). Preview origins (`*.vercel.app`) and mobile headers are allowed on the API — see `docs/MOBILE_API.md`.
+
 ## Next steps
 
-- Point `baseURL` / `BASE_URL` to your real API or mock server.
-- Add auth (login screen, token refresh) and set `TokenManager` / `UserManager`.
-- Replace iOS JSON persistence with Core Data and add `KLIQ365.xcdatamodeld` if desired.
-- Add Firebase (or another provider) for Android push and wire `KLIQ365MessagingService`.
-- Add more screens (Profile, Home, Reels) following the same MVVM + repository pattern.
+- Build Login/Register screens; persist tokens from `auth/login` + `auth/refresh`.
+- Replace raw WebSocket stubs with **Socket.IO** client pointed at Railway + `/socket.io/`.
+- Add Agora + Firebase packages and platform permission entries (see framework doc).
+- Add Home/Feed, Profile, and thread detail screens following the existing MVVM pattern.
