@@ -5,7 +5,9 @@ This folder contains the **KLIQ365 Mobile App Development Framework** implemente
 - **KLIQ365-iOS** — Swift 5.9+ / SwiftUI, iOS 15.0+, MVVM + Clean Architecture
 - **kliq365-android** — Kotlin 1.9+ / Jetpack Compose, API 26+, MVVM + Clean Architecture
 
-Both apps target `https://api.kliq365.com/v1` and share the same architecture (networking, local DB, repository, ViewModels, messaging UI).
+Both apps target `https://kliq365com-production.up.railway.app/api/mobile` and share the same architecture (networking, local DB, repository, ViewModels, messaging UI).
+
+Full API reference: **[docs/MOBILE_API.md](../docs/MOBILE_API.md)**
 
 ## Quick start
 

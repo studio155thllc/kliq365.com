@@ -247,6 +247,113 @@ async function runTests() {
 
   console.log('\n--- Summary ---');
   console.log('  Passed: ' + results.passed);
+  // Mobile API
+  let mobileToken = null;
+  let mobileRefresh = null;
+  const deviceId = 'test-device-' + Date.now();
+  try {
+    const { ok, status, data } = await request('POST', '/api/mobile/auth/login', {
+      email: testEmail,
+      password: testPassword,
+      device_id: deviceId,
+      app_version: '1.0.0',
+      platform: 'android',
+    });
+    if (ok && data.token && data.refresh_token && data.expires_in === 3600) {
+      mobileToken = data.token;
+      mobileRefresh = data.refresh_token;
+      pass('POST /api/mobile/auth/login returns token pair');
+    } else fail('POST /api/mobile/auth/login', 'status=' + status + ' ' + JSON.stringify(data));
+  } catch (e) {
+    fail('POST /api/mobile/auth/login', e.message);
+  }
+
+  if (mobileRefresh) {
+    try {
+      const { ok, status, data } = await request('POST', '/api/mobile/auth/refresh', {
+        refresh_token: mobileRefresh,
+      });
+      if (ok && data.token && data.expires_in) pass('POST /api/mobile/auth/refresh');
+      else fail('POST /api/mobile/auth/refresh', 'status=' + status);
+    } catch (e) {
+      fail('POST /api/mobile/auth/refresh', e.message);
+    }
+  }
+
+  if (mobileToken) {
+    const mobileHeaders = {
+      Authorization: 'Bearer ' + mobileToken,
+      'X-Device-ID': deviceId,
+      'X-App-Version': '1.0.0',
+      'X-Platform': 'android',
+    };
+    async function mobileRequest(method, path, body = null) {
+      const url = new URL(path, BASE);
+      const opts = { method, headers: { ...mobileHeaders, 'Content-Type': 'application/json' } };
+      if (body && method !== 'GET') opts.body = JSON.stringify(body);
+      const res = await fetch(url.toString(), opts);
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    try {
+      const cfg = await mobileRequest('GET', '/api/mobile/config?platform=android');
+      if (cfg.ok && cfg.data.api_url && cfg.data.features) pass('GET /api/mobile/config');
+      else fail('GET /api/mobile/config', 'status=' + cfg.status);
+    } catch (e) {
+      fail('GET /api/mobile/config', e.message);
+    }
+
+    try {
+      const ver = await mobileRequest('GET', '/api/mobile/app/version?platform=android&current_version=1.0.0');
+      if (ver.ok && ver.data.latest_version) pass('GET /api/mobile/app/version');
+      else fail('GET /api/mobile/app/version', 'status=' + ver.status);
+    } catch (e) {
+      fail('GET /api/mobile/app/version', e.message);
+    }
+
+    try {
+      const dev = await mobileRequest('POST', '/api/mobile/device/register', {
+        device_id: deviceId,
+        platform: 'android',
+        os_version: '14',
+        app_version: '1.0.0',
+        fcm_token: 'fake-fcm-' + Date.now(),
+      });
+      if (dev.ok && dev.data.device_id) pass('POST /api/mobile/device/register');
+      else fail('POST /api/mobile/device/register', 'status=' + dev.status);
+    } catch (e) {
+      fail('POST /api/mobile/device/register', e.message);
+    }
+
+    try {
+      const feed = await mobileRequest('GET', '/api/mobile/posts?page=1&limit=5');
+      if (feed.ok && Array.isArray(feed.data.posts)) pass('GET /api/mobile/posts');
+      else fail('GET /api/mobile/posts', 'status=' + feed.status);
+    } catch (e) {
+      fail('GET /api/mobile/posts', e.message);
+    }
+
+    try {
+      const threads = await mobileRequest('GET', '/api/mobile/messages/threads?page=1');
+      if (threads.ok && Array.isArray(threads.data.threads)) pass('GET /api/mobile/messages/threads');
+      else fail('GET /api/mobile/messages/threads', 'status=' + threads.status);
+    } catch (e) {
+      fail('GET /api/mobile/messages/threads', e.message);
+    }
+
+    try {
+      const logout = await mobileRequest('POST', '/api/mobile/auth/logout', {
+        device_id: deviceId,
+        refresh_token: mobileRefresh,
+      });
+      if (logout.ok && logout.data.ok) pass('POST /api/mobile/auth/logout');
+      else fail('POST /api/mobile/auth/logout', 'status=' + logout.status);
+    } catch (e) {
+      fail('POST /api/mobile/auth/logout', e.message);
+    }
+  }
+
   console.log('  Failed: ' + results.failed);
   console.log('');
   process.exit(results.failed > 0 ? 1 : 0);

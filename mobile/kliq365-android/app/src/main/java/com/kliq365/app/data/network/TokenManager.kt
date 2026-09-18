@@ -1,9 +1,19 @@
 package com.kliq365.app.data.network
 
-object TokenManager {
-    private const val KEY_ACCESS_TOKEN = "kliq365_access_token"
-    private var token: String? = null
+import java.util.UUID
 
-    fun getAccessToken(): String? = token
-    fun setAccessToken(value: String?) { token = value }
+object TokenManager {
+    private var accessToken: String? = null
+    private var refreshToken: String? = null
+    private val deviceId: String = UUID.randomUUID().toString()
+    private const val appVersion = "1.0.0"
+
+    fun getAccessToken(): String? = accessToken
+    fun setAccessToken(value: String?) { accessToken = value }
+
+    fun getRefreshToken(): String? = refreshToken
+    fun setRefreshToken(value: String?) { refreshToken = value }
+
+    fun getDeviceId(): String = deviceId
+    fun getAppVersion(): String = appVersion
 }

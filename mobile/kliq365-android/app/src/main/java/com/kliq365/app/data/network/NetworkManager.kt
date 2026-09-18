@@ -8,7 +8,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
 object NetworkManager {
-    private const val BASE_URL = "https://api.kliq365.com/v1/"
+    private const val BASE_URL = "https://kliq365com-production.up.railway.app/api/mobile/"
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BODY
@@ -18,6 +18,9 @@ object NetworkManager {
         val original = chain.request()
         val requestBuilder = original.newBuilder()
             .header("Content-Type", "application/json")
+            .header("X-Platform", "android")
+        TokenManager.getAppVersion()?.let { requestBuilder.header("X-App-Version", it) }
+        TokenManager.getDeviceId()?.let { requestBuilder.header("X-Device-ID", it) }
         TokenManager.getAccessToken()?.let {
             requestBuilder.header("Authorization", "Bearer $it")
         }

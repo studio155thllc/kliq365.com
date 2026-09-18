@@ -1,11 +1,9 @@
 package com.kliq365.app.data.network
 
-import okhttp3.Interceptor
-import okhttp3.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
-import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.Response as RetrofitResponse
@@ -14,18 +12,33 @@ interface ApiService {
     @POST("auth/login")
     suspend fun login(@Body credentials: LoginRequest): RetrofitResponse<AuthResponse>
 
-    @GET("users/{userId}")
-    suspend fun getUserProfile(@Path("userId") userId: String): RetrofitResponse<UserProfile>
+    @POST("auth/refresh")
+    suspend fun refresh(@Body body: RefreshRequest): RetrofitResponse<RefreshResponse>
 
-    @PUT("users/{userId}")
-    suspend fun updateProfile(
-        @Path("userId") userId: String,
-        @Body data: ProfileData
-    ): RetrofitResponse<UserProfile>
+    @POST("auth/logout")
+    suspend fun logout(@Body body: LogoutRequest): RetrofitResponse<Map<String, Boolean>>
 
-    @GET("messages")
-    suspend fun getMessages(
+    @POST("device/register")
+    suspend fun registerDevice(@Body body: DeviceRegisterRequest): RetrofitResponse<DeviceRegisterResponse>
+
+    @GET("config")
+    suspend fun getConfig(@Query("platform") platform: String = "android"): RetrofitResponse<MobileConfigResponse>
+
+    @GET("posts")
+    suspend fun getFeed(
         @Query("page") page: Int,
         @Query("limit") limit: Int
-    ): RetrofitResponse<MessagesResponse>
+    ): RetrofitResponse<PostsResponse>
+
+    @GET("messages/threads")
+    suspend fun getMessageThreads(
+        @Query("page") page: Int,
+        @Query("limit") limit: Int
+    ): RetrofitResponse<MessageThreadsResponse>
+
+    @POST("messages/{threadId}/send")
+    suspend fun sendMessage(
+        @Path("threadId") threadId: String,
+        @Body body: SendMessageRequest
+    ): RetrofitResponse<SendMessageResponse>
 }

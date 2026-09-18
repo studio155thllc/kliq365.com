@@ -188,7 +188,20 @@ async function ensureIndexes() {
       { name: 'messages_outbox' }
     );
 
-    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets, messages)');
+    const refreshTokens = database.collection('refresh_tokens');
+    await refreshTokens.createIndex({ token_hash: 1 }, { name: 'refresh_tokens_hash', unique: true, sparse: true });
+    await refreshTokens.createIndex({ user_id: 1, device_id: 1 }, { name: 'refresh_tokens_user_device' });
+    await refreshTokens.createIndex({ expires_at: 1 }, { name: 'refresh_tokens_ttl', expireAfterSeconds: 0 });
+
+    const mobileDevices = database.collection('mobile_devices');
+    await mobileDevices.createIndex({ device_id: 1 }, { name: 'mobile_devices_id', unique: true, sparse: true });
+    await mobileDevices.createIndex({ user_id: 1 }, { name: 'mobile_devices_user' });
+
+    const analyticsEvents = database.collection('analytics_events');
+    await analyticsEvents.createIndex({ created_at: -1 }, { name: 'analytics_events_created' });
+    await analyticsEvents.createIndex({ user_id: 1, created_at: -1 }, { name: 'analytics_events_user_created' });
+
+    console.log('✅ MongoDB indexes ensured (posts, users, follows, password_resets, messages, mobile)');
   } catch (err) {
     console.warn('MongoDB ensureIndexes:', err.message);
   }
