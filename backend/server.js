@@ -51,7 +51,7 @@ const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const { registerFriendRoutes } = require('./lib/friendRoutes');
-const { registerMobileRoutes } = require('./lib/mobileRoutes');
+const { registerMobileRoutes } = require('./src/routes/mobile');
 const { createCorsConfig } = require('./lib/corsConfig');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
@@ -4675,11 +4675,16 @@ registerMobileRoutes(app, {
   findUserDocByEmail,
   findUserDocById,
   findUserDocByUsername,
+  validatePasswordStrength,
+  invalidateUsersListCache,
   loadFeedPage,
   enrichPosts,
   derivePostMedia,
   inferMediaType,
   serializePost,
+  serializeComment,
+  findPostById,
+  getPostEngagement,
   invalidateFeedCache,
   metricsInc,
   messagesStore,
@@ -4687,7 +4692,6 @@ registerMobileRoutes(app, {
   emitToUser,
   buildUserProfile,
   sentryCapture,
-  typesenseSearch: typesenseSearch,
 });
 
 /**

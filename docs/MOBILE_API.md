@@ -31,6 +31,7 @@ If a preview still fails, add its exact origin to `CORS_ORIGINS` on Railway.
 | Method | Path | Body |
 |--------|------|------|
 | POST | `/auth/login` | `{ email, password, device_id, app_version, platform }` |
+| POST | `/auth/register` | `{ email, password, name?, username?, device_id, app_version, platform }` |
 | POST | `/auth/refresh` | `{ refresh_token }` |
 | POST | `/auth/logout` | `{ device_id, refresh_token? }` |
 
@@ -44,8 +45,18 @@ Access tokens expire in 1 hour. Use refresh before expiry.
 |--------|------|
 | POST | `/device/register` |
 | DELETE | `/device/:device_id` |
+| POST | `/notifications/register` |
+| DELETE | `/notifications/register` |
 
 Body: `{ device_id, platform, os_version, app_version, fcm_token?, apns_token? }`
+
+## Feed engagement
+
+| Method | Path |
+|--------|------|
+| POST | `/posts/:id/like` |
+| GET | `/posts/:id/comments` |
+| POST | `/posts/:id/comments` |
 
 ## App version
 

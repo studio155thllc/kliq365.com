@@ -281,6 +281,26 @@ async function runTests() {
   let mobileToken = null;
   let mobileRefresh = null;
   const deviceId = 'test-device-' + Date.now();
+  const mobileRegisterEmail = 'mobile-' + Date.now() + '@kliq365.test';
+  try {
+    const regMobile = await request('POST', '/api/mobile/auth/register', {
+      email: mobileRegisterEmail,
+      password: testPassword,
+      name: 'Mobile Register Test',
+      username: 'mobuser' + Date.now(),
+      device_id: deviceId,
+      app_version: '1.0.0',
+      platform: 'android',
+    });
+    if (regMobile.ok && regMobile.data.token && regMobile.data.refresh_token) {
+      pass('POST /api/mobile/auth/register returns token pair');
+    } else {
+      fail('POST /api/mobile/auth/register', 'status=' + regMobile.status + ' ' + JSON.stringify(regMobile.data));
+    }
+  } catch (e) {
+    fail('POST /api/mobile/auth/register', e.message);
+  }
+
   try {
     const { ok, status, data } = await request('POST', '/api/mobile/auth/login', {
       email: testEmail,
