@@ -112,17 +112,57 @@ const corsOrigins = [
     .filter(Boolean)),
 ].filter(Boolean);
 const corsOriginSet = new Set(corsOrigins.map((o) => String(o).replace(/\/$/, '')));
-app.use(
-  cors({
-    origin(origin, cb) {
-      if (!origin) return cb(null, true);
-      const o = origin.replace(/\/$/, '');
-      if (corsOriginSet.has(o) || process.env.NODE_ENV !== 'production') return cb(null, true);
-      return cb(null, false);
-    },
-    credentials: true,
-  })
-);
+
+// Preview/deploy hosts allowed by pattern (browser web previews of the mobile
+// app). Native iOS/Android builds are unaffected by CORS. Extra patterns can be
+// supplied via CORS_ORIGIN_REGEX (a JS regex source string).
+const previewOriginPatterns = [
+  /^https:\/\/([a-z0-9-]+\.)*vercel\.app$/i,
+  /^https:\/\/([a-z0-9-]+\.)*lovable\.app$/i,
+  /^https:\/\/([a-z0-9-]+\.)*lovableproject\.com$/i,
+  /^https:\/\/([a-z0-9-]+\.)*up\.railway\.app$/i,
+];
+if (process.env.CORS_ORIGIN_REGEX) {
+  try {
+    previewOriginPatterns.push(new RegExp(process.env.CORS_ORIGIN_REGEX, 'i'));
+  } catch (err) {
+    console.warn('[cors] invalid CORS_ORIGIN_REGEX:', err.message);
+  }
+}
+
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  const o = origin.replace(/\/$/, '');
+  if (corsOriginSet.has(o)) return true;
+  if (previewOriginPatterns.some((re) => re.test(o))) return true;
+  if (process.env.NODE_ENV !== 'production') return true;
+  return false;
+}
+
+const corsOptions = {
+  origin(origin, cb) {
+    cb(null, isAllowedOrigin(origin));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  // Explicit so browser preflights accept the mobile custom headers.
+  allowedHeaders: [
+    'Content-Type',
+    'Authorization',
+    'Accept',
+    'Origin',
+    'X-Requested-With',
+    'X-Device-ID',
+    'X-App-Version',
+    'X-Platform',
+  ],
+  exposedHeaders: ['X-App-Version'],
+  optionsSuccessStatus: 204,
+  maxAge: 86400,
+};
+app.use(cors(corsOptions));
+// Ensure preflight requests are answered for every route (incl. /api/mobile/*).
+app.options('*', cors(corsOptions));
 
 /** Stripe webhooks need the raw body — must run before express.json() */
 app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
