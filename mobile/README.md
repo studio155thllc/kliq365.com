@@ -42,7 +42,8 @@ Full architecture, patterns, and code samples: **[docs/KLIQ365_MOBILE_APP_FRAMEW
 | Area | Client layer | UI / packages |
 |------|----------------|---------------|
 | **Auth** (login, refresh, logout) | `ApiService`, `TokenManager`, DTOs | No Login/Register screens yet |
-| **Feed / posts** | `GET/POST posts` wired | No Home/Feed screen |
+| **Feed / posts** | `GET/POST posts` wired | No Home/Feed screen yet |
+| **Like / comment** | Use `POST posts/{id}/like`, `POST posts/{id}/comments` (base URL already `/api/mobile/`) | Not wired in ApiService yet |
 | **Messages inbox** | `MessagesScreen` + repository | Thread detail + compose not built |
 | **Socket.IO realtime** | `WebSocketManager` stub (wrong URL/protocol) | Add `socket_io_client` (Android) / `socket.io-client-swift` (iOS); JWT in handshake |
 | **Agora calls** | `/calls/token` on backend | Add `agora_rtc_engine` + mic/camera permissions |
