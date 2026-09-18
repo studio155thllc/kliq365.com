@@ -2,6 +2,16 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import SEOEnhanced from '../components/SEOEnhanced';
 import ShowcaseMascotHero from '@/components/ShowcaseMascotHero';
+import {
+  SHOWCASE_HERO,
+  SHOWCASE_STATS,
+  SHOWCASE_FEATURES,
+  SHOWCASE_WHY,
+  SHOWCASE_COMPARISON,
+  SHOWCASE_FAQ,
+  SHOWCASE_CTA,
+  showcaseCompareCellColor,
+} from '@/data/showcaseContent';
 
 // Use mascot PNG as still fallback; hero plays the dragon video once (no loop).
 const LOGO_URL = '/kliq365_logo.png';
@@ -221,7 +231,7 @@ export default function Showcase() {
             animation: 'gradient-shift 6s ease infinite',
           }}
         >
-          The All-in-One Social Media Platform for Creators and Communities
+          {SHOWCASE_HERO.title}
         </h1>
         <p
           style={{
@@ -232,13 +242,10 @@ export default function Showcase() {
             lineHeight: 1.7,
           }}
         >
-          KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, and creator tools
-          together in one social network. Built for creators, communities, and brands — shipping what works today,
-          growing the rest with you.
+          {SHOWCASE_HERO.lead}
         </p>
         <p style={{ color: '#cbd5e1', maxWidth: '680px', margin: '0 auto 1.25rem', lineHeight: 1.7 }}>
-          Your KLIQ365 profile is your social home: one place for posts, videos, live streams, marketplace content,
-          communities, and creator growth tools.
+          {SHOWCASE_HERO.sub}
         </p>
         <div
           style={{
@@ -275,7 +282,7 @@ export default function Showcase() {
               e.currentTarget.style.boxShadow = 'none';
             }}
           >
-            Create Your Free Profile
+            {SHOWCASE_HERO.ctaLabel}
           </Link>
         </div>
 
@@ -289,12 +296,7 @@ export default function Showcase() {
             flexWrap: 'wrap',
           }}
         >
-          {[
-            { value: 'Unified', label: 'Social Experience' },
-            { value: 'Creator', label: 'Growth Focus' },
-            { value: 'Community', label: 'First Platform' },
-            { value: 'Launch', label: 'Ready Architecture' },
-          ].map((stat, i) => (
+          {SHOWCASE_STATS.map(([value, label], i) => (
             <div
               key={i}
               className="fade-in"
@@ -317,10 +319,10 @@ export default function Showcase() {
                   WebkitTextFillColor: 'transparent',
                 }}
               >
-                {stat.value}
+                {value}
               </div>
               <div style={{ color: '#6b7280', fontSize: '0.85rem', marginTop: '4px' }}>
-                {stat.label}
+                {label}
               </div>
             </div>
           ))}
@@ -409,44 +411,7 @@ export default function Showcase() {
             margin: '0 auto',
           }}
         >
-          {[
-            {
-              icon: '📹',
-              gradient: 'linear-gradient(135deg, #ef4444, #ec4899)',
-              title: 'Live Streaming',
-              desc: 'Go live and share with your audience. Multi-guest rooms and gifts are expanding.',
-            },
-            {
-              icon: '🎬',
-              gradient: 'linear-gradient(135deg, #4f7cff, #8b5cf6)',
-              title: 'Immersive Reels',
-              desc: 'Post and watch short-form video clips in Reels.',
-            },
-            {
-              icon: '💬',
-              gradient: 'linear-gradient(135deg, #67e8f9, #4f7cff)',
-              title: 'Messaging',
-              desc: 'Private DMs that sync across your devices, plus video calls.',
-            },
-            {
-              icon: '🛍️',
-              gradient: 'linear-gradient(135deg, #6ee7b7, #67e8f9)',
-              title: 'Marketplace',
-              desc: 'Browse and list products — payments deepen as we grow.',
-            },
-            {
-              icon: '🎮',
-              gradient: 'linear-gradient(135deg, #f59e0b, #ef4444)',
-              title: 'Gaming Hub',
-              desc: 'Play chess and more with friends on the platform.',
-            },
-            {
-              icon: '📊',
-              gradient: 'linear-gradient(135deg, #8b5cf6, #6ee7b7)',
-              title: 'Creator Tools',
-              desc: 'Profile, analytics surfaces, and studio tools for growing your presence.',
-            },
-          ].map((feature, i) => (
+          {SHOWCASE_FEATURES.map((feature, i) => (
             <div
               key={i}
               className="fade-in"
@@ -495,17 +460,9 @@ export default function Showcase() {
 
       <section className="showcase-section" id="why-kliq365">
         <h2 className="showcase-section-title">Why KLIQ365</h2>
-        <p className="showcase-section-subtitle">
-          A professional all-in-one social media platform designed to help creators, communities, and brands grow with
-          clarity and consistency.
-        </p>
+        <p className="showcase-section-subtitle">{SHOWCASE_WHY.subtitle}</p>
         <div style={{ maxWidth: '1100px', margin: '0 auto', display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))' }}>
-          {[
-            ['Built for creators', 'Plan, publish, engage, and scale with creator-focused workflows.'],
-            ['Built for communities', 'Strengthen community culture with content, chat, and live interaction.'],
-            ['Built for brands', 'Use a social marketplace and structured discovery to support campaign goals.'],
-            ['Features at a glance', 'Short-form video, live streaming, messaging, gaming, marketplace, and monetization.'],
-          ].map((item) => (
+          {SHOWCASE_WHY.items.map((item) => (
             <article key={item[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '20px', padding: '1.25rem' }}>
               <h3 style={{ fontSize: '1.1rem', fontWeight: 700 }}>{item[0]}</h3>
               <p style={{ color: '#cbd5e1', marginTop: '0.65rem', lineHeight: 1.7 }}>{item[1]}</p>
@@ -525,7 +482,7 @@ export default function Showcase() {
         }}
       >
         <h2 style={{ fontSize: '2.5rem', fontWeight: 800, marginBottom: '1rem' }}>
-          Why KLIQ365 Wins
+          {SHOWCASE_COMPARISON.title}
         </h2>
         <p
           style={{
@@ -535,11 +492,10 @@ export default function Showcase() {
             margin: '0 auto 4rem',
           }}
         >
-          The best features from every platform, made better.
+          {SHOWCASE_COMPARISON.subtitle}
         </p>
         <p style={{ color: '#cbd5e1', maxWidth: '780px', margin: '0 auto 2rem', lineHeight: 1.7 }}>
-          Inspired by the most popular social experiences, KLIQ365 brings multiple creator and community tools into one
-          unified platform.
+          {SHOWCASE_COMPARISON.intro}
         </p>
         <div
           className="fade-in"
@@ -587,23 +543,11 @@ export default function Showcase() {
               />
               KLIQ365
             </div>
-            <div>Instagram</div>
-            <div>TikTok</div>
-            <div>Facebook</div>
-            <div>Snapchat</div>
-            <div>Bigo</div>
+            {SHOWCASE_COMPARISON.competitors.map((name) => (
+              <div key={name}>{name}</div>
+            ))}
           </div>
-          {[
-            ['Live streaming', '✓', 'Limited', '✓', '✗', '✓', '✓'],
-            ['Live gifts', '✓', 'Limited', '✓', 'Limited', '✗', '✓'],
-            ['Short video', '✓', '✓', '✓', 'Limited', '✓', '✗'],
-            ['Stories', '✓', '✓', '✗', '✓', '✓', '✗'],
-            ['Marketplace', '✓', 'Limited', '✓', '✓', '✗', '✗'],
-            ['Jobs Board', '✓', '✗', '✗', '✓', '✗', '✗'],
-            ['Games', '✓', '✗', '✗', '✓', '✓', '✓'],
-            ['AI Tools', '✓', 'Limited', 'Limited', 'Limited', '✓', '✗'],
-            ['Creator CRM', '✓', '✗', '✗', 'Limited', '✗', '✗'],
-          ].map((row, i) => (
+          {SHOWCASE_COMPARISON.rows.map((row, i) => (
             <div
               key={i}
               style={{
@@ -612,7 +556,7 @@ export default function Showcase() {
                 minWidth: '760px',
                 alignItems: 'center',
                 padding: '1rem 1.5rem',
-                borderBottom: i < 8 ? '1px solid rgba(255,255,255,0.1)' : 'none',
+                borderBottom: i < SHOWCASE_COMPARISON.rows.length - 1 ? '1px solid rgba(255,255,255,0.1)' : 'none',
                 textAlign: 'center',
               }}
             >
@@ -622,14 +566,7 @@ export default function Showcase() {
                   key={j}
                   style={{
                     fontSize: val === '✓' || val === '✗' ? '1.25rem' : '0.75rem',
-                    color:
-                      val === '✓'
-                        ? j === 0
-                          ? '#6ee7b7'
-                          : '#6ee7b7'
-                        : val === '✗'
-                          ? '#6b7280'
-                          : '#f59e0b',
+                    color: showcaseCompareCellColor(val, j),
                   }}
                 >
                   {val}
@@ -643,11 +580,7 @@ export default function Showcase() {
       <section className="showcase-section" id="faq">
         <h2 className="showcase-section-title">Frequently Asked Questions</h2>
         <div style={{ maxWidth: '900px', margin: '0 auto', display: 'grid', gap: '1rem' }}>
-          {[
-            ['What is KLIQ365?', 'KLIQ365 is an all-in-one social media platform for creators, communities, and brands.'],
-            ['Who should use KLIQ365?', 'Creators, community builders, and digital brands that want connected content, communication, and growth tools.'],
-            ['Does KLIQ365 support creator monetization tools?', 'Yes. KLIQ365 includes creator monetization tools designed to support long-term growth.'],
-          ].map((faq) => (
+          {SHOWCASE_FAQ.map((faq) => (
             <article key={faq[0]} className="fade-in" style={{ background: 'rgba(20,20,31,0.8)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '18px', padding: '1rem 1.25rem' }}>
               <h3 style={{ fontSize: '1.05rem', fontWeight: 700 }}>{faq[0]}</h3>
               <p style={{ color: '#cbd5e1', marginTop: '0.55rem', lineHeight: 1.7 }}>{faq[1]}</p>
@@ -703,7 +636,7 @@ export default function Showcase() {
               zIndex: 1,
             }}
           >
-            Ready to Grow with KLIQ365?
+            {SHOWCASE_CTA.title}
           </h2>
           <p
             style={{
@@ -714,7 +647,7 @@ export default function Showcase() {
               zIndex: 1,
             }}
           >
-            Join the growing KLIQ365 community. A new way to connect, create, and grow.
+            {SHOWCASE_CTA.subtitle}
           </p>
           <div
             style={{

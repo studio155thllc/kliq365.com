@@ -8,6 +8,12 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  SHOWCASE_HERO,
+  SHOWCASE_FEATURES,
+  SHOWCASE_WHY,
+  SHOWCASE_FAQ,
+} from '../src/data/showcaseContent.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
@@ -75,8 +81,15 @@ function wrapArticle({ h1, innerHtml, navLinks = [] }) {
 }
 
 function showcaseBody() {
+  const featureList = SHOWCASE_FEATURES.map(
+    (f) => `<li><strong>${f.title}</strong> — ${f.desc}</li>`
+  ).join('\n        ');
+  const faqHtml = SHOWCASE_FAQ.map(
+    ([q, a]) => `<h3>${q}</h3>\n      <p>${a}</p>`
+  ).join('\n      ');
+
   return wrapArticle({
-    h1: 'The All-in-One Social Media Platform for Creators and Communities',
+    h1: SHOWCASE_HERO.title,
     navLinks: [
       ['/', 'Home'],
       ['/login', 'Log In'],
@@ -84,26 +97,16 @@ function showcaseBody() {
       ['/blog', 'Blog'],
     ],
     innerHtml: `
-      <p>KLIQ365 brings short-form video, live streaming, messaging, marketplace, gaming, and creator tools together in one social network. Built for creators, communities, and brands — shipping what works today, growing the rest with you.</p>
-      <p>Your KLIQ365 profile is your social home: one place for posts, videos, live streams, marketplace content, communities, and creator growth tools.</p>
+      <p>${SHOWCASE_HERO.lead}</p>
+      <p>${SHOWCASE_HERO.sub}</p>
       <h2>Everything You Need</h2>
       <ul>
-        <li><strong>Live Streaming</strong> — Go live and share with your audience. Multi-guest rooms and gifts are expanding.</li>
-        <li><strong>Immersive Reels</strong> — Post and watch short-form video clips in Reels.</li>
-        <li><strong>Messaging</strong> — Private DMs that sync across your devices, plus video calls.</li>
-        <li><strong>Marketplace</strong> — Browse and list products — payments deepen as we grow.</li>
-        <li><strong>Gaming Hub</strong> — Play chess and more with friends on the platform.</li>
-        <li><strong>Creator Tools</strong> — Profile, analytics surfaces, and studio tools for growing your presence.</li>
+        ${featureList}
       </ul>
       <h2>Why KLIQ365</h2>
-      <p>The best features from every platform, made better — including live gifts, AI tools, and creator CRM.</p>
+      <p>${SHOWCASE_WHY.subtitle}</p>
       <h2>Frequently Asked Questions</h2>
-      <h3>What is KLIQ365?</h3>
-      <p>KLIQ365 is an all-in-one social media platform for creators, communities, and brands.</p>
-      <h3>Who should use KLIQ365?</h3>
-      <p>Creators, community builders, and digital brands that want connected content, communication, and growth tools.</p>
-      <h3>Does KLIQ365 support creator monetization tools?</h3>
-      <p>Yes. KLIQ365 includes creator monetization tools designed to support long-term growth.</p>
+      ${faqHtml}
       <p><a href="/register">Get Started</a> · <a href="/login">Log In</a> · <a href="/community-platform">Community Platform</a></p>
     `,
   });
