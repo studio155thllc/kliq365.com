@@ -56,7 +56,9 @@ Body: `{ device_id, platform, os_version, app_version, fcm_token?, apns_token? }
 |--------|------|
 | POST | `/posts/:id/like` |
 | GET | `/posts/:id/comments` |
-| POST | `/posts/:id/comments` |
+| POST | `/posts/:id/comments` (alias: `/posts/:id/comment`) |
+
+All feed engagement routes are under **`/api/mobile/posts/`**, not `/api/posts/`.
 
 ## App version
 

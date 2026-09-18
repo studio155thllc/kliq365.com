@@ -175,7 +175,7 @@ function createFeedRouter(deps) {
     }
   });
 
-  router.post('/:id/comments', ...requireAuth, writeLimit, async (req, res, next) => {
+  async function createCommentHandler(req, res, next) {
     try {
       const postId = String(req.params.id);
       const text = String(req.body?.text || req.body?.content || '').trim();
@@ -205,7 +205,11 @@ function createFeedRouter(deps) {
     } catch (err) {
       return next(err);
     }
-  });
+  }
+
+  router.post('/:id/comments', ...requireAuth, writeLimit, createCommentHandler);
+  /** Singular alias — some clients POST to /comment instead of /comments */
+  router.post('/:id/comment', ...requireAuth, writeLimit, createCommentHandler);
 
   return router;
 }

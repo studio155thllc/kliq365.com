@@ -17,7 +17,21 @@ function createDeviceRateLimit(options = {}) {
       if (deviceId && String(deviceId).trim()) return `device:${String(deviceId).trim()}`;
       return ipKeyGenerator(req.ip);
     },
-    message: { message: 'Too many requests from this device. Try again later.' },
+    handler: (req, res, _next, options) => {
+      const resetTime = req.rateLimit?.resetTime;
+      let retrySec = Math.ceil((options.windowMs || 900_000) / 1000);
+      if (resetTime instanceof Date) {
+        retrySec = Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000));
+      }
+      const retryLabel =
+        retrySec >= 120
+          ? `${Math.ceil(retrySec / 60)} minutes`
+          : `${retrySec} seconds`;
+      res.status(429).json({
+        error: `Too many requests, try again in ${retryLabel}`,
+        retry_after_seconds: retrySec,
+      });
+    },
   });
 }
 
