@@ -32,11 +32,11 @@ function createMessagesRouter(deps) {
     }
   });
 
-  router.post('/:thread_id/send', ...requireAuth, writeLimit, async (req, res, next) => {
+  async function sendMessageHandler(req, res, next) {
     try {
       const peerUsername = threadIdToUsername(req.params.thread_id);
       const recipient = await findUserDocByUsername(peerUsername);
-      if (!recipient) return res.status(404).json({ message: 'User not found' });
+      if (!recipient) return res.status(404).json({ error: 'User not found' });
       const message = await messagesStore.sendDirectMessage({
         sender: req.user,
         recipient,
@@ -51,7 +51,22 @@ function createMessagesRouter(deps) {
     } catch (err) {
       return next(err);
     }
+  }
+
+  router.get('/threads/:thread_id', ...requireAuth, async (req, res, next) => {
+    try {
+      const peerUsername = threadIdToUsername(req.params.thread_id);
+      const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
+      const messages = await messagesStore.listThreadMessages(req.userId, peerUsername, { limit });
+      await messagesStore.markThreadRead(req.userId, peerUsername);
+      return res.json({ messages });
+    } catch (err) {
+      return next(err);
+    }
   });
+
+  router.post('/threads/:thread_id/send', ...requireAuth, writeLimit, sendMessageHandler);
+  router.post('/:thread_id/send', ...requireAuth, writeLimit, sendMessageHandler);
 
   return router;
 }

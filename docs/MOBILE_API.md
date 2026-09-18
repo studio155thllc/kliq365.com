@@ -44,6 +44,8 @@ Access tokens expire in 1 hour. Use refresh before expiry.
 | Method | Path |
 |--------|------|
 | POST | `/device/register` |
+| PUT | `/device/:device_id` |
+| GET | `/device/list` |
 | DELETE | `/device/:device_id` |
 | POST | `/notifications/register` |
 | DELETE | `/notifications/register` |
@@ -54,17 +56,22 @@ Body: `{ device_id, platform, os_version, app_version, fcm_token?, apns_token? }
 
 | Method | Path |
 |--------|------|
+| GET | `/posts/:id` |
 | POST | `/posts/:id/like` |
+| POST | `/posts/:id/unlike` |
 | GET | `/posts/:id/comments` |
 | POST | `/posts/:id/comments` (alias: `/posts/:id/comment`) |
 
 All feed engagement routes are under **`/api/mobile/posts/`**, not `/api/posts/`.
+
+Feed list returns `next_cursor`, `next_page_cursor`, and `has_more`.
 
 ## App version
 
 | Method | Path |
 |--------|------|
 | GET | `/app/version?platform=ios&current_version=1.0.0` |
+| GET | `/app/latest?platform=ios` |
 | GET | `/app/update-required?platform=ios&current_version=0.9.0` |
 
 Configure via env: `MOBILE_IOS_LATEST_VERSION`, `MOBILE_IOS_MIN_VERSION`, `MOBILE_ANDROID_*`, `MOBILE_CHANGELOG`.
@@ -87,7 +94,9 @@ Uses Mongo + Typesense union (same strategy as web `/api/search`).
 | Method | Path |
 |--------|------|
 | GET | `/messages/threads?page=1` |
-| POST | `/messages/:thread_id/send` |
+| GET | `/messages/threads/:thread_id?limit=50` |
+| POST | `/messages/threads/:thread_id/send` |
+| POST | `/messages/:thread_id/send` (alias) |
 
 `thread_id` is `thread-{username}` or the peer username.
 
@@ -99,6 +108,7 @@ Socket events: `message:new`, `notification`.
 |--------|------|
 | POST | `/calls/token` |
 | GET | `/calls/incoming` |
+| POST | `/calls/incoming` |
 
 ## Analytics
 

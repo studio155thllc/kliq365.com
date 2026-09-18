@@ -7,12 +7,13 @@ function createConfigRouter() {
   const router = express.Router();
 
   router.get('/', (req, res) => {
-    const host =
-      process.env.API_PUBLIC_URL ||
-      (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null) ||
-      `${req.protocol}://${req.get('host')}`;
-    const apiUrl = String(host).replace(/\/$/, '');
-    const wsUrl = apiUrl.replace(/^http/, 'ws');
+    const apiUrl = String(
+      process.env.API_URL ||
+        process.env.API_PUBLIC_URL ||
+        (process.env.RAILWAY_PUBLIC_DOMAIN ? `https://${process.env.RAILWAY_PUBLIC_DOMAIN}` : null) ||
+        `${req.protocol}://${req.get('host')}`,
+    ).replace(/\/$/, '');
+    const wsUrl = String(process.env.WS_URL || apiUrl.replace(/^http/, 'ws')).replace(/\/$/, '');
     const platform = String(req.query.platform || mobileHeaders(req).platform || 'ios').toLowerCase();
     const cfg = platformVersionConfig(platform);
     return res.json({
