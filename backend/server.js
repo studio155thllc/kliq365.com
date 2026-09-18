@@ -51,7 +51,7 @@ const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const { registerFriendRoutes } = require('./lib/friendRoutes');
-const { registerMobileRoutes } = require('./lib/mobileRoutes');
+const { registerMobileRoutes } = require('./routes/mobile');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
@@ -4727,16 +4727,18 @@ registerMobileRoutes(app, {
   mongo,
   db,
   JWT_SECRET,
-  authMiddleware,
-  authLimit,
-  writeLimit,
   findUserDocByEmail,
   findUserDocById,
   findUserDocByUsername,
+  validatePasswordStrength,
   loadFeedPage,
   enrichPosts,
   serializePost,
   invalidateFeedCache,
+  findPostById,
+  getPostEngagement,
+  serializeComment,
+  emitToUser,
   messagesStore,
   callsAndPush,
   sentryCapture,
