@@ -65,6 +65,36 @@ async function runTests() {
 
   console.log('\n--- KLIQ365 Backend API Tests ---\n');
 
+  // 0. CORS preflight (mobile headers + Vercel preview origin)
+  try {
+    const preflight = await fetch(`${BASE}/api/mobile/config?platform=ios`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://kliq365inc-preview.vercel.app',
+        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Headers': 'authorization,x-device-id,x-app-version,x-platform,content-type',
+      },
+    });
+    const allowOrigin = preflight.headers.get('access-control-allow-origin');
+    const allowHeaders = (preflight.headers.get('access-control-allow-headers') || '').toLowerCase();
+    if (
+      preflight.status === 204 &&
+      allowOrigin &&
+      allowHeaders.includes('x-device-id') &&
+      allowHeaders.includes('x-app-version') &&
+      allowHeaders.includes('x-platform')
+    ) {
+      pass('OPTIONS /api/mobile/config allows preview origin + mobile headers');
+    } else {
+      fail(
+        'CORS preflight',
+        `status=${preflight.status} allow-origin=${allowOrigin} allow-headers=${allowHeaders}`,
+      );
+    }
+  } catch (e) {
+    fail('CORS preflight', e.message);
+  }
+
   // 1. Public: GET /api/users (no auth)
   try {
     const { ok, status, data } = await request('GET', '/api/users');

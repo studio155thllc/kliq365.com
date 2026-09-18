@@ -32,10 +32,10 @@ let redisAdapterActive = false;
  */
 async function initRealtime(httpServer, opts) {
   const { Server } = require('socket.io');
-  const { jwtSecret, corsOrigins = [], mongo } = opts;
+  const { jwtSecret, corsOrigins = [], corsOptions, mongo } = opts;
 
   io = new Server(httpServer, {
-    cors: {
+    cors: corsOptions || {
       origin: corsOrigins.length ? corsOrigins : true,
       credentials: true,
     },

@@ -52,6 +52,7 @@ const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const { registerFriendRoutes } = require('./lib/friendRoutes');
 const { registerMobileRoutes } = require('./lib/mobileRoutes');
+const { createCorsConfig } = require('./lib/corsConfig');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
@@ -101,28 +102,10 @@ if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
 
-// Middleware — CORS allowlist (comma-separated CORS_ORIGINS, plus FRONTEND_URL)
-const corsOrigins = [
-  FRONTEND_URL,
-  'https://kliq365.com',
-  'https://www.kliq365.com',
-  ...(String(process.env.CORS_ORIGINS || '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)),
-].filter(Boolean);
-const corsOriginSet = new Set(corsOrigins.map((o) => String(o).replace(/\/$/, '')));
-app.use(
-  cors({
-    origin(origin, cb) {
-      if (!origin) return cb(null, true);
-      const o = origin.replace(/\/$/, '');
-      if (corsOriginSet.has(o) || process.env.NODE_ENV !== 'production') return cb(null, true);
-      return cb(null, false);
-    },
-    credentials: true,
-  })
-);
+// CORS — production allowlist + Vercel/Railway/Cursor preview patterns; mobile headers on preflight.
+const corsConfig = createCorsConfig();
+const corsOrigins = corsConfig.staticOrigins;
+app.use(cors(corsConfig.express));
 
 /** Stripe webhooks need the raw body — must run before express.json() */
 app.post('/api/gifts/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -5106,6 +5089,7 @@ async function seedGameCatalogIfEmpty() {
     await initRealtime(httpServer, {
       jwtSecret: JWT_SECRET,
       corsOrigins,
+      corsOptions: corsConfig.socketIo,
     });
   } catch (err) {
     console.warn('⚠️  Realtime init failed (API still serving):', err.message);

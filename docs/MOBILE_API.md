@@ -14,6 +14,18 @@ Content-Type: application/json
 
 Realtime uses **Socket.IO** at the same host (`/socket.io/`), not raw WebSocket. Pass JWT in the handshake: `auth: { token }`.
 
+## Web preview / browser testing
+
+CORS applies only in browsers (Vercel previews, Expo web, etc.). Native iOS/Android builds are unaffected.
+
+The Railway API allows:
+
+- Production: `kliq365.com`, `FRONTEND_URL`, `CORS_ORIGINS`
+- Previews: `*.vercel.app`, `*.up.railway.app`, `*.cursor.com` (auto)
+- Preflight headers: `Authorization`, `X-Device-ID`, `X-App-Version`, `X-Platform`
+
+If a preview still fails, add its exact origin to `CORS_ORIGINS` on Railway.
+
 ## Authentication
 
 | Method | Path | Body |
