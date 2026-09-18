@@ -393,6 +393,31 @@ async function runTests() {
     }
 
     try {
+      const latest = await mobileRequest('GET', '/api/mobile/app/latest?platform=android');
+      if (latest.ok && latest.data.latest) pass('GET /api/mobile/app/latest');
+      else fail('GET /api/mobile/app/latest', 'status=' + latest.status);
+    } catch (e) {
+      fail('GET /api/mobile/app/latest', e.message);
+    }
+
+    try {
+      const devices = await mobileRequest('GET', '/api/mobile/device/list');
+      if (devices.ok && Array.isArray(devices.data.devices)) pass('GET /api/mobile/device/list');
+      else fail('GET /api/mobile/device/list', 'status=' + devices.status);
+    } catch (e) {
+      fail('GET /api/mobile/device/list', e.message);
+    }
+
+    try {
+      const feed2 = await mobileRequest('GET', '/api/mobile/posts?limit=5');
+      if (feed2.ok && 'has_more' in feed2.data && 'next_cursor' in feed2.data) {
+        pass('GET /api/mobile/posts returns next_cursor + has_more');
+      } else fail('GET /api/mobile/posts cursor fields', JSON.stringify(feed2.data));
+    } catch (e) {
+      fail('GET /api/mobile/posts cursor fields', e.message);
+    }
+
+    try {
       const logout = await mobileRequest('POST', '/api/mobile/auth/logout', {
         device_id: deviceId,
         refresh_token: mobileRefresh,

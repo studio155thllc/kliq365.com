@@ -43,7 +43,13 @@ function createFeedRouter(deps) {
       }
       const payload = await loadFeedPage(limit, cursor, req.userId);
       const posts = payload.posts.map((p) => formatMobilePost(p, derivePostMedia, inferMediaType));
-      return res.json({ posts, next_page_cursor: payload.nextCursor || null });
+      const nextCursor = payload.nextCursor || null;
+      return res.json({
+        posts,
+        next_page_cursor: nextCursor,
+        next_cursor: nextCursor,
+        has_more: Boolean(nextCursor),
+      });
     } catch (err) {
       return next(err);
     }
@@ -85,6 +91,18 @@ function createFeedRouter(deps) {
         post_id: post.id,
         ...formatMobilePost(enriched, derivePostMedia, inferMediaType),
       });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.get('/:id', ...requireAuth, async (req, res, next) => {
+    try {
+      const postId = String(req.params.id);
+      const post = await findPostById(postId);
+      if (!post) return res.status(404).json({ error: 'Post not found' });
+      const [enriched] = await enrichPosts([serializePost(post)], req.user.id);
+      return res.json(formatMobilePost(enriched, derivePostMedia, inferMediaType));
     } catch (err) {
       return next(err);
     }
@@ -149,6 +167,24 @@ function createFeedRouter(deps) {
         liked,
         likes_count: eng.likesCount,
       });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/:id/unlike', ...requireAuth, writeLimit, async (req, res, next) => {
+    try {
+      const postId = String(req.params.id);
+      const userId = req.user.id;
+      const likesCol = await mongo.getCollection('likes');
+      if (likesCol) {
+        await likesCol.deleteOne({ post_id: postId, user_id: userId });
+      } else {
+        const idx = db.likes.findIndex((l) => l.post_id === postId && l.user_id === userId);
+        if (idx !== -1) db.likes.splice(idx, 1);
+      }
+      await invalidateFeedCache();
+      return res.json({ ok: true });
     } catch (err) {
       return next(err);
     }

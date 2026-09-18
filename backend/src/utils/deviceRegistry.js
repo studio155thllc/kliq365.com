@@ -48,6 +48,52 @@ async function registerMobileDevice(mongo, userId, payload) {
   return { ok: true, device_id: deviceId, registered_at: now };
 }
 
+async function updateMobileDevice(mongo, userId, deviceId, payload) {
+  const id = String(deviceId || '').trim();
+  if (!id) return { ok: false, error: 'device_id required' };
+
+  const col = await getDevicesCol(mongo);
+  const filter = { device_id: id, user_id: String(userId) };
+  const existing = col
+    ? await col.findOne(filter)
+    : memoryDevices.find((d) => d.device_id === id && d.user_id === String(userId));
+
+  if (!existing) return { ok: false, error: 'not_found' };
+
+  const now = new Date().toISOString();
+  const updates = {
+    os_version: payload.os_version != null ? String(payload.os_version).slice(0, 32) : existing.os_version,
+    app_version: payload.app_version != null ? String(payload.app_version).slice(0, 32) : existing.app_version,
+    fcm_token: payload.fcm_token != null ? String(payload.fcm_token) || null : existing.fcm_token,
+    apns_token: payload.apns_token != null ? String(payload.apns_token) || null : existing.apns_token,
+    updated_at: now,
+    last_seen: now,
+  };
+
+  if (col) {
+    await col.updateOne(filter, { $set: updates });
+    const doc = await col.findOne(filter);
+    return { ok: true, device: doc };
+  }
+
+  const idx = memoryDevices.findIndex((d) => d.device_id === id && d.user_id === String(userId));
+  memoryDevices[idx] = { ...memoryDevices[idx], ...updates };
+  return { ok: true, device: memoryDevices[idx] };
+}
+
+async function listMobileDevices(mongo, userId) {
+  const col = await getDevicesCol(mongo);
+  const projection = { fcm_token: 0, apns_token: 0 };
+  if (col) {
+    const devices = await col.find({ user_id: String(userId) }, { projection }).toArray();
+    return { ok: true, devices };
+  }
+  const devices = memoryDevices
+    .filter((d) => d.user_id === String(userId))
+    .map(({ fcm_token: _f, apns_token: _a, ...rest }) => rest);
+  return { ok: true, devices };
+}
+
 async function deleteMobileDevice(mongo, userId, deviceId) {
   const id = String(deviceId || '').trim();
   if (!id) return { ok: false, error: 'device_id required' };
@@ -73,5 +119,7 @@ async function deleteMobileDevice(mongo, userId, deviceId) {
 
 module.exports = {
   registerMobileDevice,
+  updateMobileDevice,
+  listMobileDevices,
   deleteMobileDevice,
 };

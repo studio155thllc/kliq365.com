@@ -18,6 +18,28 @@ function createDeviceRouter(deps) {
     }
   });
 
+  router.get('/list', ...requireAuth, async (req, res, next) => {
+    try {
+      const result = await deviceRegistry.listMobileDevices(mongo, req.user.id);
+      return res.json({ devices: result.devices });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.put('/:device_id', ...requireAuth, async (req, res, next) => {
+    try {
+      const result = await deviceRegistry.updateMobileDevice(mongo, req.user.id, req.params.device_id, req.body || {});
+      if (!result.ok) {
+        const status = result.error === 'not_found' ? 404 : 400;
+        return res.status(status).json({ error: result.error });
+      }
+      return res.json(result.device);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   router.delete('/:device_id', ...requireAuth, async (req, res, next) => {
     try {
       const result = await deviceRegistry.deleteMobileDevice(mongo, req.user.id, req.params.device_id);
