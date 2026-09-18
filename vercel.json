@@ -6,6 +6,10 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/mobile/:path*",
+      "destination": "/api/k365-proxy?path=mobile/:path*"
+    },
+    {
       "source": "/api/auth/:path*",
       "destination": "/api/k365-proxy?path=auth/:path*"
     },

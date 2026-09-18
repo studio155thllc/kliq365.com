@@ -51,6 +51,7 @@ const giftsStore = require('./lib/giftsStore');
 const { registerGamesRoutes } = require('./lib/gamesRoutes');
 const { registerKliqV6Routes } = require('./lib/kliqV6Routes');
 const { registerFriendRoutes } = require('./lib/friendRoutes');
+const { registerMobileRoutes } = require('./lib/mobileRoutes');
 const typesenseSearch = require('./lib/typesense');
 const aiAssist = require('./lib/aiAssist');
 const stripeCoins = require('./lib/stripeCoins');
@@ -495,6 +496,9 @@ const db = {
   streams: [],
   follows: [],
   friendRequests: [],
+  mobileRefreshTokens: [],
+  mobileDevices: [],
+  mobileAnalytics: [],
   reactions: [],
   chessGames: [],
   chessInvites: [],
@@ -4676,6 +4680,26 @@ registerFriendRoutes(app, {
   findUserDocById,
   findUserDocByUsername,
   emitToUser,
+});
+
+/** Mobile API surface (/api/mobile/*) for the iOS + Android apps. */
+registerMobileRoutes(app, {
+  mongo,
+  db,
+  JWT_SECRET,
+  authMiddleware,
+  authLimit,
+  writeLimit,
+  findUserDocByEmail,
+  findUserDocById,
+  findUserDocByUsername,
+  loadFeedPage,
+  enrichPosts,
+  serializePost,
+  invalidateFeedCache,
+  messagesStore,
+  callsAndPush,
+  sentryCapture,
 });
 
 /**
