@@ -1,4 +1,6 @@
-# Strategic Plan: Making KLIQ365 the #1 Social Media Platform
+# Strategic Plan: PMF-First Execution for KLIQ365
+
+> Update: PMF execution details now live in `docs/PMF_EVOLUTION_PLAN.md`. Use that file as the source of truth for milestones and prioritization.
 
 **Status:** Implementation in progress  
 **Last updated:** Feb 2025
