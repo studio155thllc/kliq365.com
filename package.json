@@ -10,8 +10,9 @@
   "scripts": {
     "optimize:assets": "node scripts/optimize-favicon.js",
     "import:mascot-audio": "node scripts/import-mascot-audio.mjs",
-    "dev": "vite",
-    "dev:all": "concurrently -k -n api,web -c cyan,magenta \"npm run backend\" \"wait-on http://127.0.0.1:3001/api/health && npm run dev\"",
+    "dev": "concurrently --kill-others-on-fail -n api,web -c cyan,magenta \"npm run backend\" \"wait-on http://127.0.0.1:3001/api/health && npm run dev:web\"",
+    "dev:web": "vite",
+    "dev:all": "npm run dev",
     "preview:local": "concurrently -k -n api,web -c cyan,magenta \"npm run backend\" \"wait-on http://127.0.0.1:3001/api/health && vite preview --port 3000 --strictPort\"",
     "dev:next": "next dev",
     "dev:vite": "vite",

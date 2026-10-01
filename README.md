@@ -59,7 +59,9 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    ```bash
    npm run dev
    ```
+   This starts both backend API and frontend web app for a fully functional local stack.
    Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run.
+   Frontend-only mode remains available with `npm run dev:web`.
 
 4. **Build for production**
    ```bash
