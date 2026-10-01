@@ -59,7 +59,9 @@ Kliq365 Enhanced is a cutting-edge social media platform that combines the best 
    ```bash
    npm run dev
    ```
+   This starts both backend API and frontend web app for a fully functional local stack.
    Open [http://localhost:3000](http://localhost:3000). No `.env` or external config required for local run.
+   Frontend-only mode remains available with `npm run dev:web`.
 
 4. **Build for production**
    ```bash
@@ -195,6 +197,7 @@ Toggle between dark and light mode using the theme switcher in the header.
 ## 📚 Documentation
 
 - **[Getting started (full setup)](docs/GETTING_STARTED.md)** — Local dev, env vars, deploy frontend (Vercel) and backend (Railway/Render), MongoDB Atlas, and troubleshooting. **Start here if you want “all” in one place.**
+- **[PMF evolution plan](docs/PMF_EVOLUTION_PLAN.md)** — PMF-first strategy with ICP, activation/retention metrics, and 30/60/90 execution loops.
 - **[MVP Production checklist](docs/MVP_PRODUCTION.md)** — Short production checklist and quick reference.
 - **[MongoDB Atlas setup](docs/MONGODB_ATLAS_SETUP.md)** — Step-by-step Atlas setup for persistent user storage.
 - **[KLIQ365 Mobile App Development Framework](docs/KLIQ365_MOBILE_APP_FRAMEWORK.md)** — Blueprint for native iOS (Swift/SwiftUI) and Android (Kotlin/Jetpack Compose) apps: MVVM + Clean Architecture, networking, local DB, repositories, ViewModels, WebSocket, push notifications, testing, and deployment.
