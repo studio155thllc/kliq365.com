@@ -13,6 +13,7 @@ import {
   SHOWCASE_FEATURES,
   SHOWCASE_WHY,
   SHOWCASE_FAQ,
+  SHOWCASE_INSTALL_STEPS,
 } from '../src/data/showcaseContent.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,7 +70,7 @@ function wrapArticle({ h1, innerHtml, navLinks = [] }) {
   .prerender-nav{margin-bottom:1rem;font-size:0.9rem}
   .prerender-brand{font-weight:800;font-size:1.25rem;margin-bottom:0.5rem}
 </style>
-<main class="prerender-main" id="main" tabindex="-1">
+<main class="prerender-main">
   <div class="prerender-card">
     <div class="prerender-brand"><span style="color:#4f7cff">KL</span><span style="color:#8b5cf6">IQ</span><span style="background:linear-gradient(135deg,#67e8f9,#6ee7b7);-webkit-background-clip:text;-webkit-text-fill-color:transparent">365</span></div>
     <nav class="prerender-nav" aria-label="Policy links">${links || '<a href="/">Home</a> · <a href="/showcase">Features</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a>'}</nav>
@@ -107,6 +108,10 @@ function showcaseBody() {
       <p>${SHOWCASE_WHY.subtitle}</p>
       <h2>Frequently Asked Questions</h2>
       ${faqHtml}
+      <section id="download">
+        <h2>Install KLIQ365</h2>
+        <ul>${SHOWCASE_INSTALL_STEPS.map((step) => `<li>${step}</li>`).join('')}</ul>
+      </section>
       <p><a href="/register">Get Started</a> · <a href="/login">Log In</a> · <a href="/community-platform">Community Platform</a></p>
     `,
   });
@@ -231,26 +236,11 @@ function injectIntoTemplate(template, { title, description, route, bodyHtml }) {
     throw new Error('dist/index.html missing #root — Vite build may have failed');
   }
 
-  // Replace the entire #root element (handles nested empty #main child in the shell).
-  html = html.replace(
-    /<div id="root"[^>]*>[\s\S]*?<\/div>\s*<\/div>/i,
-    `<div id="root">${bodyHtml}</div>`,
-  );
-  if (!html.includes('prerender-main')) {
-    html = html.replace(
-      /<div id="root"[^>]*>[\s\S]*?<\/div>/i,
-      `<div id="root">${bodyHtml}</div>`,
-    );
+  const prerenderSlot = /<!-- KLIQ_PRERENDER_START -->[\s\S]*?<!-- KLIQ_PRERENDER_END -->/;
+  if (!prerenderSlot.test(html)) {
+    throw new Error(`dist/index.html missing prerender slot for /${route}`);
   }
-  if (!html.includes('prerender-main')) {
-    throw new Error(`Failed to inject prerender body for /${route}`);
-  }
-
-  // Drop a stray leftover closing div from the nested-shell replace if present.
-  html = html.replace(
-    /(<div id="root">[\s\S]*?<\/div>)\s*<\/div>\s*(<\/body>)/i,
-    '$1\n$2',
-  );
+  html = html.replace(prerenderSlot, () => bodyHtml);
 
   return html;
 }

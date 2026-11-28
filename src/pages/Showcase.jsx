@@ -10,6 +10,7 @@ import {
   SHOWCASE_COMPARISON,
   SHOWCASE_FAQ,
   SHOWCASE_CTA,
+  SHOWCASE_INSTALL_STEPS,
   showcaseCompareCellColor,
 } from '@/data/showcaseContent';
 
@@ -182,7 +183,7 @@ export default function Showcase() {
               Compare
             </a>
             <a href="#download" className="showcase-nav-link">
-              Download
+              Install App
             </a>
             <Link to="/blog" className="showcase-nav-link">
               Blog
@@ -660,9 +661,6 @@ export default function Showcase() {
             }}
           >
             <>
-              <a href="#download" className="showcase-cta-btn showcase-cta-btn-blue">
-                Download App
-              </a>
               <Link to="/register" className="showcase-cta-btn showcase-cta-btn-mint">
                 Get Started
               </Link>
@@ -671,6 +669,12 @@ export default function Showcase() {
               </Link>
             </>
           </div>
+          <details style={{ margin: '1.5rem auto 0', maxWidth: '34rem', textAlign: 'left', color: '#cbd5e1', position: 'relative' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700 }}>How to install KLIQ365</summary>
+            <ul style={{ paddingLeft: '1.5rem', listStyle: 'disc' }}>
+              {SHOWCASE_INSTALL_STEPS.map((step) => <li key={step}>{step}</li>)}
+            </ul>
+          </details>
         </div>
       </section>
 
@@ -715,9 +719,9 @@ export default function Showcase() {
             <Link to="/blog" className="showcase-footer-link">
               Blog
             </Link>
-            <Link to="/showcase#download" className="showcase-footer-link">
-              Download
-            </Link>
+            <a href="#download" className="showcase-footer-link">
+              Install App
+            </a>
             <Link to="/privacy" className="showcase-footer-link">
               Privacy Policy
             </Link>
