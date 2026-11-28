@@ -14,6 +14,7 @@ import {
   SHOWCASE_COMPARISON,
   SHOWCASE_FAQ,
   SHOWCASE_CTA,
+  SHOWCASE_INSTALL_STEPS,
   showcaseCompareCellColor,
 } from '../src/data/showcaseContent.js';
 
@@ -37,7 +38,7 @@ const html = `<div class="showcase-bg" aria-hidden="true">
     <nav class="showcase-nav" aria-label="Showcase">
       <a href="#features" class="showcase-nav-link">Features</a>
       <a href="#comparison" class="showcase-nav-link">Compare</a>
-      <a href="#download" class="showcase-nav-link">Download</a>
+      <a href="#download" class="showcase-nav-link">Install App</a>
       <a href="/blog" class="showcase-nav-link">Blog</a>
     </nav>
     <div class="showcase-header-actions">
@@ -105,10 +106,15 @@ const html = `<div class="showcase-bg" aria-hidden="true">
       <h2 class="showcase-section-title" style="margin-bottom:1rem">${SHOWCASE_CTA.title}</h2>
       <p class="showcase-section-subtitle" style="margin-bottom:2rem">${SHOWCASE_CTA.subtitle}</p>
       <div class="showcase-cta-actions">
-        <a href="#download" class="showcase-cta-btn showcase-cta-btn-blue">Download App</a>
         <a href="/register" class="showcase-cta-btn showcase-cta-btn-mint">Get Started</a>
         <a href="/community-platform" class="showcase-cta-btn showcase-cta-btn-blue">Join the Community</a>
       </div>
+      <details style="margin:1.5rem auto 0;max-width:34rem;text-align:left;color:#cbd5e1">
+        <summary style="cursor:pointer;font-weight:700">How to install KLIQ365</summary>
+        <ul style="padding-left:1.5rem;list-style:disc">
+          ${SHOWCASE_INSTALL_STEPS.map((step) => `<li>${step}</li>`).join('')}
+        </ul>
+      </details>
     </div>
   </section>
 </main>
@@ -124,7 +130,7 @@ const html = `<div class="showcase-bg" aria-hidden="true">
       <a href="/showcase" class="showcase-footer-link">Features</a>
       <a href="/instagram-alternative" class="showcase-footer-link">Compare</a>
       <a href="/blog" class="showcase-footer-link">Blog</a>
-      <a href="/showcase#download" class="showcase-footer-link">Download</a>
+      <a href="#download" class="showcase-footer-link">Install App</a>
       <a href="/privacy" class="showcase-footer-link">Privacy Policy</a>
       <a href="/terms" class="showcase-footer-link">Terms of Service</a>
       <a href="/community" class="showcase-footer-link">Community Guidelines</a>

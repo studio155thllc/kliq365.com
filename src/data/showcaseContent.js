@@ -109,3 +109,9 @@ export function showcaseCompareCellColor(val, colIndex) {
   if (val === '✗') return '#6b7280';
   return '#f59e0b';
 }
+
+export const SHOWCASE_INSTALL_STEPS = [
+  'iPhone or iPad (Safari): tap Share, then Add to Home Screen.',
+  'Android (Chrome): open the browser menu and select Install app or Add to Home screen.',
+  'Desktop (Chrome or Edge): use the install icon in the address bar or look for Install in the browser menu.',
+];
